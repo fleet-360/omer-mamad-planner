@@ -4,6 +4,73 @@
 import { Fragment } from 'react';
 import { sx, tx } from '../ui/dom.jsx';
 
+// Review mode: the 💬 button beside a question, and its note (auto-saved 2 s after typing stops).
+function NoteButton({ n }) {
+  return n ? <button onClick={n.toggle} title="הערה" style={sx(n.btnStyle)}>{n.has ? "💬 ✎" : "💬"}</button> : null;
+}
+function NoteBox({ n }) {
+  if (!n || !n.open) return null;
+  return (
+    <div style={sx("margin-top:8px")}>
+      <textarea value={n.text} onChange={n.change} onBlur={n.blur} dir="rtl" rows={3} placeholder="הערה על השאלה הזו"
+        style={sx("width:100%;padding:8px 10px;border:1px solid #F0C08A;background:#FFFBF5;font-family:inherit;font-size:13px;resize:vertical")} />
+      <div style={sx("font-size:11px;margin-top:3px;color:" + (n.bad ? "#C2255C" : "#8C8A82"))}>{tx(n.status || "נשמר אוטומטית")}</div>
+    </div>
+  );
+}
+
+// One questionnaire step, generated from src/app/flow.js (choice buttons, number fields, floor-type cards).
+function Blocks({ list }) {
+  return (list || []).map((b, i) => (
+    <Fragment key={i}>
+      {b.isChoice ? (
+        <div>
+          <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>
+            {tx(b.title)}
+            {b.hint ? <span style={sx("font-weight:400;color:#8C8A82")}>{" · "}{tx(b.hint)}</span> : null}
+            <NoteButton n={b.note} />
+          </div>
+          <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
+            {b.opts.map((o, k) => (
+              <Fragment key={k}>
+                <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
+              </Fragment>
+            ))}
+          </div>
+          <NoteBox n={b.note} />
+        </div>
+      ) : null}
+      {b.isFields ? (
+        <div>
+          {b.title ? <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>{tx(b.title)}</div> : null}
+          <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 20px")}>
+            {b.fields.map((x, k) => (
+              <Fragment key={k}>
+                <div style={sx("min-width:0")}>
+                  <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}<NoteButton n={x.note} /></label>
+                  <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
+                  {x.hasErr ? <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div> : null}
+                  <NoteBox n={x.note} />
+                </div>
+              </Fragment>
+            ))}
+          </div>
+          {b.hint ? <div style={sx("font-size:11.5px;color:#8C8A82;margin-top:6px")}>{tx(b.hint)}</div> : null}
+        </div>
+      ) : null}
+      {b.isGroup ? (
+        <div style={sx("border:1px solid #EDEBE4;background:#FBFAF8;padding:16px 18px;display:flex;flex-direction:column;gap:16px")}>
+          <div style={sx("font-size:12px;font-family:'IBM Plex Mono',monospace;letter-spacing:.06em;color:#6B6A63")}>
+            {tx(b.title)}
+            {b.hint ? <span style={sx("color:#A8A69C")}>{" · "}{tx(b.hint)}</span> : null}
+          </div>
+          <Blocks list={b.blocks} />
+        </div>
+      ) : null}
+    </Fragment>
+  ));
+}
+
 export default function Wizard({ v }) {
   return (
     <>
@@ -51,6 +118,21 @@ export default function Wizard({ v }) {
             </div>
             {" "}
             <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 18px;letter-spacing:-.015em")}>{tx(v.wizTitle)}</h1>
+            {v.review ? (
+              <div style={sx("border:1px solid #F0C08A;background:#FFFBF5;padding:12px 14px;margin-bottom:16px")}>
+                <div style={sx("display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap")}>
+                  <div style={sx("font-size:12.5px")}>
+                    <b>{"מצב סקירה"}</b>{" · לחצו 💬 ליד שאלה כדי לכתוב הערה · נשמר אוטומטית"}
+                    <NoteButton n={v.stepNote} />
+                  </div>
+                  <button onClick={v.exportNotes} style={sx("height:30px;padding:0 12px;border:1px solid #E8590C;background:#fff;color:#C04A06;font-size:12px;cursor:pointer;font-family:inherit")}>
+                    {"ייצוא הערות (CSV) · "}{v.notesCount}
+                  </button>
+                </div>
+                <NoteBox n={v.stepNote} />
+                {v.notesError ? <div style={sx("font-size:11.5px;color:#C2255C;margin-top:6px")}>{tx(v.notesError)}</div> : null}
+              </div>
+            ) : null}
             {" "}
             {v.wzProj ? (
               <>
@@ -231,86 +313,11 @@ export default function Wizard({ v }) {
               </>
             ) : null}
             {" "}
-            {v.wzChar ? (
-              <>
-                {" "}
-                <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px;display:flex;flex-direction:column;gap:24px")}>
+            {v.wzBlocks ? (
+              <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px;display:flex;flex-direction:column;gap:22px")}>
+                <Blocks list={v.secBlocks} />
+                {v.wzChar ? (
                   <div>
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>סוג הבנייה</div>
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qBuild || []).map((o, k) => (
-                        <Fragment key={k}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    {" "}
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>סוג הפרויקט</div>
-                    {" "}
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qPtype || []).map((o, i9) => (
-                        <Fragment key={i9}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                    {" "}
-                  </div>
-                  <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px 20px")}>
-                    {(v.fCharNums || []).map((x, i10) => (
-                      <Fragment key={i10}>
-                        <div style={sx("min-width:0")}>
-                          <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                          <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                          {x.hasErr ? (
-                            <>
-                              <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div>
-                            </>
-                          ) : null}
-                        </div>
-                      </Fragment>
-                    ))}
-                  </div>
-                  <div style={sx("border-top:1px solid #EDEBE4;padding-top:22px")}>
-                    {" "}
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>סוג מרחב מוגן <span style={sx("font-weight:400;color:#8C8A82")}>· לפי סוג הבנייה</span></div>
-                    {" "}
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qSpace || []).map((o, i11) => (
-                        <Fragment key={i11}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                    {" "}
-                  </div>
-                  <div>
-                    {" "}
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>תוספת ממ״ד למבנה קיים</div>
-                    {" "}
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qAddon || []).map((o, i12) => (
-                        <Fragment key={i12}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                    {" "}
-                  </div>
-                  <div>
-                    {" "}
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>תוכניות מיגון מאושרות</div>
-                    {" "}
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qApproved || []).map((o, i13) => (
-                        <Fragment key={i13}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                    {" "}
                     {v.approvedYes ? (
                       <>
                         {" "}
@@ -344,249 +351,8 @@ export default function Wizard({ v }) {
                     ) : null}
                     {" "}
                   </div>
-                </div>
-                {" "}
-              </>
-            ) : null}
-            {" "}
-            {v.wzHvac ? (
-              <>
-                {" "}
-                <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px;display:flex;flex-direction:column;gap:24px")}>
-                  <div>
-                    {" "}
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>שיטת מיזוג</div>
-                    {" "}
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qHvac || []).map((o, i19) => (
-                        <Fragment key={i19}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                    {" "}
-                  </div>
-                  {v.isVrf ? (
-                    <>
-                      <div style={sx("border-top:1px solid #EDEBE4;padding-top:22px")}>
-                        {" "}
-                        <div style={sx("font-size:13px;font-weight:500;margin-bottom:12px")}>יחידת VRF חיצונית</div>
-                        {" "}
-                        <div style={sx("display:flex;gap:20px;align-items:flex-end;flex-wrap:wrap")}>
-                          <div style={sx("flex:1;min-width:220px;max-width:420px")}>
-                            {" "}
-                            {(v.fVrf || []).map((x, i22) => (
-                              <Fragment key={i22}>
-                                {" "}
-                                <div style={sx("min-width:0")}>
-                                  <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                                  <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                                </div>
-                                {" "}
-                              </Fragment>
-                            ))}
-                            {" "}
-                          </div>
-                          <div onClick={v.toggleStar} style={sx("display:flex;align-items:center;gap:9px;height:40px;cursor:pointer;font-size:13px")}>
-                            <span style={sx(v.starBox)}>{tx(v.starMark)}</span>
-                            {"סימון בכוכבית (★) בתוכנית "}
-                          </div>
-                        </div>
-                        {" "}
-                      </div>
-                    </>
-                  ) : null}
-                  <div>
-                    {" "}
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>מפוצל לכל החדרים</div>
-                    {" "}
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qSplit || []).map((o, i20) => (
-                        <Fragment key={i20}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                    {" "}
-                  </div>
-                  <div style={sx("border-top:1px solid #EDEBE4;padding-top:22px")}>
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>יחידת מיזוג קירית או תקרתית</div>
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qUnit || []).map((o, k) => (
-                        <Fragment key={k}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                    <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 20px;margin-top:16px")}>
-                      {(v.fUnitDims || []).map((x, k) => (
-                        <Fragment key={k}>
-                          <div style={sx("min-width:0")}>
-                            <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                            <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                            {x.hasErr ? <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div> : null}
-                          </div>
-                        </Fragment>
-                      ))}
-                    </div>
-                    <div style={sx("font-size:11.5px;color:#8C8A82;margin-top:6px")}>מידות היחידה: אם ידועות</div>
-                  </div>
-                  <div style={sx("border-top:1px solid #EDEBE4;padding-top:22px")}>
-                    <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 20px")}>
-                    {(v.fHvacNums || []).map((x, i14) => (
-                      <Fragment key={i14}>
-                        <div style={sx("min-width:0")}>
-                          <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                          <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                          {x.hasErr ? (
-                            <>
-                              <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div>
-                            </>
-                          ) : null}
-                        </div>
-                      </Fragment>
-                    ))}
-                  </div>
-                  </div>
-                  <div style={sx("max-width:520px;border-top:1px solid #EDEBE4;padding-top:22px")}>
-                    {" "}
-                    {(v.fFeed || []).map((x, i21) => (
-                      <Fragment key={i21}>
-                        {" "}
-                        <div style={sx("min-width:0")}>
-                          <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                          <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                        </div>
-                        {" "}
-                      </Fragment>
-                    ))}
-                    {" "}
-                  </div>
-                  <div style={sx("border-top:1px solid #EDEBE4;padding-top:18px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px")}>
-                    <span style={sx("font-weight:500")}>מעברי קיר / רצפה</span>
-                    <span style={sx("color:#6B6A63")}>
-                      {"לפי התקן של התקן עומר · "}
-                      <span style={sx("font-family:'IBM Plex Mono',monospace")}>ת״י 4442 חלק 5</span>
-                    </span>
-                  </div>
-                  <div style={sx("border-top:1px solid #EDEBE4;padding-top:22px")}>
-                    {" "}
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>קומה טכנית</div>
-                    {" "}
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qTech || []).map((o, i15) => (
-                        <Fragment key={i15}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                    {" "}
-                    {v.techYes ? (
-                      <>
-                        {" "}
-                        <div style={sx("display:flex;gap:28px;flex-wrap:wrap;margin-top:16px")}>
-                          <div>
-                            {" "}
-                            <div style={sx("font-size:12px;font-weight:500;margin-bottom:8px")}>מיקום</div>
-                            {" "}
-                            <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                              {(v.qTechLoc || []).map((o, i16) => (
-                                <Fragment key={i16}>
-                                  <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                                </Fragment>
-                              ))}
-                            </div>
-                            {" "}
-                          </div>
-                          <div>
-                            {" "}
-                            <div style={sx("font-size:12px;font-weight:500;margin-bottom:8px")}>מצב</div>
-                            {" "}
-                            <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                              {(v.qTechOpen || []).map((o, i17) => (
-                                <Fragment key={i17}>
-                                  <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                                </Fragment>
-                              ))}
-                            </div>
-                            {" "}
-                          </div>
-                        </div>
-                        {" "}
-                        {v.techOther ? (
-                          <>
-                            {" "}
-                            <div style={sx("max-width:320px;margin-top:14px")}>
-                              {" "}
-                              {(v.fTechOther || []).map((x, i18) => (
-                                <Fragment key={i18}>
-                                  {" "}
-                                  <div style={sx("min-width:0")}>
-                                    <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                                    <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                                  </div>
-                                  {" "}
-                                </Fragment>
-                              ))}
-                              {" "}
-                            </div>
-                            {" "}
-                          </>
-                        ) : null}
-                        {" "}
-                      </>
-                    ) : null}
-                    {" "}
-                  </div>
-                  <div style={sx("border-top:1px solid #EDEBE4;padding-top:22px")}>
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>האם קיימת הנמכת תקרה פנימית?</div>
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qLowIn || []).map((o, k) => (
-                        <Fragment key={k}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                    {v.lowInYes ? (<>
-                    <div style={sx("max-width:320px;margin-top:16px")}>
-                      {(v.fLowIn || []).map((x, k) => (
-                        <Fragment key={k}>
-                          <div style={sx("min-width:0")}>
-                            <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                            <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                            {x.hasErr ? <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div> : null}
-                          </div>
-                        </Fragment>
-                      ))}
-                    </div>
-                    </>) : null}
-                  </div>
-                  <div style={sx("border-top:1px solid #EDEBE4;padding-top:22px")}>
-                    <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>האם קיימת הנמכת תקרה חיצונית?</div>
-                    <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
-                      {(v.qLowOut || []).map((o, k) => (
-                        <Fragment key={k}>
-                          <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
-                        </Fragment>
-                      ))}
-                    </div>
-                    {v.lowOutYes ? (<>
-                    <div style={sx("max-width:320px;margin-top:16px")}>
-                      {(v.fLowOut || []).map((x, k) => (
-                        <Fragment key={k}>
-                          <div style={sx("min-width:0")}>
-                            <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                            <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                            {x.hasErr ? <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div> : null}
-                          </div>
-                        </Fragment>
-                      ))}
-                    </div>
-                    </>) : null}
-                  </div>
-</div>
-                {" "}
-              </>
+                ) : null}
+              </div>
             ) : null}
             {" "}
             {v.wzSummary ? (
@@ -645,6 +411,7 @@ export default function Wizard({ v }) {
                 {" "}
                 <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px")}>
                   {" "}
+                  <div style={sx("font-size:13px;font-weight:500;margin-bottom:14px")}>{tx(v.uploadNeed)}</div>
                   <input ref={v.fileInputRef} type="file" accept=".dwg" hidden onChange={v.onDrawingInput} />
                   <div className="hv-8" onClick={v.pickFile} onDragOver={v.onDrawingDragOver} onDrop={v.onDrawingDrop} style={sx("border:1.5px dashed #C9C6BC;background:#FBFAF8;padding:46px 24px;text-align:center;cursor:pointer")}>
                     {" "}

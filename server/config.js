@@ -16,6 +16,9 @@ export const config = {
   authSecret: process.env.AUTH_SECRET || 'dev-only-change-me',
   // demo mode: login accepts any email/password so the client can walk through every screen
   authDemo: bool(process.env.AUTH_DEMO, true),
+  // review notes (Oren's remarks next to each question): the key that review links carry (?review=KEY).
+  // Empty = open (local demo). Set it on Vercel, or anyone could read / write the notes.
+  reviewKey: process.env.REVIEW_KEY || '',
   dataDir: path.resolve(ROOT, process.env.DATA_DIR || 'data'),
   uploadDir: path.resolve(ROOT, process.env.UPLOAD_DIR || 'uploads'),
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB || 80),

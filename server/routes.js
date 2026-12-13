@@ -190,6 +190,41 @@ router.post('/projects', wrap(async (req, res) => {
   res.json({ id: project.id, status: project.status });
 }));
 
+// ------------------------------------------------------------------ review notes
+// One note per (wizard step, question): id = "step|question". Saved by the client 2 s after typing stops.
+const reviewOk = (req) => !config.reviewKey || (req.get('x-review-key') || req.query.key) === config.reviewKey;
+const noteId = (step, target) => `${step}|${target}`;
+const NOTE_FIELDS = ['step', 'stepTitle', 'stepPos', 'target', 'question', 'pos', 'text', 'answers'];
+
+router.get('/notes', wrap(async (req, res) => {
+  if (!reviewOk(req)) return bad(res, 'מפתח סקירה שגוי', 403);
+  res.json({ notes: await db.list('notes') });
+}));
+
+router.put('/notes', wrap(async (req, res) => {
+  if (!reviewOk(req)) return bad(res, 'מפתח סקירה שגוי', 403);
+  const b = req.body || {};
+  if (!b.step || !b.target) return bad(res, 'step / target missing');
+  const doc = Object.fromEntries(NOTE_FIELDS.map((k) => [k, b[k] ?? null]));
+  doc.text = String(doc.text || '').slice(0, 5000);
+  const id = noteId(b.step, b.target);
+  const row = (await db.find('notes', { id })) ? await db.update('notes', id, doc) : await db.insert('notes', { id, status: 'open', ...doc });
+  res.json({ id: row.id, updatedAt: row.updatedAt || row.createdAt });
+}));
+
+const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+router.get('/notes/export.csv', wrap(async (req, res) => {
+  if (!reviewOk(req)) return bad(res, 'מפתח סקירה שגוי', 403);
+  const notes = (await db.list('notes')).filter((n) => String(n.text || '').trim())
+    .sort((a, b) => (a.stepPos ?? 99) - (b.stepPos ?? 99) || (a.pos ?? 999) - (b.pos ?? 999));
+  const head = ['שלב', 'שאלה', 'הערה', 'סטטוס', 'סוג פרויקט', 'סוג בנייה', 'עודכן', 'מזהה'];
+  const lines = notes.map((n) => [n.stepTitle || n.step, n.question || n.target, n.text, n.status,
+    n.answers?.ptype, (n.answers?.builds || []).join(' + '), n.updatedAt || n.createdAt, n.id].map(csvCell).join(','));
+  // BOM: Excel opens UTF-8 (Hebrew) correctly only with it
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="omer-review-notes.csv"' })
+    .send('\uFEFF' + [head.map(csvCell).join(','), ...lines].join('\r\n'));
+}));
+
 // ------------------------------------------------------------------ exports
 router.post('/exports', wrap(async (req, res) => {
   // The DWG/PDF generation engine plugs in here (e.g. AutoCAD / ODA worker). Queued for now.

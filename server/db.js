@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
 import { config } from './config.js';
 
-const EMPTY = { users: [], orders: [], projects: [], uploads: [], exports: [] };
+const EMPTY = { users: [], orders: [], projects: [], uploads: [], exports: [], notes: [] };
 const newRow = (doc) => ({ id: doc.id || crypto.randomUUID(), createdAt: new Date().toISOString(), ...doc });
 
 // ------------------------------------------------------------------ Postgres: one table per collection, (id, data jsonb)

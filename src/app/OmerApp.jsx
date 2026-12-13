@@ -4,19 +4,22 @@ import Layout from './Layout.jsx';
 import { CAT, AUTO_PLAN, MAMADS, STEPS, meta } from './catalog.js';
 import { api } from '../services/api.js';
 import { t } from './i18n.js';
+import * as flow from './flow.js';
 
 const SCREENS = ['login','signup','plans','projects','wizard','canvas','review','export','library','billing','settings'];
 const screenFromHash = () => { const s = location.hash.replace(/^#\/?/, ''); return SCREENS.includes(s) ? s : null; };
 export const MAX_DRAWING_BYTES = 80 * 1024 * 1024;
 const EXPORT_NAME = 'B2-F05-OMER.dxf'; // the demo plan: B2, floor 5, lot 115
-// Oren, 31:53: the shelter type follows from the building type (residential: apartment or floor
-// shelter; public / commercial / industrial: institutional). Pending his confirmation of this mapping.
-const SPACES = {'מגורים':['ממ״ד (דירתי)','ממ״ק (קומתי)'], 'ציבורי':['ממ״מ (מוסדי)'], 'מסחרי':['ממ״מ (מוסדי)'], 'תעשייתי':['ממ״מ (מוסדי)']};
-const projSpace = S => {
-  const build = SPACES[S.q.build] ? S.q.build : (S.suBuild || []).find(b => SPACES[b]) || 'מגורים';
-  const spaces = SPACES[build];
-  return {build, spaces, space:spaces.includes(S.q.space) ? S.q.space : spaces[0]};
-};
+// Review mode (Oren's remarks next to each question): opened by a link ?review=KEY, remembered in this browser.
+const reviewKey = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('review');
+    if(q === 'off') localStorage.removeItem('omer-review');
+    else if(q !== null) localStorage.setItem('omer-review', q || '1');
+    return localStorage.getItem('omer-review');
+  } catch(e) { return null; }
+})();
+const NOTE_DELAY_MS = 2000; // auto-save once typing has stopped for 2 s
 const fmtSize = b => b >= 1048576 ? (b/1048576).toFixed(1)+'MB' : Math.max(1, Math.round(b/1024))+'KB';
 const validateDrawing = file => {
   if(!/\.dwg$/i.test(file.name)) return 'ניתן להעלות קובץ DWG בלבד';
@@ -32,7 +35,7 @@ export default class OmerApp extends React.Component {
     screen:'login', vBrand:'a', vDraw:'a', vAuto:'a',
     suStep:1, suBuild:['מגורים'], suPType:'חדש', suField:'אדריכלות', classOpen:false, pay:'card', plan:2, paid:false,
     f:{projName:t('מגדל הדר, בניין ב׳'), projAddr:t('רחוב הדר 12, בני ברק')}, touched:{}, ecN:1,
-    q:{exec:'יש', sup:'אין', ptype:'חדש', space:'ממ״ד (דירתי)', addon:'לא', approved:'לא', tech:'לא', techLoc:'גג', techOpen:'פתוחה', hvac:'מיני מרכזי + מפוצל', split:'כן', vrfStar:true, unit:'קירית', lowIn:'לא', lowOut:'לא'},
+    q:{exec:'יש', sup:'אין', ptype:'חדש', builds:['מגורים'], approved:'לא', hvac:'מיני מרכזי', unit:'קירית', lowIn:'לא', lowOut:'לא'},
     approvedFile:false, submitted:false, savedAt:'',
     wizMode:'full', wizStep:1,
     choice:{mamad:'רגיל', build:'תוספת ממ״ד למבנה קיים', lobby:'כולל מבואה', door:'הדף רסיסים', light:'80 ס״מ', win:'דו כנפי', hvac:'מיני מרכזי כללי', gas:'תשתיות גז מלאות', spr:'נדרש', cbl:'נדרש', scale:'1:50', motor:'מסתור', omerN:'2', omerP:'2.5'},
@@ -47,7 +50,8 @@ export default class OmerApp extends React.Component {
     // ---- חיבור לשרת (לא משנה את הנראות)
     loginEmail:'office@arch-studio.co.il', loginPass:'123456789',
     upload:{name:'HADAR-B-FLOOR-03.dwg', meta:'4.2MB · 1:50 · 14 שכבות · זוהו 2 גרעיני ממ״ד', status:'ok', pct:100, error:'', id:null},
-    orderId:'OM-261103-0417', busy:false, sendError:'', invoices:null
+    orderId:'OM-261103-0417', busy:false, sendError:'', invoices:null,
+    notes:{}, noteOpen:{}, noteState:{}, notesError:''
   };
 
   componentDidMount(){
@@ -60,6 +64,7 @@ export default class OmerApp extends React.Component {
     const initial = screenFromHash();
     if(initial) this.setState({screen:initial});
     this.handlePaymentReturn();
+    if(reviewKey) api.notes.list(reviewKey).then(r => this.setState({notes:Object.fromEntries(r.notes.map(n => [n.id, n.text || '']))})).catch(e => this.setState({notesError:e.message}));
     api.billing.invoices().then(r => r && r.invoices && this.setState({invoices:r.invoices})).catch(() => {});
     try {
       const d = JSON.parse(localStorage.getItem('omer-draft-v1') || 'null');
@@ -92,6 +97,36 @@ export default class OmerApp extends React.Component {
     window.removeEventListener('pointerup', this._up);
     window.removeEventListener('hashchange', this._hash);
     clearInterval(this._t); clearInterval(this._c); clearTimeout(this._nx);
+    Object.keys(this._nt || {}).forEach(id => this.saveNote(id)); // flush notes still waiting for their 2 s
+  }
+
+  // ================================================================ review notes
+  /** Typing in a note: kept on screen at once, sent to the server 2 s after the last keystroke (or on blur). */
+  typeNote(id, meta, text){
+    this._nt = this._nt || {}; this._nm = this._nm || {};
+    this._nm[id] = meta;
+    clearTimeout(this._nt[id]);
+    this._nt[id] = setTimeout(() => this.saveNote(id), NOTE_DELAY_MS);
+    this.setState(s => ({notes:{...s.notes, [id]:text}, noteState:{...s.noteState, [id]:'dirty'}}));
+  }
+  saveNote(id){
+    if(!this._nt || !(id in this._nt)) return;
+    clearTimeout(this._nt[id]); delete this._nt[id];
+    const S = this.state, m = this._nm[id];
+    this.setState(s => ({noteState:{...s.noteState, [id]:'saving'}}));
+    api.notes.save({...m, text:S.notes[id] || '', answers:{...S.q, ptype:flow.ptype(S.q), builds:flow.builds(S.q)}}, reviewKey)
+      .then(() => this.setState(s => ({noteState:{...s.noteState, [id]:s.noteState[id] === 'saving' ? 'saved' : s.noteState[id]}})))
+      .catch(() => this.setState(s => ({noteState:{...s.noteState, [id]:'error'}})));
+  }
+  async exportNotes(){
+    Object.keys(this._nt || {}).forEach(id => this.saveNote(id));
+    try {
+      const blob = await api.notes.exportCsv(reviewKey);
+      const a = Object.assign(document.createElement('a'), {href:URL.createObjectURL(blob), download:'omer-review-notes.csv'});
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      this.setState({notesError:''});
+    } catch(e) { this.setState({notesError:e.message || 'הייצוא נכשל'}); }
   }
 
   set(k,v){ this.setState({[k]:v}); }
@@ -152,7 +187,7 @@ export default class OmerApp extends React.Component {
     const S = this.state;
     this.setState({busy:true, sendError:''});
     try {
-      await api.projects.submit({mode:S.wizMode, fields:S.f, answers:{...S.q, build:projSpace(S).build, space:projSpace(S).space}, contacts:S.ecN, approvedFile:S.approvedFile, drawingId:S.upload.id, drawingName:S.upload.name});
+      await api.projects.submit({mode:S.wizMode, fields:S.f, answers:{...S.q, ptype:flow.ptype(S.q), builds:flow.builds(S.q)}, contacts:S.ecN, approvedFile:S.approvedFile, drawingId:S.upload.id, drawingName:S.upload.name});
       this.setState({submitted:true, busy:false});
       try { localStorage.removeItem('omer-draft-v1'); } catch(e) {}
     } catch(e) {
@@ -315,28 +350,46 @@ export default class OmerApp extends React.Component {
       fields:[fld('ec'+i+'Name','שם'), fld('ec'+i+'Phone','טלפון','phone'), fld('ec'+i+'Email','מייל','email')]
     }));
     const fSup = [fld('supName','שם'), fld('supPhone','טלפון','phone'), fld('supEmail','מייל','email')];
-    const fCharNums = [fld('units','מספר דירות','num'), fld('area','שטח (מ״ר)','num'), fld('offices','משרדים (מ״ר)','num'), fld('industry','תעשייה (מ״ר)','num'), fld('typFloors','מספר קומות טיפוסיות','num'), fld('mamadsPerFloor','מספר ממ״דים בקומה','num')];
-    const fHvacNums = [fld('ceilBottom','גובה תחתית תקרת בטון (ס״מ)','num','260'), fld('floorCeil','גובה פני ריצוף ותקרה (ס״מ)','num','12'), fld('bldgLoc','מיקום הבניין','text','עיר / שכונה / גוש וחלקה')];
-    const fTechOther = [fld('techOther','מיקום הקומה הטכנית')];
-    const fFeed = [fld('feed','מקור ההזנה לממ״ד','text','לדוגמה: יחידה פנימית במסדרון')];
-    const fVrf = [fld('vrfLoc','מיקום היחידה','text','גג / מסתור / חצר')];
-    const isVrf = S.q.hvac === 'VRF';
-    const fUnitDims = [fld('unitW','רוחב יחידת המיזוג (ס״מ)','num'), fld('unitH','גובה יחידת המיזוג (ס״מ)','num')];
-    // a lowered ceiling answered "yes" needs its height (Oren: yes / no, and the measure when yes)
-    const need = x => x.value || x.err ? x : {...x, err:'יש להזין גובה', hasErr:!!S.touched[x.key], style:inp(!!S.touched[x.key])+';direction:ltr;text-align:right'};
-    const lowInYes = S.q.lowIn === 'כן', lowOutYes = S.q.lowOut === 'כן';
-    const fLowIn = lowInYes ? [need(fld('lowInH','גובה הנמכת התקרה הפנימית (ס״מ)','num'))] : [];
-    const fLowOut = lowOutYes ? [need(fld('lowOutH','גובה הנמכת התקרה החיצונית (ס״מ)','num'))] : [];
-    const SECS = S.wizMode === 'quick' ? ['char','upload','summary'] : ['proj','exec','sup','char','hvac','upload','summary'];
-    const SEC_NAMES = {proj:'פרטי פרויקט', exec:'קבלן ביצוע', sup:'חברת פיקוח', char:'אפיון פרויקט', hvac:'מיזוג', upload:'העלאת השרטוט', summary:'סיכום ושליחה'};
+    // ---- the questionnaire tree (src/app/flow.js) -> view blocks
+    const need = x => x.value || x.err ? x : {...x, err:'שדה חובה', hasErr:!!S.touched[x.key], style:inp(!!S.touched[x.key])+';direction:ltr;text-align:right'};
+    // a note next to a question (review mode only): id "step|question"
+    const NOTE_LABEL = {dirty:'…', saving:'שומר…', saved:'נשמר', error:'השמירה נכשלה'};
+    const noteFor = (sec, target, question, pos) => {
+      if(!reviewKey || !sec) return null;
+      const id = sec+'|'+target, text = S.notes[id] || '', st = S.noteState[id];
+      const meta = {step:sec, stepTitle:secName(sec), stepPos:SECS.indexOf(sec), target, question, pos};
+      return {open:!!S.noteOpen[id], has:!!text.trim(), text, status:NOTE_LABEL[st] || '', bad:st === 'error',
+        btnStyle:'height:22px;min-width:26px;padding:0 6px;margin-inline-start:8px;border:1px solid '+(text.trim() ? '#E8590C' : '#DEDCD5')+';background:'+(text.trim() ? '#FFF4E6' : '#fff')+';cursor:pointer;font-size:11.5px;vertical-align:middle',
+        toggle:() => this.setState(s => ({noteOpen:{...s.noteOpen, [id]:!s.noteOpen[id]}})),
+        change:e => this.typeNote(id, meta, e.target.value), blur:() => this.saveNote(id)};
+    };
+    let notePos = 0;
+    const viewBlocks = (list, sec) => list.map(b => {
+      if(b.kind === 'choice') return {isChoice:true, title:b.title, hint:b.hint || '', note:noteFor(sec, b.key, b.title, notePos++), opts:b.options.map(o => {
+        const on = b.multi ? b.value.includes(o) : b.value === o;
+        return {label:o, style:opt(on), go:() => b.multi
+          ? this.setState(s => ({q:{...s.q, [b.key]:flow.toggleBuild(s.q, o)}}), () => this.saveDraft())
+          : this.pickQ(b.key, o)};
+      })};
+      if(b.kind === 'fields') return {isFields:true, title:b.title || '', hint:b.hint || '', fields:b.items.map(x => { const v = fld(x.key, x.label, x.kind, x.ph); return {...(x.required ? need(v) : v), note:noteFor(sec, x.key, x.label, notePos++)}; })};
+      return {isGroup:true, title:b.title, hint:b.hint || '', blocks:viewBlocks(b.blocks, sec)};
+    });
+    const rawBlocks = sec => sec === 'char' ? flow.charBlocks(S.q) : sec === 'hvac' ? flow.hvacBlocks(S.q) : sec === 'pros' ? flow.prosBlocks()
+      : sec.startsWith('b:') ? flow.buildBlocks(sec.slice(2), S.q, S.f) : null;
+    const blockFields = list => list.flatMap(b => b.isFields ? b.fields : b.isGroup ? blockFields(b.blocks) : []);
+    const buildSecs = flow.buildSteps(S.q);
+    const SECS = S.wizMode === 'quick' ? ['char', ...buildSecs, 'upload','summary'] : ['proj','exec','sup','pros','char', ...buildSecs, 'hvac','upload','summary'];
+    const SEC_NAMES = {proj:'פרטי פרויקט', exec:'קבלן ביצוע', sup:'חברת פיקוח', pros:'יועצים', char:'אפיון פרויקט', hvac:'מיזוג', upload:'העלאת השרטוט', summary:'סיכום ושליחה'};
+    const secName = k => SEC_NAMES[k] || flow.stepTitle(k);
     const wStep = Math.min(S.wizStep, SECS.length), cur = SECS[wStep-1];
+    const curBlocks = rawBlocks(cur) ? viewBlocks(rawBlocks(cur), cur) : null;
+    const stepNote = noteFor(cur, '*', 'הערה כללית על השלב', -1);
     const stepFields = sec => ({
       proj:[...fProj, ...fDev],
       exec:S.q.exec === 'יש' ? [...fExec, ...execContacts.flatMap(c => c.fields)] : [],
-      sup:S.q.sup === 'יש' ? fSup : [],
-      char:fCharNums,
-      hvac:[...(isVrf ? fVrf : []), ...fUnitDims, ...fHvacNums, ...fFeed, ...fLowIn, ...fLowOut]
-    })[sec] || [];
+      sup:S.q.sup === 'יש' ? fSup : []
+    })[sec] || (rawBlocks(sec) ? blockFields(viewBlocks(rawBlocks(sec))) : []);
+    const plansNeeded = flow.plansNeeded(S.q, S.f);
     const gateOk = fields => {
       if(!fields.some(x => x.err)) return true;
       this.setState(s => ({touched:{...s.touched, ...Object.fromEntries(fields.map(x => [x.key, true]))}}));
@@ -345,24 +398,14 @@ export default class OmerApp extends React.Component {
     const dash = v => (v && String(v).trim()) ? String(v) : '—';
     const rows = arr => arr.map(([label, value]) => ({label, value:dash(value)}));
     const F = S.f, Q = S.q;
-    const PS = projSpace(S);
     const SUM = {
       proj:rows([['שם הפרויקט',F.projName],['כתובת',F.projAddr],['שם יזם',F.devName],['איש קשר',F.devContact],['טלפון',F.devPhone],['מייל',F.devEmail]]),
       exec:Q.exec === 'אין' ? rows([['קבלן ביצוע','אין']]) : rows([['שם חברה',F.execCompany],['מנהל פרויקט',F.execPM],['מהנדס ביצוע',F.execEng],
         ...Array.from({length:S.ecN}, (_, i) => ['איש קשר '+(i+1), [F['ec'+i+'Name'],F['ec'+i+'Phone'],F['ec'+i+'Email']].filter(Boolean).join(' · ')])]),
       sup:Q.sup === 'אין' ? rows([['חברת פיקוח','אין']]) : rows([['שם',F.supName],['טלפון',F.supPhone],['מייל',F.supEmail]]),
-      char:rows([['סוג הבנייה',PS.build],['סוג',Q.ptype],['מספר דירות',F.units],['שטח (מ״ר)',F.area],['משרדים (מ״ר)',F.offices],['תעשייה (מ״ר)',F.industry],['מספר קומות טיפוסיות',F.typFloors],['מספר ממ״דים בקומה',F.mamadsPerFloor],['סוג מרחב מוגן',PS.space],['תוספת ממ״ד למבנה קיים',Q.addon],['תוכניות מיגון מאושרות',Q.approved === 'כן' ? (S.approvedFile ? 'כן · קובץ צורף' : 'כן · לא צורף קובץ') : 'לא']]),
-      hvac:rows([['שיטת מיזוג',Q.hvac],
-        ...(isVrf ? [['יחידת VRF חיצונית',[F.vrfLoc, Q.vrfStar ? 'מסומנת ★' : ''].filter(Boolean).join(' · ')]] : []),
-        ['מפוצל לכל החדרים',Q.split],
-        ['יחידת מיזוג',[Q.unit, F.unitW && F.unitH ? F.unitW+'×'+F.unitH+' ס״מ' : ''].filter(Boolean).join(' · ')],
-        ['תחתית תקרת בטון',F.ceilBottom && F.ceilBottom+' ס״מ'],['פני ריצוף ותקרה',F.floorCeil && F.floorCeil+' ס״מ'],['מיקום הבניין',F.bldgLoc],
-        ['מקור הזנה לממ״ד',F.feed],['מעברי קיר / רצפה','ת״י 4442 חלק 5'],
-        ['קומה טכנית',Q.tech === 'קיימת' ? [Q.techLoc === 'אחר' ? (F.techOther || 'אחר') : Q.techLoc, Q.techOpen].join(' · ') : 'לא'],
-        ['הנמכת תקרה פנימית',lowInYes ? 'כן'+(F.lowInH ? ' · '+F.lowInH+' ס״מ' : '') : 'לא'],
-        ['הנמכת תקרה חיצונית',lowOutYes ? 'כן'+(F.lowOutH ? ' · '+F.lowOutH+' ס״מ' : '') : 'לא']]),
-      upload:rows([['קובץ', S.fileReady ? S.upload.name : '']])
+      upload:rows([['שרטוטים נדרשים', String(plansNeeded)], ['קובץ', S.fileReady ? S.upload.name : '']])
     };
+    const sumOf = k => SUM[k] || rows(flow.summarize(rawBlocks(k) || [], S.f));
 
     // ---- markers
     const markers = S.placed.map(m => {
@@ -515,8 +558,8 @@ export default class OmerApp extends React.Component {
       setLoginEmail:e => this.set('loginEmail', e.target.value), setLoginPass:e => this.set('loginPass', e.target.value),
       doLogin:() => this.doLogin(),
       suPrev:() => S.suStep === 1 ? this.go('login') : this.set('suStep', S.suStep - 1),
-      fieldOpts:['אדריכלות','תכנון','הנדסה','ביצוע','אינסטלציה','מיזוג אוויר','קונסטרוקציה','יועץ','אחר'].map(o => ({label:o, style:opt(S.suField === o), go:() => this.set('suField', o)})),
-      ptypeOpts:['חדש','תמ״א','התחדשות עירונית'].map(o => ({label:o, style:opt(S.suPType === o), go:() => this.set('suPType', o)})),
+      fieldOpts:['אדריכלות','תכנון','הנדסה','יזם','קבלן ביצוע','חברת פיקוח','אינסטלציה','מיזוג אוויר','קונסטרוקציה','יועץ','אחר'].map(o => ({label:o, style:opt(S.suField === o), go:() => this.set('suField', o)})),
+      ptypeOpts:flow.PTYPES.map(o => ({label:o, style:opt(S.suPType === o), go:() => this.set('suPType', o)})),
       classOpen:S.classOpen, classEmpty:!S.suBuild.length,
       toggleClass:() => this.set('classOpen', !S.classOpen),
       classFieldStyle:'display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 11px;border:1px solid '+(S.classOpen ? acc : '#DEDCD5')+';background:#FBFAF8;cursor:pointer',
@@ -558,7 +601,7 @@ export default class OmerApp extends React.Component {
       // wizard
       wizSteps:SECS.map((k, idx) => {
         const n = idx + 1;
-        return {num:S.wizStep > n || (S.submitted && n === SECS.length) ? '✓' : String(n), label:SEC_NAMES[k],
+        return {num:S.wizStep > n || (S.submitted && n === SECS.length) ? '✓' : String(n), label:secName(k),
           style:'display:flex;align-items:center;gap:10px;padding:10px;border:0;background:'+(wStep === n ? '#F7F8FF' : 'transparent')+';cursor:pointer;font-size:12.5px;font-family:inherit;text-align:right;color:'+(wStep === n ? '#26398F' : '#4A4943'),
           numStyle:dot(S.wizStep > n ? '#2F6F4E' : wStep === n ? acc : '#DEDCD5', 22, 10),
           go:() => this.setStep(n)};
@@ -567,10 +610,13 @@ export default class OmerApp extends React.Component {
       setQuick:() => this.setState({wizMode:'quick', wizStep:1, submitted:false}, () => this.saveDraft()),
       fullStyle:'flex:1;height:34px;border:0;cursor:pointer;font-size:12px;font-family:inherit;'+(S.wizMode === 'full' ? 'background:'+acc+';color:#fff' : 'background:#fff;color:#6B6A63'),
       quickStyle:'flex:1;height:34px;border:0;cursor:pointer;font-size:12px;font-family:inherit;'+(S.wizMode === 'quick' ? 'background:'+acc+';color:#fff' : 'background:#fff;color:#6B6A63'),
-      wizNum:String(wStep), wizTotal:String(SECS.length), wizTitle:SEC_NAMES[cur],
+      wizNum:String(wStep), wizTotal:String(SECS.length), wizTitle:secName(cur),
       progressStyle:'height:100%;background:'+acc+';transition:width .25s;width:'+(S.submitted ? 100 : Math.round((wStep - 1) / SECS.length * 100))+'%',
       draftLabel:S.sendError || (S.savedAt ? 'טיוטה נשמרה · '+S.savedAt : ''),
-      wzProj:cur === 'proj', wzExec:cur === 'exec', wzSup:cur === 'sup', wzChar:cur === 'char', wzHvac:cur === 'hvac', wzUpload:cur === 'upload',
+      review:!!reviewKey, stepNote, notesError:S.notesError, exportNotes:() => this.exportNotes(),
+      notesCount:Object.values(S.notes).filter(x => String(x).trim()).length,
+      wzProj:cur === 'proj', wzExec:cur === 'exec', wzSup:cur === 'sup', wzChar:cur === 'char', wzBlocks:!!curBlocks, secBlocks:curBlocks || [], wzUpload:cur === 'upload',
+      uploadNeed:'נדרש שרטוט לכל טיפוס קומה / בית: '+plansNeeded+' שרטוטים',
       wzSummary:cur === 'summary' && !S.submitted, wzSent:cur === 'summary' && S.submitted, showWizNav:!S.submitted,
       wizNextLabel:cur === 'summary' ? (S.busy ? 'שולח…' : 'שלח') : 'המשך',
       wizNext:() => {
@@ -579,25 +625,14 @@ export default class OmerApp extends React.Component {
         this.setStep(wStep + 1);
       },
       wizPrev:() => wStep === 1 ? this.go('plans') : this.setStep(wStep - 1),
-      fProj, fDev, fExec, execContacts, fSup, fCharNums, fHvacNums, fTechOther, fFeed, fVrf, fUnitDims, fLowIn, fLowOut, lowInYes, lowOutYes,
+      fProj, fDev, fExec, execContacts, fSup,
       addContact:() => this.setState(s => ({ecN:s.ecN + 1}), () => this.saveDraft()),
       qExec:qOpts('exec',['יש','אין'],true), hasExec:Q.exec === 'יש',
       qSup:qOpts('sup',['יש','אין'],true), hasSup:Q.sup === 'יש',
-      qPtype:qOpts('ptype',['חדש','תמ״א','התחדשות עירונית']),
-      qBuild:Object.keys(SPACES).map(o => ({label:o, style:opt(PS.build === o), go:() => this.setState(s => ({q:{...s.q, build:o, space:SPACES[o].includes(s.q.space) ? s.q.space : SPACES[o][0]}}), () => this.saveDraft())})),
-      qSpace:PS.spaces.map(o => ({label:o, style:opt(PS.space === o), go:() => this.pickQ('space', o)})),
-      qAddon:qOpts('addon',['כן','לא']), qApproved:qOpts('approved',['כן','לא']),
       approvedYes:Q.approved === 'כן', approvedFile:S.approvedFile, approvedNoFile:!S.approvedFile,
       pickApproved:() => this.setState({approvedFile:true}, () => this.saveDraft()),
       removeApproved:() => this.setState({approvedFile:false}, () => this.saveDraft()),
-      qTech:qOpts('tech',['קיימת','לא']), techYes:Q.tech === 'קיימת', techOther:Q.techLoc === 'אחר',
-      qTechLoc:qOpts('techLoc',['גג','מרתף','אחר']), qTechOpen:qOpts('techOpen',['פתוחה','סגורה']),
-      qHvac:qOpts('hvac',['מיני מרכזי + מפוצל','VRF','מערכת נפרדת']), qSplit:qOpts('split',['כן','לא']), isVrf,
-      qUnit:qOpts('unit',['קירית','תקרתית']), qLowIn:qOpts('lowIn',['כן','לא']), qLowOut:qOpts('lowOut',['כן','לא']),
-      toggleStar:() => this.pickQ('vrfStar', !Q.vrfStar),
-      starMark:Q.vrfStar ? '✓' : '',
-      starBox:'width:16px;height:16px;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;border:1px solid '+(Q.vrfStar ? acc : '#C9C6BC')+';background:'+(Q.vrfStar ? acc : '#fff'),
-      sumSecs:SECS.filter(k => k !== 'summary').map((k, idx) => ({title:SEC_NAMES[k], rows:SUM[k], edit:() => this.setStep(idx + 1)})),
+      sumSecs:SECS.filter(k => k !== 'summary').map((k, idx) => ({title:secName(k), rows:sumOf(k), edit:() => this.setStep(idx + 1)})),
       // DWG upload (click or drag & drop)
       fileInputRef:(this._file = this._file || React.createRef()),
       pickFile:() => this._file.current && this._file.current.click(),

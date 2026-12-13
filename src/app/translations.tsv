@@ -494,3 +494,75 @@ DXF · שכבות OMER	DXF · OMER layers	DXF · calques OMER
 עומר מקורי	original Omer	Omer d'origine
 לפי סוג הבנייה	from the construction type	selon le type de construction
 הנדסה	Engineering	Ingénierie
+בית ספר	School	École
+במגדל: VRF עילי, VRF מיני מרכזי או צ׳ילרים	In a tower: VRF wall units, VRF mini-central or chillers	Dans une tour : VRF muraux, VRF mini-central ou chillers
+בנייה רוויה	Apartment building	Immeuble collectif
+גג המבנה	Building roof	Toit du bâtiment
+גן ילדים	Kindergarten	Jardin d'enfants
+האם יש ספרינקלר?	Is there a sprinkler?	Y a-t-il un sprinkler ?
+התחדשות עירונית / פינוי בינוי	Urban renewal / demolish and rebuild	Rénovation urbaine / démolition-reconstruction
+טיפוס	Type	Type
+טכנולוגיה	Technology	Technologie
+יועץ אינסטלציה	Plumbing consultant	Conseiller en plomberie
+יועץ מיגון	Protection consultant	Conseiller en protection
+יועץ מיזוג	AC consultant	Conseiller en climatisation
+יועצים	Consultants	Conseillers
+לא חובה	Optional	Facultatif
+לפרויקט משולב ניתן לבחור יותר מאחד	For a mixed project you can choose more than one	Pour un projet mixte, vous pouvez en choisir plusieurs
+מגדלים	Towers	Tours
+מולטי אינוורטר	Multi-inverter	Multi-inverter
+מזגן בודד	Single AC unit	Climatiseur individuel
+מיני מרכזי	Mini-central	Mini-central
+מיני מרכזי + עילי בממ״ד	Mini-central + wall unit in the shelter	Mini-central + unité murale dans l'abri
+מיקום מנועי המיזוג (מקור הזנת גז מזגן)	AC engine location (gas / AC feed)	Emplacement des moteurs de clim (alimentation gaz / clim)
+ממ״ד רטוב	Wet apartment shelter	Abri d'appartement humide
+מספר דירות בקומה	Apartments per floor	Appartements par étage
+מספר טיפוסי בתים	Number of house types	Nombre de types de maison
+מספר טיפוסי קומות	Number of floor types	Nombre de types d'étage
+מספר יחידות (בתים)	Number of units (houses)	Nombre d'unités (maisons)
+מספר ממ״דים להוספה	Shelters to add	Abris à ajouter
+מספר ממ״מים בקומה	Institutional shelters per floor	Abris institutionnels par étage
+מספר ממ״קים בקומה	Floor shelters per floor	Abris d'étage par étage
+מספר קומות טכניות	Number of technical floors	Nombre d'étages techniques
+מספר קומות מטיפוס זה	Floors of this type	Étages de ce type
+מסתור כביסה	Laundry recess	Séchoir
+נדרש שרטוט לכל טיפוס קומה / בית:	One drawing is needed per floor / house type:	Un plan par type d'étage / de maison :
+סוג המבנה	Building kind	Type de bâtiment
+סוג המגורים	Residential type	Type de logement
+סוג הממ״ד	Shelter type	Type d'abri
+עובי ריצוף ותקרה (ס״מ)	Floor and ceiling thickness (cm)	Épaisseur sol et plafond (cm)
+עילי לכל החדרים	Wall units in every room	Unités murales dans toutes les pièces
+פירוט (מקווה, אולם…)	Details (mikveh, hall…)	Précisions (mikvé, salle…)
+צמוד קרקע פרטי	Private house	Maison individuelle privée
+צמוד קרקע שכונה	House in a neighbourhood	Maison dans un quartier
+צמודי קרקע	Houses	Maisons individuelles
+צ׳ילר	Chiller	Chiller
+קומה טיפוסית = קומות זהות. לכל טיפוס יועלה שרטוט משלו.	A floor type = identical floors. Each type gets its own drawing.	Un type d'étage = des étages identiques. Chaque type a son propre plan.
+קיימות תוכניות מיגון מאושרות לפרויקט?	Are there approved protection plans for the project?	Existe-t-il des plans de protection approuvés ?
+מקור הזנת גז מזגן	gas / AC feed	alimentation gaz / clim
+שדה חובה	Required field	Champ obligatoire
+שכונה	Neighbourhood	Quartier
+שרטוטים נדרשים	Drawings needed	Plans nécessaires
+שרטוטים	drawings	plans
+תוספת ממ״ד ל־	Shelter added to	Abri ajouté à
+תמ״א 38/1	TAMA 38/1	TAMA 38/1
+ממ״ד	Apartment shelter	Abri d'appartement
+ממ״ק	Floor shelter	Abri d'étage
+ממ״מ	Institutional shelter	Abri institutionnel
+משרדים	Offices	Bureaux
+פרטי	Private	Privé
+קרקע	Ground	Sol
+תוספת ממ״ד	Shelter addition	Ajout d'un abri
+מצב סקירה	Review mode	Mode relecture
+לחצו 💬 ליד שאלה כדי לכתוב הערה	Click 💬 next to a question to write a note	Cliquez sur 💬 à côté d'une question pour écrire une remarque
+נשמר אוטומטית	Saved automatically	Enregistré automatiquement
+ייצוא הערות (CSV)	Export notes (CSV)	Exporter les remarques (CSV)
+הערה על השאלה הזו	Note on this question	Remarque sur cette question
+הערה כללית על השלב	General note on this step	Remarque générale sur l'étape
+השמירה נכשלה	Saving failed	Échec de l'enregistrement
+שומר…	Saving…	Enregistrement…
+נשמר	Saved	Enregistré
+הערה	Note	Remarque
+מפתח סקירה שגוי	Wrong review key	Clé de relecture incorrecte
+הייצוא נכשל	Export failed	Échec de l'export
+לפרויקט משולב (מגורים, ציבורי, מסחרי) ניתן לבחור יותר מאחד	For a mixed project (residential, public, commercial) you can choose more than one	Pour un projet mixte (résidentiel, public, commercial), vous pouvez en choisir plusieurs

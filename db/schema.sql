@@ -7,6 +7,7 @@ create table if not exists orders   (id text primary key, data jsonb not null, c
 create table if not exists projects (id text primary key, data jsonb not null, created_at timestamptz not null default now());
 create table if not exists uploads  (id text primary key, data jsonb not null, created_at timestamptz not null default now());
 create table if not exists exports  (id text primary key, data jsonb not null, created_at timestamptz not null default now());
+create table if not exists notes    (id text primary key, data jsonb not null, created_at timestamptz not null default now());
 
 -- one account per email; lookups use `data @> {...}` so GIN indexes cover them
 create unique index if not exists users_email on users ((data->>'email'));

@@ -7,12 +7,13 @@ function token() {
   try { return localStorage.getItem('omer-token') || ''; } catch { return ''; }
 }
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, key } = {}) {
   const res = await fetch(BASE + path, {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(token() ? { Authorization: 'Bearer ' + token() } : {}),
+      ...(key ? { 'x-review-key': key } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -89,5 +90,15 @@ export const api = {
   },
   billing: {
     invoices: () => request('/billing/invoices'),
+  },
+  notes: {
+    list: (key) => request('/notes', { key }),
+    save: (body, key) => request('/notes', { method: 'PUT', body, key }),
+    /** All notes as a CSV file (Blob), ordered by wizard step then question. */
+    exportCsv: async (key) => {
+      const res = await fetch(BASE + '/notes/export.csv', { headers: key ? { 'x-review-key': key } : {} });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `שגיאת שרת (${res.status})`);
+      return res.blob();
+    },
   },
 };

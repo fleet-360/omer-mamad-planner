@@ -1,0 +1,53 @@
+// Self-check of the questionnaire tree: node src/app/flow.check.js
+import assert from 'node:assert/strict';
+import * as flow from './flow.js';
+
+const titles = bs => bs.flatMap(b => (b.kind === 'group' ? [b.title, ...titles(b.blocks)] : b.kind === 'choice' ? [b.title] : b.items.map(x => x.label)));
+
+// mixed project: one step per building type, in a fixed order
+assert.deepEqual(flow.buildSteps({ ptype: 'חדש', builds: ['מסחרי', 'מגורים'] }), ['b:מגורים', 'b:מסחרי']);
+// TAMA 38/1 is residential only: no building-type question
+assert.equal(flow.charBlocks({ ptype: 'תמ״א 38/1' }).some(b => b.key === 'builds'), false);
+assert.deepEqual(flow.builds({ ptype: 'תמ״א 38/1', builds: ['ציבורי'] }), ['מגורים']);
+// urban renewal: residential or commercial only, no public
+assert.deepEqual(flow.allowedBuilds({ ptype: 'התחדשות עירונית / פינוי בינוי' }), ['מגורים', 'מסחרי']);
+
+// private house: no apartment count, only the shelter type
+const priv = titles(flow.buildBlocks('מגורים', { ptype: 'חדש', ressub: 'צמודי קרקע', resland: 'פרטי' }, {}));
+assert.ok(priv.includes('סוג הממ״ד') && !priv.some(t => t.includes('דירות')));
+// neighbourhood: + units
+assert.ok(titles(flow.buildBlocks('מגורים', { ptype: 'חדש', ressub: 'צמודי קרקע', resland: 'שכונה' }, {})).includes('מספר יחידות (בתים)'));
+// tower: floor types + technical floor; 3 types -> 3 type cards and 3 plans
+const tower = flow.buildBlocks('מגורים', { ptype: 'חדש', ressub: 'מגדלים' }, { restypes: '3' });
+assert.equal(tower.filter(b => b.kind === 'group').length, 3);
+assert.ok(titles(tower).includes('קומה טכנית'));
+assert.equal(flow.plansNeeded({ ptype: 'חדש', builds: ['מגורים'], ressub: 'מגדלים' }, { restypes: '3' }), 3);
+// a ממ״ק type asks for shelters per floor, a ממ״ד type for apartments per floor
+const t0 = q => titles(flow.buildBlocks('מגורים', { ptype: 'חדש', ressub: 'בנייה רוויה', ...q }, {}));
+assert.ok(t0({ rest0space: 'ממ״ק' }).includes('מספר ממ״קים בקומה'));
+assert.ok(t0({}).includes('מספר דירות בקומה'));
+// wet shelter: no sprinkler question
+assert.ok(!t0({ rest0space: 'ממ״ד רטוב' }).includes('האם יש ספרינקלר?'));
+// public offices -> ממ״ק, other public -> ממ״מ
+const pub = sub => flow.buildBlocks('ציבורי', { ptype: 'חדש', pubsub: sub }, {}).find(b => b.kind === 'group').blocks.find(b => b.key === 'pubt0space').options;
+assert.deepEqual(pub('משרדים'), ['ממ״ק']);
+assert.deepEqual(pub('בית ספר'), ['ממ״מ']);
+
+// AC: lowered-ceiling height only when there is one, and then required
+const req = q => flow.hvacBlocks(q).flatMap(b => (b.kind === 'fields' ? b.items : [])).filter(x => x.required).map(x => x.key);
+assert.deepEqual(req({ lowIn: 'לא' }), ['ceilBottom', 'floorCeil']);
+assert.deepEqual(req({ lowIn: 'כן', lowOut: 'כן' }), ['ceilBottom', 'floorCeil', 'lowInH', 'lowOutH']);
+// engine location follows the residential type
+const motor = q => flow.hvacBlocks(q).find(b => b.key === 'motor').options;
+assert.ok(motor({ ptype: 'חדש', builds: ['מגורים'], ressub: 'מגדלים' }).includes('קומה טכנית'));
+assert.ok(!motor({ ptype: 'חדש', builds: ['מגורים'], ressub: 'צמודי קרקע' }).includes('קומה טכנית'));
+
+// industrial is never part of a mixed project
+assert.deepEqual(flow.toggleBuild({ ptype: 'חדש', builds: ['מגורים', 'מסחרי'] }, 'תעשייתי'), ['תעשייתי']);
+assert.deepEqual(flow.toggleBuild({ ptype: 'חדש', builds: ['תעשייתי'] }, 'מגורים'), ['מגורים']);
+assert.deepEqual(flow.toggleBuild({ ptype: 'חדש', builds: ['מגורים'] }, 'ציבורי'), ['מגורים', 'ציבורי']);
+// per floor type: shelter type, count per floor, then floors (Oren's order)
+const g = flow.buildBlocks('מסחרי', { ptype: 'חדש' }, {}).find(b => b.kind === 'group').blocks;
+assert.deepEqual(g.flatMap(b => (b.kind === 'fields' ? b.items.map(x => x.key) : [b.key])).slice(0, 3), ['comt0space', 'comt0count', 'comt0floors']);
+
+console.log('flow: ok');
