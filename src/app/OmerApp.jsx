@@ -349,9 +349,9 @@ export default class OmerApp extends React.Component {
       num:String(i+1), canRemove:S.ecN > 1, remove:() => this.removeContact(i),
       fields:[fld('ec'+i+'Name','שם'), fld('ec'+i+'Phone','טלפון','phone'), fld('ec'+i+'Email','מייל','email')]
     }));
-    const fSup = [fld('supName','שם'), fld('supPhone','טלפון','phone'), fld('supEmail','מייל','email')];
+    const fSup = [fld('supCompany','חברת פיקוח'), fld('supName','איש קשר מטפל'), fld('supPhone','טלפון נייד','phone'), fld('supEmail','דוא״ל','email')];
     // ---- the questionnaire tree (src/app/flow.js) -> view blocks
-    const need = x => x.value || x.err ? x : {...x, err:'שדה חובה', hasErr:!!S.touched[x.key], style:inp(!!S.touched[x.key])+';direction:ltr;text-align:right'};
+    const need = x => x.value || x.err ? x : {...x, err:'שדה חובה', hasErr:!!S.touched[x.key], style:inp(!!S.touched[x.key])+(x.type === 'text' ? '' : ';direction:ltr;text-align:right')};
     // a note next to a question (review mode only): id "step|question"
     const NOTE_LABEL = {dirty:'…', saving:'שומר…', saved:'נשמר', error:'השמירה נכשלה'};
     const noteFor = (sec, target, question, pos) => {
@@ -372,23 +372,28 @@ export default class OmerApp extends React.Component {
           : this.pickQ(b.key, o)};
       })};
       if(b.kind === 'fields') return {isFields:true, title:b.title || '', hint:b.hint || '', fields:b.items.map(x => { const v = fld(x.key, x.label, x.kind, x.ph); return {...(x.required ? need(v) : v), note:noteFor(sec, x.key, x.label, notePos++)}; })};
+      if(b.kind === 'text') return {isText:true, title:b.title || '', body:b.body};
       return {isGroup:true, title:b.title, hint:b.hint || '', blocks:viewBlocks(b.blocks, sec)};
     });
     const rawBlocks = sec => sec === 'char' ? flow.charBlocks(S.q) : sec === 'hvac' ? flow.hvacBlocks(S.q) : sec === 'pros' ? flow.prosBlocks()
+      : sec === 'intro' ? flow.introBlocks() : sec === 'proj' ? flow.projBlocks()
       : sec.startsWith('b:') ? flow.buildBlocks(sec.slice(2), S.q, S.f) : null;
     const blockFields = list => list.flatMap(b => b.isFields ? b.fields : b.isGroup ? blockFields(b.blocks) : []);
     const buildSecs = flow.buildSteps(S.q);
-    const SECS = S.wizMode === 'quick' ? ['char', ...buildSecs, 'upload','summary'] : ['proj','exec','sup','pros','char', ...buildSecs, 'hvac','upload','summary'];
-    const SEC_NAMES = {proj:'פרטי פרויקט', exec:'קבלן ביצוע', sup:'חברת פיקוח', pros:'יועצים', char:'אפיון פרויקט', hvac:'מיזוג', upload:'העלאת השרטוט', summary:'סיכום ושליחה'};
+    const SECS = S.wizMode === 'quick' ? ['intro','char', ...buildSecs, 'upload','summary'] : ['intro','proj','exec','sup','pros','char', ...buildSecs, 'hvac','upload','summary'];
+    const SEC_NAMES = {intro:'כניסה למערכת', proj:'פרטי פרויקט', exec:'קבלן ביצוע', sup:'חברת פיקוח', pros:'יועצים', char:'אפיון פרויקט', hvac:'מיזוג', upload:'העלאת השרטוט', summary:'סיכום ושליחה'};
     const secName = k => SEC_NAMES[k] || flow.stepTitle(k);
     const wStep = Math.min(S.wizStep, SECS.length), cur = SECS[wStep-1];
     const curBlocks = rawBlocks(cur) ? viewBlocks(rawBlocks(cur), cur) : null;
     const stepNote = noteFor(cur, '*', 'הערה כללית על השלב', -1);
-    const stepFields = sec => ({
-      proj:[...fProj, ...fDev],
-      exec:S.q.exec === 'יש' ? [...fExec, ...execContacts.flatMap(c => c.fields)] : [],
-      sup:S.q.sup === 'יש' ? fSup : []
-    })[sec] || (rawBlocks(sec) ? blockFields(viewBlocks(rawBlocks(sec))) : []);
+    const stepFields = sec => {
+      const own = {
+        proj:[...fProj, ...fDev],
+        exec:S.q.exec === 'יש' ? [...fExec, ...execContacts.flatMap(c => c.fields)] : [],
+        sup:S.q.sup === 'יש' ? fSup : []
+      }[sec] || [];
+      return rawBlocks(sec) ? [...own, ...blockFields(viewBlocks(rawBlocks(sec)))] : own;
+    };
     const plansNeeded = flow.plansNeeded(S.q, S.f);
     const gateOk = fields => {
       if(!fields.some(x => x.err)) return true;
@@ -399,10 +404,11 @@ export default class OmerApp extends React.Component {
     const rows = arr => arr.map(([label, value]) => ({label, value:dash(value)}));
     const F = S.f, Q = S.q;
     const SUM = {
-      proj:rows([['שם הפרויקט',F.projName],['כתובת',F.projAddr],['שם יזם',F.devName],['איש קשר',F.devContact],['טלפון',F.devPhone],['מייל',F.devEmail]]),
+      proj:rows([['שם הפרויקט',F.projName],['כתובת',F.projAddr],['שם יזם',F.devName],['איש קשר',F.devContact],['טלפון',F.devPhone],['מייל',F.devEmail],
+        ...flow.summarize(flow.projBlocks(), F)]),
       exec:Q.exec === 'אין' ? rows([['קבלן ביצוע','אין']]) : rows([['שם חברה',F.execCompany],['מנהל פרויקט',F.execPM],['מהנדס ביצוע',F.execEng],
         ...Array.from({length:S.ecN}, (_, i) => ['איש קשר '+(i+1), [F['ec'+i+'Name'],F['ec'+i+'Phone'],F['ec'+i+'Email']].filter(Boolean).join(' · ')])]),
-      sup:Q.sup === 'אין' ? rows([['חברת פיקוח','אין']]) : rows([['שם',F.supName],['טלפון',F.supPhone],['מייל',F.supEmail]]),
+      sup:Q.sup === 'אין' ? rows([['חברת פיקוח','אין']]) : rows([['חברת פיקוח',F.supCompany],['איש קשר מטפל',F.supName],['טלפון נייד',F.supPhone],['דוא״ל',F.supEmail]]),
       upload:rows([['שרטוטים נדרשים', String(plansNeeded)], ['קובץ', S.fileReady ? S.upload.name : '']])
     };
     const sumOf = k => SUM[k] || rows(flow.summarize(rawBlocks(k) || [], S.f));

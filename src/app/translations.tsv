@@ -566,3 +566,13 @@ DXF · שכבות OMER	DXF · OMER layers	DXF · calques OMER
 מפתח סקירה שגוי	Wrong review key	Clé de relecture incorrecte
 הייצוא נכשל	Export failed	Échec de l'export
 לפרויקט משולב (מגורים, ציבורי, מסחרי) ניתן לבחור יותר מאחד	For a mixed project (residential, public, commercial) you can choose more than one	Pour un projet mixte (résidentiel, public, commercial), vous pouvez en choisir plusieurs
+כניסה למערכת	Sign in to the system	Entrée dans le système
+על המערכת	About the system	À propos du système
+טלפון קווי	Landline	Téléphone fixe
+טלפון משרד	Office phone	Téléphone du bureau
+משרד תכנון אדריכלי	Architectural design office	Bureau d’architecture
+גובה פני ריצוף עד תחתית תקרת בטון (ס״מ)	Finished floor to concrete soffit height (cm)	Hauteur du sol fini au-dessous de la dalle béton (cm)
+האם קיימת הנמכת תקרה בממ״ד / ממ״מ / ממ״ק?	Is there a lowered ceiling in the shelter?	Y a-t-il un faux plafond dans l’abri ?
+גובה הנמכת התקרה בממ״ד / ממ״מ / ממ״ק (ס״מ)	Shelter lowered-ceiling height (cm)	Hauteur du faux plafond de l’abri (cm)
+אם כן, יש לציין את גובה ההנמכה	If so, enter the lowering height	Si oui, indiquer la hauteur du faux plafond
+מערכת לתכנון מרחב מוגן לפי התקן עומר. השאלון אוסף את נתוני הפרויקט; אחרי העלאת השרטוטים המערכת מציבה את רכיבי המרחב המוגן (התקן עומר, צינורות אוורור, מעבר כבילה, ספרינקלר), והתוצאה נבדקת ומאושרת לפני הפקת הקובץ.	A system for planning protected spaces with the Omer device. The questionnaire collects the project data; after the plans are uploaded the system places the shelter components (Omer device, ventilation pipes, cable passage, sprinkler), and the result is reviewed and approved before the file is produced.	Un système de planification des espaces protégés avec le dispositif Omer. Le questionnaire recueille les données du projet ; après le chargement des plans, le système place les composants de l’abri (dispositif Omer, tuyaux de ventilation, passage de câbles, sprinkler), et le résultat est vérifié et approuvé avant la production du fichier.

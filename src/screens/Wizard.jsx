@@ -58,6 +58,12 @@ function Blocks({ list }) {
           {b.hint ? <div style={sx("font-size:11.5px;color:#8C8A82;margin-top:6px")}>{tx(b.hint)}</div> : null}
         </div>
       ) : null}
+      {b.isText ? (
+        <div>
+          {b.title ? <div style={sx("font-size:13px;font-weight:500;margin-bottom:8px")}>{tx(b.title)}</div> : null}
+          <div style={sx("font-size:13.5px;line-height:1.65;color:#4A4943")}>{tx(b.body)}</div>
+        </div>
+      ) : null}
       {b.isGroup ? (
         <div style={sx("border:1px solid #EDEBE4;background:#FBFAF8;padding:16px 18px;display:flex;flex-direction:column;gap:16px")}>
           <div style={sx("font-size:12px;font-family:'IBM Plex Mono',monospace;letter-spacing:.06em;color:#6B6A63")}>
@@ -314,7 +320,7 @@ export default function Wizard({ v }) {
             ) : null}
             {" "}
             {v.wzBlocks ? (
-              <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px;display:flex;flex-direction:column;gap:22px")}>
+              <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px;display:flex;flex-direction:column;gap:22px" + (v.wzProj ? ";margin-top:16px" : ""))}>
                 <Blocks list={v.secBlocks} />
                 {v.wzChar ? (
                   <div>

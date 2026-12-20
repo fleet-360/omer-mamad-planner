@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as flow from './flow.js';
 
-const titles = bs => bs.flatMap(b => (b.kind === 'group' ? [b.title, ...titles(b.blocks)] : b.kind === 'choice' ? [b.title] : b.items.map(x => x.label)));
+const titles = bs => bs.flatMap(b => (b.kind === 'group' ? [b.title, ...titles(b.blocks)] : b.kind === 'choice' ? [b.title] : b.kind === 'text' ? [b.title] : b.items.map(x => x.label)));
 
 // mixed project: one step per building type, in a fixed order
 assert.deepEqual(flow.buildSteps({ ptype: 'חדש', builds: ['מסחרי', 'מגורים'] }), ['b:מגורים', 'b:מסחרי']);
@@ -49,5 +49,15 @@ assert.deepEqual(flow.toggleBuild({ ptype: 'חדש', builds: ['מגורים'] },
 // per floor type: shelter type, count per floor, then floors (Oren's order)
 const g = flow.buildBlocks('מסחרי', { ptype: 'חדש' }, {}).find(b => b.kind === 'group').blocks;
 assert.deepEqual(g.flatMap(b => (b.kind === 'fields' ? b.items.map(x => x.key) : [b.key])).slice(0, 3), ['comt0space', 'comt0count', 'comt0floors']);
+
+// Oren's review notes (2026-12-16): landing step with the user's details; full office cards
+const intro = flow.introBlocks().flatMap(b => (b.kind === 'fields' ? b.items : []));
+assert.deepEqual(intro.map(x => x.label), ['שם', 'שם משפחה', 'טלפון נייד', 'טלפון קווי', 'דוא״ל']);
+assert.deepEqual(intro.filter(x => x.required).map(x => x.key), ['uFirst', 'uLast', 'uMobile', 'uEmail']);
+const office = ['שם המשרד', 'איש קשר מטפל', 'טלפון נייד', 'טלפון משרד', 'דוא״ל'];
+flow.prosBlocks().forEach(g => assert.deepEqual(g.blocks[0].items.map(x => x.label), office));
+assert.deepEqual(titles(flow.projBlocks()), ['משרד תכנון אדריכלי', ...office]);
+assert.ok(titles(flow.hvacBlocks({})).includes('האם קיימת הנמכת תקרה בממ״ד / ממ״מ / ממ״ק?'));
+assert.deepEqual(flow.summarize(flow.introBlocks(), { uFirst: 'דנה' })[0], ['שם', 'דנה']);
 
 console.log('flow: ok');

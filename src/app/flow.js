@@ -6,6 +6,7 @@
 //   {kind:'choice', key, title, hint?, options, multi?, value}   answers live in q[key]
 //   {kind:'fields', title?, hint?, items:[{key, label, kind?, required?, ph?}]}   values live in f[key]
 //   {kind:'group',  title, blocks}                                a bordered sub-card (one floor type)
+//   {kind:'text',   title, body}                                  a short explanation paragraph
 //
 // Oren's flow: project type -> building type(s) -> one step per building type, in turn
 // (a mixed project picks several and walks each) -> AC -> plans upload.
@@ -143,11 +144,11 @@ export function hvacBlocks(q) {
     choice(q, 'unit', 'יחידת מיזוג קירית או תקרתית', ['קירית', 'תקרתית']),
     { kind: 'fields', hint: 'לא חובה', items: [num('unitW', 'רוחב יחידת המיזוג (ס״מ)'), num('unitH', 'גובה יחידת המיזוג (ס״מ)')] },
     { kind: 'fields', items: [num('ceilBottom', 'גובה תחתית תקרת בטון (ס״מ)', { required: true, ph: '260' }),
-      num('floorCeil', 'עובי ריצוף ותקרה (ס״מ)', { required: true, ph: '12' })] },
-    yesNo(q, 'lowIn', 'האם קיימת הנמכת תקרה פנימית?'),
+      num('floorCeil', 'גובה פני ריצוף עד תחתית תקרת בטון (ס״מ)', { required: true, ph: '12' })] },
+    { ...yesNo(q, 'lowIn', 'האם קיימת הנמכת תקרה בממ״ד / ממ״מ / ממ״ק?'), hint: 'אם כן, יש לציין את גובה ההנמכה' },
   ];
-  if (q.lowIn === 'כן') out.push({ kind: 'fields', items: [num('lowInH', 'גובה הנמכת התקרה הפנימית (ס״מ)', { required: true })] });
-  out.push(yesNo(q, 'lowOut', 'האם קיימת הנמכת תקרה חיצונית?'));
+  if (q.lowIn === 'כן') out.push({ kind: 'fields', items: [num('lowInH', 'גובה הנמכת התקרה בממ״ד / ממ״מ / ממ״ק (ס״מ)', { required: true })] });
+  out.push({ ...yesNo(q, 'lowOut', 'האם קיימת הנמכת תקרה חיצונית?'), hint: 'אם כן, יש לציין את גובה ההנמכה' });
   if (q.lowOut === 'כן') out.push({ kind: 'fields', items: [num('lowOutH', 'גובה הנמכת התקרה החיצונית (ס״מ)', { required: true })] });
   const places = motorPlaces(q);
   out.push(choice(q, 'motor', 'מיקום מנועי המיזוג (מקור הזנת גז מזגן)', places));
@@ -155,10 +156,27 @@ export function hvacBlocks(q) {
 }
 
 const CONSULTANTS = ['יועץ מיגון', 'יועץ אינסטלציה', 'יועץ מיזוג'];
-/** Step "יועצים": optional consultants (Oren: alongside the contractor). */
+// An office's contact card (Oren's review notes, 2026-12-16): office, handling contact, mobile, landline, email.
+const officeFields = (p, officeLabel = 'שם המשרד') => [{ key: p + 'Office', label: officeLabel }, { key: p + 'Name', label: 'איש קשר מטפל' },
+  { key: p + 'Phone', label: 'טלפון נייד', kind: 'phone' }, { key: p + 'Landline', label: 'טלפון משרד', kind: 'phone' },
+  { key: p + 'Email', label: 'דוא״ל', kind: 'email' }];
+/** Step "יועצים": optional consultants (Oren: alongside the contractor), each with full office details. */
 export const prosBlocks = () => CONSULTANTS.map((title, i) => ({ kind: 'group', title, hint: 'לא חובה', blocks: [
-  { kind: 'fields', items: [{ key: 'cons' + i + 'Name', label: 'שם' }, { key: 'cons' + i + 'Phone', label: 'טלפון', kind: 'phone' },
-    { key: 'cons' + i + 'Email', label: 'מייל', kind: 'email' }] }] }));
+  { kind: 'fields', items: officeFields('cons' + i) }] }));
+
+/** Step "פרטי פרויקט", added below the project and developer cards: the architectural planning office. */
+export const projBlocks = () => [{ kind: 'group', title: 'משרד תכנון אדריכלי', blocks: [{ kind: 'fields', items: officeFields('arch') }] }];
+
+/** Landing step "כניסה למערכת" (Oren, 2026-12-16): what the system does + the user's (architect's) details. */
+export const INTRO_TEXT = 'מערכת לתכנון מרחב מוגן לפי התקן עומר. השאלון אוסף את נתוני הפרויקט; אחרי העלאת השרטוטים '
+  + 'המערכת מציבה את רכיבי המרחב המוגן (התקן עומר, צינורות אוורור, מעבר כבילה, ספרינקלר), והתוצאה נבדקת ומאושרת לפני הפקת הקובץ.';
+export const introBlocks = () => [
+  { kind: 'text', title: 'על המערכת', body: INTRO_TEXT },
+  { kind: 'fields', title: 'פרטי המשתמש', items: [
+    { key: 'uFirst', label: 'שם', required: true }, { key: 'uLast', label: 'שם משפחה', required: true },
+    { key: 'uMobile', label: 'טלפון נייד', kind: 'phone', required: true }, { key: 'uPhone', label: 'טלפון קווי', kind: 'phone' },
+    { key: 'uEmail', label: 'דוא״ל', kind: 'email', required: true }] },
+];
 
 /** Plans to upload: one per floor type (or one per house type / one for an addition). */
 export function plansNeeded(q, f) {
@@ -176,6 +194,7 @@ export function summarize(blocks, f) {
   for (const b of blocks) {
     if (b.kind === 'choice') rows.push([b.title, Array.isArray(b.value) ? b.value.join(' + ') : b.value]);
     else if (b.kind === 'fields') b.items.forEach(x => rows.push([x.label, f[x.key]]));
+    else if (b.kind === 'text') continue;
     else if (b.kind === 'group') summarize(b.blocks, f).forEach(([l, v]) => rows.push([b.title + ' · ' + l, v]));
   }
   return rows;
