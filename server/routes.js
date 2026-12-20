@@ -181,7 +181,7 @@ router.post('/projects', wrap(async (req, res) => {
   const f = b.fields || {};
   const project = await db.insert('projects', {
     userId: req.user?.sub || null, mode: b.mode, fields: f, answers: b.answers || {}, contacts: b.contacts,
-    approvedFile: !!b.approvedFile, drawingId: b.drawingId || null, drawingName: b.drawingName || null, status: 'submitted',
+    approvedFile: !!b.approvedFile, drawingId: b.drawingId || null, drawingIds: Array.isArray(b.drawingIds) ? b.drawingIds.slice(0, 50) : [], drawingName: b.drawingName || null, status: 'submitted',
   });
   const mail = { projectName: f.projName, address: f.projAddr, drawingName: b.drawingName, projectId: project.id };
   const owner = req.user?.email || f.devEmail;

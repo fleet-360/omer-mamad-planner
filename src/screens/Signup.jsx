@@ -130,7 +130,7 @@ export default function Signup({ v }) {
                   </div>
                   <div>
                     {" "}
-                    <div style={sx("font-size:12px;font-weight:500;margin-bottom:8px")}>תחום עיסוק</div>
+                    <div style={sx("font-size:12px;font-weight:500;margin-bottom:8px")}>מקצוע</div>
                     {" "}
                     <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
                       {(v.fieldOpts || []).map((o, i6) => (

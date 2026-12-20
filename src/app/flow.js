@@ -71,7 +71,7 @@ function floorTypes(q, f, p, spaces, perFloorLabel) {
     // order per Oren (01:19:16): shelter type, count per floor, then floors of this type
     blocks.push(choice(q, k + 'space', 'סוג מרחב מוגן', spaces));
     blocks.push({ kind: 'fields', items: [num(k + 'count', perFloorLabel || countLabel(space)), num(k + 'floors', 'מספר קומות מטיפוס זה', { ph: '1' })] });
-    if (space !== 'ממ״ד רטוב') blocks.push(yesNo(q, k + 'spr', 'האם יש ספרינקלר?'));
+    blocks.push(yesNo(q, k + 'spr', 'האם יש ספרינקלר?'));
     out.push({ kind: 'group', title: 'טיפוס ' + (i + 1), blocks });
   }
   return out;
@@ -89,7 +89,7 @@ export function buildBlocks(build, q, f) {
     const out = [choice(q, p + 'addTo', 'תוספת ממ״ד ל־', ['צמוד קרקע פרטי', 'צמוד קרקע שכונה', 'תמ״א 38/1']),
       choice(q, p + 'space', 'סוג הממ״ד', ['ממ״ד', 'ממ״ד רטוב'])];
     if (to !== 'צמוד קרקע פרטי') out.push({ kind: 'fields', items: [num(p + 'units', to === 'צמוד קרקע שכונה' ? 'מספר יחידות (בתים)' : 'מספר ממ״דים להוספה')] });
-    if (space === 'ממ״ד') out.push(yesNo(q, p + 'spr', 'האם יש ספרינקלר?'));
+    out.push(yesNo(q, p + 'spr', 'האם יש ספרינקלר?'));
     return out;
   }
   if (build === 'מגורים') {
@@ -99,7 +99,7 @@ export function buildBlocks(build, q, f) {
       const land = pick(q, p + 'land', ['פרטי', 'שכונה']), space = pick(q, p + 'space', ['ממ״ד', 'ממ״ד רטוב']);
       out.push(choice(q, p + 'land', 'צמודי קרקע', ['פרטי', 'שכונה']), choice(q, p + 'space', 'סוג הממ״ד', ['ממ״ד', 'ממ״ד רטוב']));
       if (land === 'שכונה') out.push({ kind: 'fields', items: [num(p + 'units', 'מספר יחידות (בתים)'), num(p + 'houseTypes', 'מספר טיפוסי בתים')] });
-      if (space === 'ממ״ד') out.push(yesNo(q, p + 'spr', 'האם יש ספרינקלר?'));
+      out.push(yesNo(q, p + 'spr', 'האם יש ספרינקלר?'));
       return out;
     }
     out.push(...floorTypes(q, f, p, ['ממ״ד', 'ממ״ד רטוב', 'ממ״ק']));
@@ -139,7 +139,7 @@ export function hvacBlocks(q) {
   const tower = builds(q).includes('מגורים') && q.ressub === 'מגדלים' && ptype(q) !== 'תוספת ממ״ד';
   const out = [
     choice(q, 'hvac', 'שיטת מיזוג', HVAC_METHODS),
-    choice(q, 'acTech', 'טכנולוגיה', ['מולטי אינוורטר', 'VRF', 'צ׳ילר'],
+    choice(q, 'acTech', 'טכנולוגיה', ['VRF', 'אינוורטר', 'מולטי אינוורטר', 'צ׳ילר'],
       tower ? { hint: 'במגדל: VRF עילי, VRF מיני מרכזי או צ׳ילרים' } : {}),
     choice(q, 'unit', 'יחידת מיזוג קירית או תקרתית', ['קירית', 'תקרתית']),
     { kind: 'fields', hint: 'לא חובה', items: [num('unitW', 'רוחב יחידת המיזוג (ס״מ)'), num('unitH', 'גובה יחידת המיזוג (ס״מ)')] },

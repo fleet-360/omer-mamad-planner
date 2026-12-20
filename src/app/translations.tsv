@@ -577,3 +577,11 @@ DXF · שכבות OMER	DXF · OMER layers	DXF · calques OMER
 אם כן, יש לציין את גובה ההנמכה	If so, enter the lowering height	Si oui, indiquer la hauteur du faux plafond
 מערכת לתכנון מרחב מוגן לפי התקן עומר. השאלון אוסף את נתוני הפרויקט; אחרי העלאת השרטוטים המערכת מציבה את רכיבי המרחב המוגן (התקן עומר, צינורות אוורור, מעבר כבילה, ספרינקלר), והתוצאה נבדקת ומאושרת לפני הפקת הקובץ.	A system for planning protected spaces with the Omer device. The questionnaire collects the project data; after the plans are uploaded the system places the shelter components (Omer device, ventilation pipes, cable passage, sprinkler), and the result is reviewed and approved before the file is produced.	Un système de planification des espaces protégés avec le dispositif Omer. Le questionnaire recueille les données du projet ; après le chargement des plans, le système place les composants de l’abri (dispositif Omer, tuyaux de ventilation, passage de câbles, sprinkler), et le résultat est vérifié et approuvé avant la production du fichier.
 פרטי האדריכל	Architect details	Coordonnées de l’architecte
+גרור לכאן שרטוטים אדריכליים או בחר קבצים	Drag architectural drawings here or choose files	Glissez des plans d'architecte ici ou choisissez des fichiers
+DWG בלבד · אפשר כמה קבצים יחד · קנה מידה 1:100 או 1:50 · עד 80MB לקובץ	DWG only · several files at once · scale 1:100 or 1:50 · up to 80MB per file	DWG uniquement · plusieurs fichiers à la fois · échelle 1:100 ou 1:50 · 80 Mo max. par fichier
+קבצים	Files	Fichiers
+הסרה	Remove	Supprimer
+אינוורטר	Inverter	Inverter
+קבלן	Contractor	Entrepreneur
+מקצוע	Profession	Profession
+פירוט המקצוע	Specify profession	Préciser la profession

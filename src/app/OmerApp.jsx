@@ -33,14 +33,13 @@ export default class OmerApp extends React.Component {
 
   state = {
     screen:'login', vBrand:'a', vDraw:'a', vAuto:'a',
-    suStep:1, suBuild:['מגורים'], suPType:'חדש', suField:'אדריכלות', classOpen:false, pay:'card', plan:2, paid:false,
+    suStep:1, suBuild:['מגורים'], suPType:'חדש', suField:'אדריכל', classOpen:false, pay:'card', plan:2, paid:false,
     f:{projName:t('מגדל הדר, בניין ב׳'), projAddr:t('רחוב הדר 12, בני ברק')}, touched:{}, ecN:1,
     q:{exec:'יש', sup:'אין', ptype:'חדש', builds:['מגורים'], approved:'לא', hvac:'מיני מרכזי', unit:'קירית', lowIn:'לא', lowOut:'לא'},
     approvedFile:false, submitted:false, savedAt:'',
     wizMode:'full', wizStep:1,
     choice:{mamad:'רגיל', build:'תוספת ממ״ד למבנה קיים', lobby:'כולל מבואה', door:'הדף רסיסים', light:'80 ס״מ', win:'דו כנפי', hvac:'מיני מרכזי כללי', gas:'תשתיות גז מלאות', spr:'נדרש', cbl:'נדרש', scale:'1:50', motor:'מסתור', omerN:'2', omerP:'2.5'},
     parties:{exec:true, pm:false},
-    fileReady:true,
     placed:[], nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null,
     drag:null, dragXY:null,
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
@@ -49,7 +48,7 @@ export default class OmerApp extends React.Component {
     settings:{autoSpr:true, keepLayers:true, mm:true},
     // ---- חיבור לשרת (לא משנה את הנראות)
     loginEmail:'office@arch-studio.co.il', loginPass:'123456789',
-    upload:{name:'HADAR-B-FLOOR-03.dwg', meta:'4.2MB · 1:50 · 14 שכבות · זוהו 2 גרעיני ממ״ד', status:'ok', pct:100, error:'', id:null},
+    uploads:[{key:'u0', name:'HADAR-B-FLOOR-03.dwg', meta:'4.2MB · 1:50 · 14 שכבות · זוהו 2 גרעיני ממ״ד', status:'ok', pct:100, id:null}], uploadError:'',
     orderId:'OM-261103-0417', busy:false, sendError:'', invoices:null,
     notes:{}, noteOpen:{}, noteState:{}, notesError:''
   };
@@ -187,7 +186,7 @@ export default class OmerApp extends React.Component {
     const S = this.state;
     this.setState({busy:true, sendError:''});
     try {
-      await api.projects.submit({mode:S.wizMode, fields:S.f, answers:{...S.q, ptype:flow.ptype(S.q), builds:flow.builds(S.q)}, contacts:S.ecN, approvedFile:S.approvedFile, drawingId:S.upload.id, drawingName:S.upload.name});
+      await api.projects.submit({mode:S.wizMode, fields:S.f, answers:{...S.q, ptype:flow.ptype(S.q), builds:flow.builds(S.q)}, contacts:S.ecN, approvedFile:S.approvedFile, drawingId:(S.uploads.find(u => u.id) || {}).id || null, drawingIds:S.uploads.map(u => u.id).filter(Boolean), drawingName:S.uploads.map(u => u.name).join(', ')});
       this.setState({submitted:true, busy:false});
       try { localStorage.removeItem('omer-draft-v1'); } catch(e) {}
     } catch(e) {
@@ -195,17 +194,22 @@ export default class OmerApp extends React.Component {
     }
   }
 
-  /** DWG only, up to 80MB. Validated here and again on the server. */
+  /** DWG only, up to 80MB each; several drawings (one per floor / house type). Validated here and again on the server. */
+  onDrawingFiles(files){
+    [...(files || [])].forEach(file => this.onDrawingFile(file));
+  }
   onDrawingFile(file){
     if(!file) return;
     const err = validateDrawing(file);
-    if(err){ this.setState({upload:{...this.state.upload, status:'error', error:err}, fileReady:false}); return; }
-    const name = file.name, size = fmtSize(file.size);
-    this.setState({fileReady:true, upload:{name, meta:size+' · מעלה…', status:'uploading', pct:0, error:'', id:null}});
-    api.uploads.drawing(file, pct => this.setState(s => ({upload:{...s.upload, pct, meta:size+' · מעלה… '+pct+'%'}})))
-      .then(r => this.setState({upload:{name, meta:[size, this.state.choice.scale, r.version].filter(Boolean).join(' · '), status:'ok', pct:100, error:'', id:r.id}}))
-      .catch(e => this.setState({fileReady:false, upload:{name, meta:size, status:'error', pct:0, error:e.message || 'ההעלאה נכשלה', id:null}}));
+    if(err){ this.setState({uploadError:file.name+' · '+err}); return; }
+    const key = 'u'+(this._upSeq = (this._upSeq || 0) + 1), name = file.name, size = fmtSize(file.size);
+    const patch = p => this.setState(s => ({uploads:s.uploads.map(u => u.key === key ? {...u, ...p} : u)}));
+    this.setState(s => ({uploadError:'', uploads:[...s.uploads, {key, name, meta:size+' · מעלה…', status:'uploading', pct:0, id:null}]}));
+    api.uploads.drawing(file, pct => patch({pct, meta:size+' · מעלה… '+pct+'%'}))
+      .then(r => patch({meta:[size, this.state.choice.scale, r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id}))
+      .catch(e => this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key), uploadError:name+' · '+(e.message || 'ההעלאה נכשלה')})));
   }
+  removeDrawing(key){ this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key)})); }
 
   async doExportFiles(){
     this.setState({exporting:true, exportError:''});
@@ -409,7 +413,7 @@ export default class OmerApp extends React.Component {
       exec:Q.exec === 'אין' ? rows([['קבלן ביצוע','אין']]) : rows([['שם חברה',F.execCompany],['מנהל פרויקט',F.execPM],['מהנדס ביצוע',F.execEng],
         ...Array.from({length:S.ecN}, (_, i) => ['איש קשר '+(i+1), [F['ec'+i+'Name'],F['ec'+i+'Phone'],F['ec'+i+'Email']].filter(Boolean).join(' · ')])]),
       sup:Q.sup === 'אין' ? rows([['חברת פיקוח','אין']]) : rows([['חברת פיקוח',F.supCompany],['איש קשר מטפל',F.supName],['טלפון נייד',F.supPhone],['דוא״ל',F.supEmail]]),
-      upload:rows([['שרטוטים נדרשים', String(plansNeeded)], ['קובץ', S.fileReady ? S.upload.name : '']])
+      upload:rows([['שרטוטים נדרשים', String(plansNeeded)], ['קבצים', S.uploads.length ? S.uploads.length+' · '+S.uploads.map(u => u.name).join(', ') : '']])
     };
     const sumOf = k => SUM[k] || rows(flow.summarize(rawBlocks(k) || [], S.f));
 
@@ -553,7 +557,7 @@ export default class OmerApp extends React.Component {
       })),
       su1:S.suStep === 1, su2:S.suStep === 2, su3:S.suStep === 3 && !S.paid, suPaid:S.paid, showSuNav:!S.paid,
       fSuUser, fSuOffice, fSuContact, fCard,
-      fSuOther:[fld('suFieldOther','פירוט תחום העיסוק')], fieldOther:S.suField === 'אחר',
+      fSuOther:[fld('suFieldOther','פירוט המקצוע')], fieldOther:S.suField === 'אחר',
       suNextLabel:S.busy && S.suStep === 3 ? 'מעבד…' : S.suStep === 3 ? (isTrial ? 'התחל ניסיון' : 'תשלום ואישור') : 'המשך',
       suNext:() => {
         if(S.busy || !gateOk(suStepFields[S.suStep] || [])) return;
@@ -564,7 +568,7 @@ export default class OmerApp extends React.Component {
       setLoginEmail:e => this.set('loginEmail', e.target.value), setLoginPass:e => this.set('loginPass', e.target.value),
       doLogin:() => this.doLogin(),
       suPrev:() => S.suStep === 1 ? this.go('login') : this.set('suStep', S.suStep - 1),
-      fieldOpts:['אדריכלות','תכנון','הנדסה','יזם','קבלן ביצוע','חברת פיקוח','אינסטלציה','מיזוג אוויר','קונסטרוקציה','יועץ','אחר'].map(o => ({label:o, style:opt(S.suField === o), go:() => this.set('suField', o)})),
+      fieldOpts:['יזם','קבלן','חברת פיקוח','אדריכל','מהנדס ביצוע','אחר'].map(o => ({label:o, style:opt(S.suField === o), go:() => this.set('suField', o)})),
       ptypeOpts:flow.PTYPES.map(o => ({label:o, style:opt(S.suPType === o), go:() => this.set('suPType', o)})),
       classOpen:S.classOpen, classEmpty:!S.suBuild.length,
       toggleClass:() => this.set('classOpen', !S.classOpen),
@@ -642,13 +646,13 @@ export default class OmerApp extends React.Component {
       // DWG upload (click or drag & drop)
       fileInputRef:(this._file = this._file || React.createRef()),
       pickFile:() => this._file.current && this._file.current.click(),
-      onDrawingInput:e => { this.onDrawingFile(e.target.files && e.target.files[0]); e.target.value = ''; },
+      onDrawingInput:e => { this.onDrawingFiles(e.target.files); e.target.value = ''; },
       onDrawingDragOver:e => e.preventDefault(),
-      onDrawingDrop:e => { e.preventDefault(); this.onDrawingFile(e.dataTransfer.files && e.dataTransfer.files[0]); },
-      fileReady:S.fileReady, uploadName:S.upload.name, uploadMeta:S.upload.meta,
-      uploadStatus:S.upload.status === 'uploading' ? 'מעלה…' : 'נקרא בהצלחה',
-      uploadStatusStyle:'font-size:12px;font-weight:500;color:'+(S.upload.status === 'uploading' ? acc : '#2F6F4E'),
-      hasUploadError:S.upload.status === 'error', uploadError:S.upload.error,
+      onDrawingDrop:e => { e.preventDefault(); this.onDrawingFiles(e.dataTransfer.files); },
+      uploads:S.uploads.map(u => ({...u, statusText:u.status === 'uploading' ? 'מעלה…' : 'נקרא בהצלחה',
+        statusStyle:'font-size:12px;font-weight:500;color:'+(u.status === 'uploading' ? acc : '#2F6F4E'), remove:() => this.removeDrawing(u.key)})),
+      uploadCount:S.uploads.length+' מתוך '+plansNeeded+' שרטוטים',
+      hasUploadError:!!S.uploadError, uploadError:S.uploadError,
 
       // canvas
       sheetRef:(this._sheet = this._sheet || React.createRef()),

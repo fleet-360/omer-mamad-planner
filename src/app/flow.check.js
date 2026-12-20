@@ -26,8 +26,8 @@ assert.equal(flow.plansNeeded({ ptype: 'חדש', builds: ['מגורים'], ressu
 const t0 = q => titles(flow.buildBlocks('מגורים', { ptype: 'חדש', ressub: 'בנייה רוויה', ...q }, {}));
 assert.ok(t0({ rest0space: 'ממ״ק' }).includes('מספר ממ״קים בקומה'));
 assert.ok(t0({}).includes('מספר דירות בקומה'));
-// wet shelter: no sprinkler question
-assert.ok(!t0({ rest0space: 'ממ״ד רטוב' }).includes('האם יש ספרינקלר?'));
+// sprinkler is asked for every shelter type, wet ממ״ד included (meeting 2026-12-09)
+assert.ok(t0({ rest0space: 'ממ״ד רטוב' }).includes('האם יש ספרינקלר?'));
 // public offices -> ממ״ק, other public -> ממ״מ
 const pub = sub => flow.buildBlocks('ציבורי', { ptype: 'חדש', pubsub: sub }, {}).find(b => b.kind === 'group').blocks.find(b => b.key === 'pubt0space').options;
 assert.deepEqual(pub('משרדים'), ['ממ״ק']);
