@@ -167,12 +167,12 @@ export const prosBlocks = () => CONSULTANTS.map((title, i) => ({ kind: 'group', 
 /** Step "פרטי פרויקט", added below the project and developer cards: the architectural planning office. */
 export const projBlocks = () => [{ kind: 'group', title: 'משרד תכנון אדריכלי', blocks: [{ kind: 'fields', items: officeFields('arch') }] }];
 
-/** Landing step "כניסה למערכת" (Oren, 2026-12-16): what the system does + the user's (architect's) details. */
+/** Landing step "כניסה למערכת" (Oren, 2026-12-16): what the system does + the architect's details. */
 export const INTRO_TEXT = 'מערכת לתכנון מרחב מוגן לפי התקן עומר. השאלון אוסף את נתוני הפרויקט; אחרי העלאת השרטוטים '
   + 'המערכת מציבה את רכיבי המרחב המוגן (התקן עומר, צינורות אוורור, מעבר כבילה, ספרינקלר), והתוצאה נבדקת ומאושרת לפני הפקת הקובץ.';
 export const introBlocks = () => [
   { kind: 'text', title: 'על המערכת', body: INTRO_TEXT },
-  { kind: 'fields', title: 'פרטי המשתמש', items: [
+  { kind: 'fields', title: 'פרטי האדריכל', items: [
     { key: 'uFirst', label: 'שם', required: true }, { key: 'uLast', label: 'שם משפחה', required: true },
     { key: 'uMobile', label: 'טלפון נייד', kind: 'phone', required: true }, { key: 'uPhone', label: 'טלפון קווי', kind: 'phone' },
     { key: 'uEmail', label: 'דוא״ל', kind: 'email', required: true }] },
