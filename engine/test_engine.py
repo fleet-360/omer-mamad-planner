@@ -150,3 +150,22 @@ def test_wrong_scale_is_suggested_not_applied():
     import rooms
     (r,) = rooms.rooms(hatched_room(0.5))
     assert not r["found"] and 2 in r["try_scale"]
+
+
+def test_wall_behind_and_oren_axis():
+    import omer_truth
+    import rooms
+    doc = hatched_room()
+    msp = doc.modelspace()
+    for c in range(30, 150, 8):  # a 20 cm wall going north from the room at 150-170
+        a, b = max(150, c + 20), min(170, c + 120)
+        if b - a > 4:
+            msp.add_lwpolyline([(v, -(c - v)) for v in (a, b)])
+    (r,) = rooms.rooms(doc)
+    (behind,) = r["walls"]["N"]["behind"]
+    assert abs(behind[0] - 150) <= 3 and abs(behind[1] - 170) <= 3
+    doc.layers.add("OMER-AXIS")
+    msp.add_line((160, 60), (160, -60), dxfattribs={"layer": "OMER-AXIS"})
+    (axis,) = omer_truth.axes(doc, 1.0)
+    wall, s = omer_truth.crossing(r, axis)
+    assert wall == "N" and abs(s - 160) <= 2

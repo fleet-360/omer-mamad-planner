@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
 import { ROOMS, MARKS } from './catalog.js';
-import { check, propose, required, snap, toPlan, mirror, ceilingOf } from './rules.js';
+import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -40,6 +40,19 @@ assert.deepEqual(fails([], { needs: ['cable'] }), ['missing']);
 assert.deepEqual([fails([at('omer', 'S', 360)], only), warns([at('omer', 'S', 360)], only)], [[], ['corner']]);
 assert.deepEqual(fails([at('omer', 'S', 370)], only), ['corner']);
 assert.deepEqual(warns([at('omer', 'N', 200)], only), ['inner']);
+// the Omer above the door: warned, not blocked, until Oren decides
+assert.deepEqual([fails([at('omer', 'S', 54)], only), warns([at('omer', 'S', 54)], only)], [[], ['opening']]);
+// proposing the Omer: facing the block wall behind the room first (Oren's own mark here is at 178), never on the window's wall,
+// and a place with a warning only after the ones without
+const B2 = { ...A, walls: { ...A.walls, W: { ...A.walls.W, behind: [[57, 68], [165, 186]] } } };
+for (const room of [A, B2, mirror(A)]) {
+  const list = proposeOmer(room), windowWall = Object.keys(room.walls).find(w => (room.walls[w].openings || []).some(o => o.type === 'window'));
+  assert.equal(list.length, 3);
+  assert.ok(list.every(c => c.wall !== windowWall && c.why));
+  assert.deepEqual(list.map(c => c.warns.length > 0), [false, false, true]);
+  for (const c of list) assert.deepEqual(check(room, [at('omer', c.wall, c.s, room)], only).filter(x => x.level < 0), []);
+}
+assert.deepEqual([proposeOmer(B2)[0].wall, proposeOmer(B2)[0].s, proposeOmer(B2)[0].kind], ['W', 176, 'block']);
 // a ceiling too low for the 8" pipes above the door: they go elsewhere, never over it
 const low = propose(A, { needs: required({ hvac: 'מיני מרכזי' }), ceiling: 240 }).placed.find(e => e.t === 'ac8');
 assert.ok(low && !(low.wall === 'S' && low.s < 144));

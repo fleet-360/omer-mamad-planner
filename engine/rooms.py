@@ -267,6 +267,14 @@ def opening_height(words, x, y, width):
     return best and best[1]
 
 
+def behind_walls(wall, face, lo, hi, thick, every):
+    """Walls that meet this one from the other side: [from, to] along it. Oren measures the Omer from these."""
+    beyond = view(every, wall, face, lo, hi)[:, thick + 3:thick + 43]
+    if not beyond.shape[1]:
+        return []
+    return [[a, b] for a, b in runs(beyond.mean(1) > 0.7) if 7 <= b - a <= 45]
+
+
 def outside(wall, face, lo, hi, thick, every, words, x0, y0):
     """Stretches of the wall with open air behind: a thick wall, or a laundry screen / balcony behind it."""
     if thick >= OUTSIDE_WALL:
@@ -311,7 +319,8 @@ def describe(key, m, every, found, words, x0, y0):
         band = view(m, w, f[w], lo, hi)[:, :thick[w]]
         gaps = runs(band.mean(1) < 0.3)
         slots = [(a, b) for a, b in runs([any(3 <= q - p <= SLOT and p > 0 and q < thick[w] for p, q in runs(~row)) for row in band]) if b - a >= 40]
-        item = {"thick": thick[w], "ext": outside(w, f[w], lo, hi, thick[w], every, words, x0, y0), "openings": [], "holes": []}
+        item = {"thick": thick[w], "ext": outside(w, f[w], lo, hi, thick[w], every, words, x0, y0), "openings": [], "holes": [],
+                "behind": behind_walls(w, f[w], lo, hi, thick[w], every)}
         for a, b in gaps:
             if b - a < 50:
                 item["holes"].append([a, b])  # a passage the architect already drew (Omer, cables)

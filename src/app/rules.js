@@ -15,6 +15,7 @@ export const RULES = {
   between: 40, between8: 60,    // centre to centre; 60 between two 8" pipes
   inOut: 200, diagonalFrom: 12, // cm; m²
   omerWarn: 15,                 // 15-24 cm: Oren marks it on some plans, the guide says 25. Open question: warn only
+  omerBody: 115,                // the unit is about 110 long: from a corner to its pipe, with the unit in between
   omerDrop: 38,                 // Oren's usual H: 38 cm under the ceiling
   snap: 40, onWall: 6,
 };
@@ -88,7 +89,8 @@ function problems(room, el, others, ceiling) {
     const need = RULES.opening[o.type];
     const beside = Math.min(...pipes(el).map(s => Math.max(o.from - s, s - o.to)));
     if (beside < 0 && o.type === 'door' && el.t.startsWith('vent')) add('overdoor', -1, `${name}: אין להציב מעל הדלת`);
-    else if (beside < need - 0.5 && h < o.top + need) add('opening', -1, `${name}: ${r(Math.max(0, beside))} ס״מ ${OPENING[o.type]}, נדרש לפחות ${need}`);
+    // Omer: Oren marks it above the door or at its edge on 8 of 20 plans, the guide asks for 25 cm. Open question: warn only
+    else if (beside < need - 0.5 && h < (o.top ?? 200) + need) add('opening', el.t === 'omer' && o.type === 'door' ? 0 : -1, `${name}: ${r(Math.max(0, beside))} ס״מ ${OPENING[o.type]}, נדרש לפחות ${need}`);
   }
   if (w.leaf && h < 200 && el.s >= w.leaf[0] && el.s <= w.leaf[1]) add('leaf', 0, `${name}: הדלת הפתוחה מכסה את הרכיב`);
 
@@ -185,6 +187,52 @@ export function propose(room, { fixed = [], needs = required(), ceiling = DEFAUL
   }
   single('cable', fromDoor);
   return { placed, blocked };
+}
+
+// Where Oren measures the Omer from, in his own notes on the plans. First what keeps every distance in the guide.
+const OMER_WHY = {
+  block: 'מול מרכז קיר ניצב מאחורי הממ״ד: צנרת הגז יכולה לרדת בתוכו',
+  beside: 'ליד הדלת, במרחק המותר ממנה',
+  body: 'ההתקן כולו נכנס בין הצינור לפינה',
+  corner: 'סמוך לפינה, במרחק המותר מהקיר הניצב',
+  edge: 'בקצה הדלת או מעליה',
+};
+export const OMER_ORDER = ['block', 'body', 'beside', 'corner', 'edge'];
+
+/**
+ * Up to `count` places for the Omer, best first, for a person to choose from. Places that keep every distance come
+ * first; the last seat goes to the best place that needs a warning (such as above the door), if there is one.
+ * `room.walls[w].behind` = walls that meet this one from the other side ([from, to]), as engine/rooms.py returns them.
+ * Never on the window's wall (Oren never does), and on an outside wall only when nothing else is left.
+ * -> [{wall, s, kind, why, warns: [text]}]
+ */
+export function proposeOmer(room, { fixed = [], ceiling = DEFAULT_CEILING, count = 3, order = OMER_ORDER, apart = 40 } = {}) {
+  const taken = fixed.filter(e => e.t !== 'sprinkler' && e.t !== 'omer').map(e => ({ t: e.t, ...nearest(room, e.x, e.y) }));
+  const all = [], gap = RULES.opening.door, corner = RULES.corner.omer[0];
+  for (const wall of WALLS) {
+    const w = room.walls[wall], len = wallLen(room, wall), open = w.openings || [];
+    if (open.some(o => o.type === 'window')) continue;
+    const doors = open.filter(o => o.type === 'door'); // Oren stays on the door's wall on 14 of 20 plans
+    const add = (kind, s) => {
+      const c = { t: 'omer', wall, s: r(s) }, bad = s > 0 && s < len ? problems(room, c, taken, ceiling) : [{ level: -1 }];
+      if (bad.some(b => b.level < 0)) return;
+      const mid = Math.abs(s - len / 2) / len; // between equals: the one further from the corners
+      all.push({ wall, s: c.s, kind, why: OMER_WHY[kind], warns: bad.map(b => b.text), out: isExt(room, wall, s), rank: order.indexOf(kind) + mid + (doors.length || kind === 'block' ? 0 : 10) });
+    };
+    for (const [a, b] of w.behind || []) add('block', (a + b) / 2);
+    for (const o of doors) { add('beside', o.from - gap); add('beside', o.to + gap); add('edge', o.from); add('edge', o.to); }
+    add('body', RULES.omerBody); add('body', len - RULES.omerBody);
+    add('corner', corner); add('corner', len - corner);
+  }
+  all.sort((a, b) => a.out - b.out || a.rank - b.rank);
+  const out = [], take = (list, n) => {
+    for (const c of list) if (out.length < n && !out.some(o => o.wall === c.wall && Math.abs(o.s - c.s) < (c.warns.length ? 20 : apart))) out.push(c);
+  };
+  const kept = all.filter(c => order.includes(c.kind)), clean = kept.filter(c => !c.warns.length), warned = kept.filter(c => c.warns.length).sort((a, b) => (b.kind === 'edge') - (a.kind === 'edge'));
+  take(clean, warned.length ? count - 1 : count);
+  take(warned, count);
+  take(clean, count);
+  return out.map(({ wall, s, kind, why, warns }) => ({ wall, s, kind, why, warns }));
 }
 
 /**
