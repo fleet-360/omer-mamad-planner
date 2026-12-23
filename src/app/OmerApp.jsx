@@ -693,7 +693,14 @@ export default class OmerApp extends React.Component {
       canvasWrapStyle:'flex:1;position:relative;overflow:hidden;background:#F4F2ED;cursor:'+(S.drag && S.drag.kind === 'pan' ? 'grabbing' : 'default')+';touch-action:none',
       sheetStyle:'position:absolute;left:50%;top:50%;width:min(92%,1120px);aspect-ratio:1000/640;background:#fff;border:1px solid #DEDCD5;box-shadow:0 6px 26px rgba(26,26,23,.09);transform:translate(calc(-50% + '+S.pan.x+'px),calc(-50% + '+S.pan.y+'px)) scale('+S.zoom+');transform-origin:center',
       onCanvasDown:e => this.setState({drag:{kind:'pan', sx:e.clientX, sy:e.clientY, px:S.pan.x, py:S.pan.y}, hover:null}),
-      onWheel:e => { e.preventDefault(); this.setState(s => ({zoom:Math.max(.5, Math.min(3, +(s.zoom - e.deltaY*0.0016).toFixed(3)))})); },
+      // Zoom around the mouse: the point of the plan under the cursor stays under it (the sheet scales from its centre).
+      onWheel:e => {
+        const r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left - r.width/2, my = e.clientY - r.top - r.height/2, dy = e.deltaY;
+        this.setState(s => {
+          const zoom = Math.max(.5, Math.min(3, +(s.zoom - dy*0.0016).toFixed(3))), k = zoom/s.zoom;
+          return {zoom, pan:{x:mx - (mx - s.pan.x)*k, y:my - (my - s.pan.y)*k}};
+        });
+      },
       zoomPct:Math.round(S.zoom*100), zoomIn:() => this.setState(s => ({zoom:Math.min(3, +(s.zoom + .15).toFixed(2))})),
       zoomOut:() => this.setState(s => ({zoom:Math.max(.5, +(s.zoom - .15).toFixed(2))})),
       resetView:() => this.setState({zoom:1, pan:{x:0,y:0}}),
