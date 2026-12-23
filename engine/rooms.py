@@ -141,6 +141,8 @@ def box(m, sx, sy):
             break
     if why:
         return None, why
+    if not all(thick.values()):  # a floor or a background fill, not walls
+        return None, "לא נמצאו קירות מלאים"
     size = f["E"] - f["W"], f["S"] - f["N"]
     if not all(150 <= s <= 700 for s in size):
         return None, "מידות חדר לא סבירות"
