@@ -590,3 +590,57 @@ DWG בלבד · אפשר כמה קבצים יחד · קנה מידה 1:100 או 
 פרטי החברה	Company details	Coordonnées de l’entreprise
 שלוחה	Extension	Poste
 יש לבחור ״יש״ כדי למלא את פרטי החברה ואיש הקשר	Choose “Yes” to fill in the company and contact details	Choisissez « Oui » pour saisir l’entreprise et le contact
+גובה מרכז 190 ס״מ מפני הריצוף	Center 190 cm above floor finish	Axe à 190 cm du sol fini
+60 ס״מ בין מרכזי הצינורות	60 cm between pipe centres	60 cm entre les axes des tuyaux
+מרחק בין מרכזי צינורות 8״	Distance between 8" pipe centres	Distance entre axes des tuyaux 8"
+עברו	passed	réussis
+אזהרות	warnings	avertissements
+חוסמות	blocking	bloquants
+אלמנטים	elements	éléments
+אלמנטים ב‑2 גרעיני ממ״ד	elements in 2 Mamad cores	éléments dans 2 noyaux de Mamad
+אשר כל דירה בנפרד	approve each apartment separately	approuvez chaque appartement séparément
+יש לתקן את הבדיקות החוסמות לפני ההפקה	Fix the blocking checks before generating	Corrigez les contrôles bloquants avant la génération
+אין בדיקה חוסמת	No blocking check	Aucun contrôle bloquant
+לא נמצא מיקום תקין	no valid position found	aucune position valable trouvée
+גובה התקרה לא הוזן	Ceiling height not entered	Hauteur du plafond non saisie
+החישוב לפי	Calculated for	Calcul pour
+ס״מ מפני הריצוף. יש להשלים בשלב המיזוג.	cm above floor finish. Complete it in the AC step.	cm au-dessus du sol fini. À compléter à l'étape climatisation.
+הנמכת תקרה בממ״ד	Lowered ceiling in the Mamad	Faux plafond dans le Mamad
+ההנמכה אינה נכללת בבדיקה.	The lowered ceiling is not part of the check.	Le faux plafond n'est pas inclus dans le contrôle.
+צינור כניסת אוויר 4״	4" air intake pipe	Tuyau d'entrée d'air 4"
+צינור שחרור אוויר 4״	4" air release pipe	Tuyau de sortie d'air 4"
+שני צינורות 8״	Two 8" pipes	Deux tuyaux 8"
+רכיבים נדרשים	Required elements	Éléments requis
+חסר	Missing	Manquant
+מיקום על קיר הממ״ד	Position on the Mamad wall	Position sur le mur du Mamad
+לא על קיר	not on a wall	pas sur un mur
+גובה הרכיב	Element height	Hauteur de l'élément
+מרחק מקיר ניצב	Distance from the perpendicular wall	Distance du mur perpendiculaire
+מרחק מדלת ומחלון	Distance from door and window	Distance de la porte et de la fenêtre
+מרחק בין רכיבים	Distance between elements	Distance entre éléments
+כניסת אוויר מול שחרור אוויר	Air intake versus air release	Entrée d'air et sortie d'air
+סוג הקיר	Wall type	Type de mur
+צינור אוורור מעל הדלת	Ventilation pipe above the door	Tuyau de ventilation au-dessus de la porte
+רכיב מאחורי דלת פתוחה	Element behind the open door	Élément derrière la porte ouverte
+כל הרכיבים הנדרשים הוצבו.	All required elements are placed.	Tous les éléments requis sont placés.
+כל הרכיבים על קירות הממ״ד.	All elements are on the Mamad walls.	Tous les éléments sont sur les murs du Mamad.
+הגבהים המוצעים בתחום המותר.	The proposed heights are within the allowed range.	Les hauteurs proposées sont dans la plage autorisée.
+כל המרחקים בתחום המותר.	All distances are within the allowed range.	Toutes les distances sont dans la plage autorisée.
+כל הרכיבים במרחק הנדרש.	All elements keep the required distance.	Tous les éléments respectent la distance requise.
+על קירות נפרדים ובמרחק 2 מ׳ לפחות.	On separate walls, at least 2 m apart.	Sur des murs distincts, à 2 m au moins.
+המיזוג והכבילה על קיר פנימי.	AC and cables are on an inner wall.	Climatisation et câbles sur un mur intérieur.
+נדרש לפחות	at least	minimum
+מותר עד	allowed up to	autorisé jusqu'à
+גובה	height	hauteur
+מהדלת	from the door	de la porte
+מפתח החלון	from the window opening	de l'ouverture de la fenêtre
+מכיס החלון	from the window pocket	du caisson de la fenêtre
+אין להציב מעל הדלת	not allowed above the door	interdit au-dessus de la porte
+הדלת הפתוחה מכסה את הרכיב	the open door covers the element	la porte ouverte couvre l'élément
+על קיר חוץ רק כשאין ברירה, ורק בדגם שמאושר לקיר חוץ	on an outside wall only when there is no choice, and only a model approved for outside walls	sur un mur extérieur seulement sans autre choix, et uniquement un modèle approuvé pour mur extérieur
+נדרש קיר פנימי	an inner wall is required	un mur intérieur est requis
+שני הצינורות על אותו קיר	Both pipes are on the same wall	Les deux tuyaux sont sur le même mur
+המרחק בין הצינורות	Distance between the pipes	Distance entre les tuyaux
+מ‑12 מ״ר ומעלה נדרש מיקום באלכסון	From 12 m² up, a diagonal position is required	À partir de 12 m², une position en diagonale est requise
+מיקום הספרינקלר	Sprinkler position	Position du sprinkler
+המיקום להמחשה בלבד. נדרש תיאום עם יועץ הבטיחות.	Position for illustration only. Coordinate with the safety consultant.	Position à titre indicatif. À coordonner avec le consultant sécurité.

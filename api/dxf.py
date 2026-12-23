@@ -58,8 +58,8 @@ def build(body):
             w, h = size[0], size[-1]
             msp.add_lwpolyline([(cx - w / 2, cy - h / 2), (cx + w / 2, cy - h / 2), (cx + w / 2, cy + h / 2), (cx - w / 2, cy + h / 2)], close=True, dxfattribs=attr)
         else:
-            r, gap = size[0] / 2, 10
-            for i in range(count):  # e.g. 2 x 8" pipes side by side, 10 cm apart
+            r, gap = size[0] / 2, 40
+            for i in range(count):  # e.g. 2 x 8" pipes side by side, 60 cm between centres
                 msp.add_circle((cx + (i - (count - 1) / 2) * (2 * r + gap), cy), r, dxfattribs=attr)
         msp.add_line((cx - 15, cy), (cx + 15, cy), dxfattribs=attr)  # centre mark
         msp.add_line((cx, cy - 15), (cx, cy + 15), dxfattribs=attr)

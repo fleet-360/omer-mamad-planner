@@ -1,7 +1,8 @@
 // הלוגיקה של הממשק — הועברה מהעיצוב כמו שהיא, ומחוברת לשכבת ה-API (src/services/api.js).
 import React from 'react';
 import Layout from './Layout.jsx';
-import { CAT, AUTO_PLAN, MAMADS, STEPS, meta } from './catalog.js';
+import { CAT, ROOMS, MARKS, STEP_OF, MAMADS, STEPS, meta } from './catalog.js';
+import { check, propose, required, snap, ceilingOf } from './rules.js';
 import { api } from '../services/api.js';
 import { t } from './i18n.js';
 import * as flow from './flow.js';
@@ -40,7 +41,7 @@ export default class OmerApp extends React.Component {
     wizMode:'full', wizStep:1,
     choice:{mamad:'רגיל', build:'תוספת ממ״ד למבנה קיים', lobby:'כולל מבואה', door:'הדף רסיסים', light:'80 ס״מ', win:'דו כנפי', hvac:'מיני מרכזי כללי', gas:'תשתיות גז מלאות', spr:'נדרש', cbl:'נדרש', scale:'1:50', motor:'מסתור', omerN:'2', omerP:'2.5'},
     parties:{exec:true, pm:false},
-    placed:[], nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null,
+    placed:[], blocked:{}, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null,
     drag:null, dragXY:null,
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     apt:{A:'idle', B:'idle'},
@@ -251,22 +252,38 @@ export default class OmerApp extends React.Component {
     if(d && d.kind === 'palette'){
       const p = this.toSvg(e.clientX, e.clientY);
       if(p && p.x > 8 && p.x < 992 && p.y > 8 && p.y < 632){
-        this.setState(s => ({placed:[...s.placed, {id:'m'+s.nextId, t:d.t, apt:p.x > 500 ? 'A' : 'B', x:p.x, y:p.y, manual:true}], nextId:s.nextId+1}));
+        this.setState(s => ({placed:[...s.placed, this.land({id:'m'+s.nextId, t:d.t, x:p.x, y:p.y, manual:true})], nextId:s.nextId+1}));
       }
     }
+    if(d && d.kind === 'marker') this.setState(s => ({placed:s.placed.map(m => m.id === d.id ? this.land(m) : m)}));
     if(d) this.setState({drag:null, dragXY:null});
   }
+
+  /** What the rules need from the questionnaire. */
+  ruleOpts(){
+    const {q, f} = this.state, c = ceilingOf(f);
+    return {needs:required({hvac:q.hvac, sprinkler:this.state.settings.autoSpr}), ceiling:c.cm, assumed:c.assumed};
+  }
+  /** One apartment: the fixed marks (Omer, sprinkler) plus the computed pipes and cable passage. */
+  autoApt(a){
+    const o = this.ruleOpts(), fixed = MARKS.filter(m => m.apt === a && o.needs.includes(m.t));
+    const p = propose(ROOMS[a], {fixed, ...o});
+    return {placed:[...fixed, ...p.placed].map(({t, x, y}) => ({t, x, y, apt:a, step:STEP_OF[t]})), blocked:p.blocked};
+  }
+  /** On drop: the element belongs to the nearer apartment, and lands on its wall when it is close to one. */
+  land(m){ const apt = m.x > 500 ? 'A' : 'B'; return snap(ROOMS[apt], {...m, apt}); }
 
   startAuto(){
     clearInterval(this._t); clearInterval(this._c);
     this.setState({autoPhase:'running', autoStep:0, autoLeft:5, placed:[], apt:{A:'idle',B:'idle'}, hover:null, resultHidden:false});
     let n = 0;
+    const A = this.autoApt('A'), B = this.autoApt('B'), all = [...A.placed, ...B.placed], blocked = {A:A.blocked, B:B.blocked};
     this._t = setInterval(() => {
       n++;
-      const placed = AUTO_PLAN.filter(p => p.step <= n).map((p,i) => ({id:'a'+i, ...p}));
+      const placed = all.filter(p => p.step <= n).map((p,i) => ({id:'a'+i, ...p}));
       if(n >= 6){
         clearInterval(this._t); clearInterval(this._c);
-        this.setState({autoStep:6, placed, autoPhase:'result', apt:{A:'pending',B:'pending'}});
+        this.setState({autoStep:6, placed, blocked, autoPhase:'result', apt:{A:'pending',B:'pending'}});
       } else {
         this.setState({autoStep:n, placed});
       }
@@ -283,9 +300,10 @@ export default class OmerApp extends React.Component {
   }
   retryApt(a){
     this.setState(s => ({apt:{...s.apt, [a]:'running'}, placed:s.placed.filter(p => p.apt !== a)}));
+    const r = this.autoApt(a);
     setTimeout(() => this.setState(s => ({
-      apt:{...s.apt, [a]:'pending'},
-      placed:[...s.placed, ...AUTO_PLAN.filter(p => p.apt === a).map((p,i) => ({id:'r'+a+i+Date.now(), ...p}))]
+      apt:{...s.apt, [a]:'pending'}, blocked:{...s.blocked, [a]:r.blocked},
+      placed:[...s.placed, ...r.placed.map((p,i) => ({id:'r'+a+i+Date.now(), ...p}))]
     })), 1300);
   }
 
@@ -490,20 +508,38 @@ export default class OmerApp extends React.Component {
       };
     });
 
-    const notesFor = a => a === 'A'
-      ? [{icon:'✓', text:'6 אלמנטים הוצבו · אין התנגשות עם פתחים', ok:true},
-         {icon:'!', text:'מעבר הכבילה במרחק 26 ס״מ מהפינה — מומלץ 30', ok:false}]
-      : [{icon:'✓', text:'6 אלמנטים הוצבו לפי מיקום מנוע במסתור', ok:true},
-         {icon:'✓', text:'כל הבדיקות עברו', ok:true}];
+    // ---- the rules (src/app/rules.js), run on what is placed right now
+    const opts = this.ruleOpts();
+    const checksOf = {A:check(ROOMS.A, S.placed.filter(p => p.apt === 'A'), opts), B:check(ROOMS.B, S.placed.filter(p => p.apt === 'B'), opts)};
+    const general = [
+      ...(opts.assumed ? [{level:0, title:'גובה התקרה לא הוזן', text:'החישוב לפי '+opts.ceiling+' ס״מ מפני הריצוף. יש להשלים בשלב המיזוג.'}] : []),
+      ...(S.q.lowIn === 'כן' ? [{level:0, title:'הנמכת תקרה בממ״ד', text:'ההנמכה אינה נכללת בבדיקה.'}] : [])
+    ];
+    // the same line in both apartments is shown once, marked "3א · 3ב"
+    const merged = new Map(general.map(c => [c.title, {...c, apts:['3א','3ב']}]));
+    ['A','B'].forEach(a => checksOf[a].forEach(c => {
+      const k = c.level+c.title+c.text, apt = a === 'A' ? '3א' : '3ב', had = merged.get(k);
+      if(!had) merged.set(k, {...c, apts:[apt]});
+      else if(!had.apts.includes(apt)) had.apts.push(apt);
+    }));
+    const checkRows = [...merged.values()].sort((x,y) => x.level - y.level).map(c => ({ok:c.level, icon:c.level > 0 ? '✓' : c.level === 0 ? '!' : '×', title:c.title, desc:c.text, apt:c.apts.join(' · ')}));
+    const countOf = l => checkRows.filter(c => c.ok === l).length;
+    const checkCounts = {pass:countOf(1), warn:countOf(0), block:countOf(-1)};
+    const countIn = a => S.placed.filter(p => p.apt === a).length;
+    const notesFor = a => [
+      ...(S.blocked[a] || []).map(b => ({icon:'×', level:-1, text:b.name+': לא נמצא מיקום תקין · '+b.why})),
+      ...checksOf[a].filter(c => c.level < 1 && !(c.rule === 'missing' && (S.blocked[a] || []).length)).map(c => ({icon:c.level < 0 ? '×' : '!', level:c.level, text:c.title+' · '+c.text})),
+      ...(checksOf[a].every(c => c.level > -1) ? [{icon:'✓', level:1, text:'אין בדיקה חוסמת'}] : [])
+    ];
 
     const resultApts = ['A','B'].map(a => {
       const st = S.apt[a];
       return {
-        name:aptName(a), badge:a === 'A' ? '3א' : '3ב', meta:'6 אלמנטים · ממ״ד 300/300',
+        name:aptName(a), badge:a === 'A' ? '3א' : '3ב', meta:countIn(a)+' אלמנטים · ממ״ד 369/285',
         cardStyle:'border:1px solid '+(st === 'approved' ? '#CFE3D6' : st === 'rejected' ? '#F0D3DE' : '#DEDCD5')+';background:'+(st === 'approved' ? '#FAFDFB' : '#fff')+';padding:13px 14px',
         badgeStyle:dot(st === 'approved' ? '#2F6F4E' : st === 'rejected' ? '#C2255C' : acc, 26, 11),
         notes:notesFor(a).map(n => ({icon:st === 'running' ? '·' : n.icon, text:st === 'running' ? 'מריץ מחדש את ההצבה…' : n.text,
-          mark:'flex:none;font-weight:600;color:'+(n.ok ? '#2F6F4E' : '#E8590C')})),
+          mark:'flex:none;font-weight:600;color:'+(n.level > 0 ? '#2F6F4E' : n.level === 0 ? '#E8590C' : '#C2255C')})),
         pending:st === 'pending', done:st === 'approved' || st === 'rejected',
         doneLabel:st === 'approved' ? 'הדירה אושרה' : 'הדירה נדחתה — נדרש תכנון מחדש',
         doneStyle:'height:32px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:500;background:'+(st === 'approved' ? '#EEF6F1' : '#FCEFF3')+';color:'+(st === 'approved' ? '#2F6F4E' : '#C2255C'),
@@ -689,28 +725,20 @@ export default class OmerApp extends React.Component {
       autoBarStyle:'height:100%;width:'+Math.round(S.autoStep/6*100)+'%;background:'+acc+';transition:width .4s ease',
       startAuto:() => this.startAuto(),
       resultPanelStyle:'position:absolute;top:14px;left:'+(S.vDraw === 'a' ? '296px' : '14px')+';z-index:40;width:326px;max-height:calc(100% - 28px);overflow:auto;background:#fff;border:1px solid #DEDCD5;box-shadow:0 16px 44px rgba(26,26,23,.16);animation:fadeUp .3s ease both',
-      resultSummary:'12 אלמנטים ב‑2 גרעיני ממ״ד · 2 אזהרות · אשר כל דירה בנפרד',
+      resultSummary:S.placed.length+' אלמנטים ב‑2 גרעיני ממ״ד · '+checkCounts.block+' חוסמות · '+checkCounts.warn+' אזהרות · אשר כל דירה בנפרד',
       resultApts, approveAll:() => this.setApt({A:'approved', B:'approved'}),
       dismissResult:() => this.setState({autoPhase:'idle'}),
 
       // review
-      checks:[
-        {icon:'✓', ok:1, title:'קוטר וסוג שרוולי אוורור', desc:'שני שרוולי 4״ חרושתיים מגולוונים בכל גרעין.', apt:'3א · 3ב'},
-        {icon:'✓', ok:1, title:'גובה מרכז צינור כניסה', desc:'150 ס״מ מפני הריצוף, בהתאם להנחיות ההצבה.', apt:'3א · 3ב'},
-        {icon:'✓', ok:1, title:'מיקום אלכסוני של יציאת האוויר', desc:'היציאה ממוקמת באלכסון לפתח הכניסה.', apt:'3א · 3ב'},
-        {icon:'!', ok:0, title:'מרחק מעבר כבילה מפינה', desc:'26 ס״מ בפועל, מומלץ 30 ס״מ. אינו חוסם הפקה.', apt:'3א'},
-        {icon:'✓', ok:1, title:'2 צינורות 8״ מעל משקוף הדלת', desc:'נדרש בשל בחירת מיזוג מיני מרכזי. מרווח 10 ס״מ.', apt:'3א · 3ב'},
-        {icon:'!', ok:0, title:'הספק יחידת עומר לא הוזן', desc:'ההצבה בוצעה לפי מקסימום 3 כ״ס. יש להשלים לפני הגשה.', apt:'3ב'},
-        {icon:'×', ok:-1, title:'חפיפה בין ספרינקלר לתוואי תקרה', desc:'מעבר הספרינקלר חופף לקורה. נדרשת הזזה של 12 ס״מ.', apt:'3א'}
-      ].map(c => ({...c, mark:'width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:'+(c.ok === 1 ? '#2F6F4E' : c.ok === 0 ? '#E8590C' : '#C2255C')})),
-      legend, previewDots, sheetDots,
+      checks:checkRows.map(c => ({...c, mark:'width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:'+(c.ok === 1 ? '#2F6F4E' : c.ok === 0 ? '#E8590C' : '#C2255C')})),
+      checkCounts, legend, previewDots, sheetDots,
 
       // export
       formats:[
         {name:'DXF · שכבות OMER', desc:'נפתח ב‑AutoCAD בס״מ, מעל שרטוט האדריכל. לשמירה כ‑DWG: Save As', size:'~5MB', checked:true}
       ].map(f => ({...f, style:'display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid '+(f.checked ? '#C9D0F7' : '#EDEBE4')+';background:'+(f.checked ? '#F7F8FF' : '#fff')+';margin-bottom:8px;cursor:pointer'})),
       exportLabel:S.exporting ? 'מפיק…' : S.exportDone ? 'הופק · הפק שוב' : 'הפק והורד',
-      exportDone:S.exportDone, exportError:S.exportError, exportName:EXPORT_NAME, doExport:() => S.exporting || this.doExportFiles(),
+      exportDone:S.exportDone, exportError:S.exportError, exportName:EXPORT_NAME, doExport:() => S.exporting || (checkCounts.block ? this.setState({exportError:'יש לתקן את הבדיקות החוסמות לפני ההפקה'}) : this.doExportFiles()),
 
       // library
       catalog:CAT.map(c => ({...c, num:c.num, dotStyle:dot(c.color, 26, 12), round:c.shape === 'round', rect:c.shape === 'rect'})),
@@ -729,7 +757,7 @@ export default class OmerApp extends React.Component {
         {label:'כללי הצבה אוטומטית', rows:[
           {label:'גובה מרכז צינור כניסה 4״', desc:'ס״מ מפני הריצוף', isInput:true, value:'150'},
           {label:'גובה מרכז צינור יציאה 4״', desc:'ס״מ מפני הריצוף', isInput:true, value:'190'},
-          {label:'מרווח בין צינורות 8״', desc:'ס״מ', isInput:true, value:'10'}
+          {label:'מרחק בין מרכזי צינורות 8״', desc:'ס״מ', isInput:true, value:'60'}
         ]},
         {label:'התנהגות המערכת', rows:[
           {label:'הוסף ספרינקלר כברירת מחדל', desc:'כאשר לא צוין אחרת בשלב הבסיס', isToggle:true, key:'autoSpr'},

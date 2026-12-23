@@ -1,0 +1,57 @@
+// Self-check of the placement rules: node src/app/rules.check.js
+import assert from 'node:assert/strict';
+import { ROOMS, MARKS } from './catalog.js';
+import { check, propose, required, snap, toPlan, mirror, ceilingOf } from './rules.js';
+
+const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
+const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
+const warns = (els, opt) => check(A, els, opt).filter(c => c.level === 0).map(c => c.rule);
+const only = { needs: [] };
+
+// what the architect drew on plan B2 passes: air in 40 from the corner, 8" pipes at 25 + 60, cable 42 further, Omer at 156
+const drawn = [at('vent_in', 'N', 40), at('ac8', 'S', 55), at('cable', 'S', 127), at('omer', 'W', 156)];
+assert.deepEqual(fails(drawn, only), []);
+
+// proposals: legal in both rooms, for every AC method, and close to the architect's own choice
+for (const [k, room] of Object.entries(ROOMS)) for (const hvac of ['מיני מרכזי', 'מיני מרכזי + עילי בממ״ד', 'מזגן בודד']) {
+  const needs = required({ hvac }), fixed = MARKS.filter(m => m.apt === k && m.t === 'omer' && needs.includes('omer'));
+  const p = propose(room, { needs, fixed });
+  assert.deepEqual(p.blocked, []);
+  assert.deepEqual(check(room, [...fixed, ...p.placed], { needs }).filter(c => c.level < 1), []);
+}
+const p = propose(A, { needs: required({ hvac: 'מיני מרכזי' }) }).placed, pos = t => p.find(e => e.t === t);
+assert.equal(pos('ac8').wall + pos('ac8').s, 'S55');
+assert.equal(pos('vent_in').wall + pos('vent_in').s, 'N40');
+assert.equal(pos('cable').wall, 'S');
+assert.ok(Math.abs(pos('cable').s - 127) <= 5);
+
+// each rule, broken on purpose
+assert.deepEqual(fails([at('vent_in', 'N', 30)], only), ['corner']);
+assert.deepEqual(fails([at('vent_in', 'N', 150)], only), ['corner']);
+assert.deepEqual(fails([at('vent_out', 'S', 54)], only), ['overdoor']);
+assert.deepEqual(fails([at('cable', 'S', 105)], only), ['opening']);
+assert.deepEqual(fails([at('cable', 'N', 200)], only), ['inner']);
+assert.deepEqual(fails([at('cable', 'S', 200), at('vent_out', 'S', 285), at('cable', 'S', 230)], only), ['between']);
+assert.deepEqual(fails([at('vent_in', 'N', 40), at('vent_out', 'W', 100)], only), ['inout']);
+assert.deepEqual(fails([at('vent_in', 'N', 40), at('vent_out', 'N', 350)], only), ['inout']);
+assert.deepEqual(fails([{ t: 'cable', x: 860, y: 210 }], only), ['wall']);
+assert.deepEqual(fails([], { needs: ['cable'] }), ['missing']);
+// Omer between 15 and 25 warns, under 15 blocks (open question with Oren); on an outside wall it warns
+assert.deepEqual([fails([at('omer', 'S', 360)], only), warns([at('omer', 'S', 360)], only)], [[], ['corner']]);
+assert.deepEqual(fails([at('omer', 'S', 370)], only), ['corner']);
+assert.deepEqual(warns([at('omer', 'N', 200)], only), ['inner']);
+// a ceiling too low for the 8" pipes above the door: they go elsewhere, never over it
+const low = propose(A, { needs: required({ hvac: 'מיני מרכזי' }), ceiling: 240 }).placed.find(e => e.t === 'ac8');
+assert.ok(low && !(low.wall === 'S' && low.s < 144));
+// too low for the air release at all: say what blocks
+assert.deepEqual(propose(A, { ceiling: 210, needs: ['vent_in', 'vent_out'] }).blocked.map(b => [b.t, b.why]), [['vent_out', 'גובה הרכיב']]);
+// 12 m² and up: only opposite corners
+assert.ok(fails([at('vent_in', 'N', 40), at('vent_out', 'W', 271)], only).length === 0);
+assert.ok(check({ ...A, area: 12 }, [at('vent_in', 'N', 40), at('vent_out', 'W', 271)], only).some(c => c.rule === 'inout' && c.level < 0));
+// snapping and mirroring
+const s = snap(A, { t: 'cable', x: 830, y: 262 });
+assert.ok(Math.abs(s.y - (A.y0 + A.d / A.k)) < 0.01);
+assert.deepEqual(mirror(mirror(A)).walls.S.openings, A.walls.S.openings);
+// the ceiling, from the questionnaire
+assert.deepEqual([ceilingOf({}), ceilingOf({ ceilBottom: '260', floorCeil: '12' }).cm, ceilingOf({ ceilBottom: '272', floorCeil: '260' }).cm], [{ cm: 250, assumed: true }, 248, 260]);
+console.log('rules ok');

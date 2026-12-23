@@ -23,7 +23,8 @@ export default function Review({ v }) {
               <button className="hv-5" onClick={v.goCanvas} style={sx("height:38px;padding:0 16px;background:#fff;border:1px solid #DEDCD5;font-size:13px;cursor:pointer")}>
                 חזרה לשרטוט
               </button>
-              <button className="hv-1" onClick={v.goExport} style={sx("height:38px;padding:0 20px;background:#4C6EF5;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>
+              <button className="hv-1" onClick={v.goExport} disabled={v.checkCounts.block > 0} title={v.checkCounts.block > 0 ? 'יש לתקן את הבדיקות החוסמות לפני ההפקה' : undefined}
+                style={sx("height:38px;padding:0 20px;background:#4C6EF5;color:#fff;border:0;font-size:13px;font-weight:500;" + (v.checkCounts.block > 0 ? "opacity:.45;cursor:not-allowed" : "cursor:pointer"))}>
                 אשר והפק קובץ
               </button>
             </div>
@@ -37,15 +38,15 @@ export default function Review({ v }) {
                 <div style={sx("display:flex;gap:12px;font-size:12px")}>
                   <span style={sx("display:flex;align-items:center;gap:6px")}>
                     <span style={sx("width:8px;height:8px;background:#2F6F4E")} />
-                    11 עברו
+                    {tx(v.checkCounts.pass + ' עברו')}
                   </span>
                   <span style={sx("display:flex;align-items:center;gap:6px")}>
                     <span style={sx("width:8px;height:8px;background:#E8590C")} />
-                    2 אזהרות
+                    {tx(v.checkCounts.warn + ' אזהרות')}
                   </span>
                   <span style={sx("display:flex;align-items:center;gap:6px")}>
                     <span style={sx("width:8px;height:8px;background:#C2255C")} />
-                    1 חוסמת
+                    {tx(v.checkCounts.block + ' חוסמות')}
                   </span>
                 </div>
               </div>
