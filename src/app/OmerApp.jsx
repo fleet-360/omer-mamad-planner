@@ -353,7 +353,7 @@ export default class OmerApp extends React.Component {
       num:String(i+1), canRemove:S.ecN > 1, remove:() => this.removeContact(i),
       fields:[fld('ec'+i+'Name','שם'), fld('ec'+i+'Phone','טלפון','phone'), fld('ec'+i+'Email','מייל','email')]
     }));
-    const fSup = [fld('supCompany','חברת פיקוח'), fld('supName','איש קשר מטפל'), fld('supPhone','טלפון נייד','phone'), fld('supEmail','דוא״ל','email')];
+
     // ---- the questionnaire tree (src/app/flow.js) -> view blocks
     const need = x => x.value || x.err ? x : {...x, err:'שדה חובה', hasErr:!!S.touched[x.key], style:inp(!!S.touched[x.key])+(x.type === 'text' ? '' : ';direction:ltr;text-align:right')};
     // a note next to a question (review mode only): id "step|question"
@@ -380,7 +380,7 @@ export default class OmerApp extends React.Component {
       return {isGroup:true, title:b.title, hint:b.hint || '', blocks:viewBlocks(b.blocks, sec)};
     });
     const rawBlocks = sec => sec === 'char' ? flow.charBlocks(S.q) : sec === 'hvac' ? flow.hvacBlocks(S.q) : sec === 'pros' ? flow.prosBlocks()
-      : sec === 'intro' ? flow.introBlocks() : sec === 'proj' ? flow.projBlocks()
+      : sec === 'intro' ? flow.introBlocks() : sec === 'sup' ? (S.q.sup === 'יש' ? flow.supBlocks() : null)
       : sec.startsWith('b:') ? flow.buildBlocks(sec.slice(2), S.q, S.f) : null;
     const blockFields = list => list.flatMap(b => b.isFields ? b.fields : b.isGroup ? blockFields(b.blocks) : []);
     const buildSecs = flow.buildSteps(S.q);
@@ -393,8 +393,7 @@ export default class OmerApp extends React.Component {
     const stepFields = sec => {
       const own = {
         proj:[...fProj, ...fDev],
-        exec:S.q.exec === 'יש' ? [...fExec, ...execContacts.flatMap(c => c.fields)] : [],
-        sup:S.q.sup === 'יש' ? fSup : []
+        exec:S.q.exec === 'יש' ? [...fExec, ...execContacts.flatMap(c => c.fields)] : []
       }[sec] || [];
       return rawBlocks(sec) ? [...own, ...blockFields(viewBlocks(rawBlocks(sec)))] : own;
     };
@@ -408,11 +407,10 @@ export default class OmerApp extends React.Component {
     const rows = arr => arr.map(([label, value]) => ({label, value:dash(value)}));
     const F = S.f, Q = S.q;
     const SUM = {
-      proj:rows([['שם הפרויקט',F.projName],['כתובת',F.projAddr],['שם יזם',F.devName],['איש קשר',F.devContact],['טלפון',F.devPhone],['מייל',F.devEmail],
-        ...flow.summarize(flow.projBlocks(), F)]),
+      proj:rows([['שם הפרויקט',F.projName],['כתובת',F.projAddr],['שם יזם',F.devName],['איש קשר',F.devContact],['טלפון',F.devPhone],['מייל',F.devEmail]]),
       exec:Q.exec === 'אין' ? rows([['קבלן ביצוע','אין']]) : rows([['שם חברה',F.execCompany],['מנהל פרויקט',F.execPM],['מהנדס ביצוע',F.execEng],
         ...Array.from({length:S.ecN}, (_, i) => ['איש קשר '+(i+1), [F['ec'+i+'Name'],F['ec'+i+'Phone'],F['ec'+i+'Email']].filter(Boolean).join(' · ')])]),
-      sup:Q.sup === 'אין' ? rows([['חברת פיקוח','אין']]) : rows([['חברת פיקוח',F.supCompany],['איש קשר מטפל',F.supName],['טלפון נייד',F.supPhone],['דוא״ל',F.supEmail]]),
+      sup:rows(Q.sup === 'אין' ? [['חברת פיקוח','אין']] : flow.summarize(flow.supBlocks(), F)),
       upload:rows([['שרטוטים נדרשים', String(plansNeeded)], ['קבצים', S.uploads.length ? S.uploads.length+' · '+S.uploads.map(u => u.name).join(', ') : '']])
     };
     const sumOf = k => SUM[k] || rows(flow.summarize(rawBlocks(k) || [], S.f));
@@ -635,7 +633,7 @@ export default class OmerApp extends React.Component {
         this.setStep(wStep + 1);
       },
       wizPrev:() => wStep === 1 ? this.go('plans') : this.setStep(wStep - 1),
-      fProj, fDev, fExec, execContacts, fSup,
+      fProj, fDev, fExec, execContacts,
       addContact:() => this.setState(s => ({ecN:s.ecN + 1}), () => this.saveDraft()),
       qExec:qOpts('exec',['יש','אין'],true), hasExec:Q.exec === 'יש',
       qSup:qOpts('sup',['יש','אין'],true), hasSup:Q.sup === 'יש',

@@ -570,13 +570,10 @@ DXF · שכבות OMER	DXF · OMER layers	DXF · calques OMER
 על המערכת	About the system	À propos du système
 טלפון קווי	Landline	Téléphone fixe
 טלפון משרד	Office phone	Téléphone du bureau
-משרד תכנון אדריכלי	Architectural design office	Bureau d’architecture
 גובה פני ריצוף עד תחתית תקרת בטון (ס״מ)	Finished floor to concrete soffit height (cm)	Hauteur du sol fini au-dessous de la dalle béton (cm)
 האם קיימת הנמכת תקרה בממ״ד / ממ״מ / ממ״ק?	Is there a lowered ceiling in the shelter?	Y a-t-il un faux plafond dans l’abri ?
 גובה הנמכת התקרה בממ״ד / ממ״מ / ממ״ק (ס״מ)	Shelter lowered-ceiling height (cm)	Hauteur du faux plafond de l’abri (cm)
 אם כן, יש לציין את גובה ההנמכה	If so, enter the lowering height	Si oui, indiquer la hauteur du faux plafond
-מערכת לתכנון מרחב מוגן לפי התקן עומר. השאלון אוסף את נתוני הפרויקט; אחרי העלאת השרטוטים המערכת מציבה את רכיבי המרחב המוגן (התקן עומר, צינורות אוורור, מעבר כבילה, ספרינקלר), והתוצאה נבדקת ומאושרת לפני הפקת הקובץ.	A system for planning protected spaces with the Omer device. The questionnaire collects the project data; after the plans are uploaded the system places the shelter components (Omer device, ventilation pipes, cable passage, sprinkler), and the result is reviewed and approved before the file is produced.	Un système de planification des espaces protégés avec le dispositif Omer. Le questionnaire recueille les données du projet ; après le chargement des plans, le système place les composants de l’abri (dispositif Omer, tuyaux de ventilation, passage de câbles, sprinkler), et le résultat est vérifié et approuvé avant la production du fichier.
-פרטי האדריכל	Architect details	Coordonnées de l’architecte
 גרור לכאן שרטוטים אדריכליים או בחר קבצים	Drag architectural drawings here or choose files	Glissez des plans d'architecte ici ou choisissez des fichiers
 DWG בלבד · אפשר כמה קבצים יחד · קנה מידה 1:100 או 1:50 · עד 80MB לקובץ	DWG only · several files at once · scale 1:100 or 1:50 · up to 80MB per file	DWG uniquement · plusieurs fichiers à la fois · échelle 1:100 ou 1:50 · 80 Mo max. par fichier
 קבצים	Files	Fichiers
@@ -585,3 +582,11 @@ DWG בלבד · אפשר כמה קבצים יחד · קנה מידה 1:100 או 
 קבלן	Contractor	Entrepreneur
 מקצוע	Profession	Profession
 פירוט המקצוע	Specify profession	Préciser la profession
+מערכת אוטומטית לתכנון ממ״ד ומפרטיו, המותאמת לשילוב התקן עומר ושאר הרכיבים (צינורות אוורור, מעברי כבילה, ספרינקלר וכד׳).	An automatic system for planning a protected room and its details, adapted to include the Omer device and the other components (ventilation pipes, cable passages, sprinkler, etc.).	Un système automatique de planification de la pièce protégée et de ses détails, adapté à l’intégration du dispositif Omer et des autres composants (tuyaux de ventilation, passages de câbles, sprinkler, etc.).
+יש להעלות תוכנית מבנה וממ״ד ללא רכיבי ממ״ד. המערכת בודקת את תוכנית המבנה / הקומה ומשלבת את כלל רכיבי הממ״ד בהתאם להנחיות פיקוד העורף, כולל התקן עומר במקרה של מזגנים עיליים או תקרתיים בממ״ד.	Upload a building and protected room plan without protected room components. The system checks the building / floor plan and adds all the components according to Home Front Command guidelines, including the Omer device where the protected room has wall-mounted or ceiling AC units.	Chargez un plan du bâtiment et de la pièce protégée sans ses composants. Le système vérifie le plan du bâtiment / de l’étage et intègre tous les composants selon les directives du Commandement du front intérieur, y compris le dispositif Omer en cas de climatiseurs muraux ou plafonniers.
+יש למלא שאלון טכני קצר, שלאחריו המערכת תפיק קובץ הגשה מדויק.	Fill in a short technical questionnaire, after which the system produces an accurate submission file.	Remplissez un court questionnaire technique, après quoi le système produit un dossier de dépôt précis.
+זמן ודיוק שווים כסף: המערכת חוסכת זמן עבודה יקר ומונעת טעויות תכנון והגשות מחודשות.	Time and accuracy are money: the system saves costly work time and prevents planning errors and repeat submissions.	Le temps et la précision valent de l’argent : le système économise un temps de travail coûteux et évite les erreurs de planification et les nouveaux dépôts.
+פרטי משרד האדריכלים	Architects’ office details	Coordonnées du cabinet d’architectes
+פרטי החברה	Company details	Coordonnées de l’entreprise
+שלוחה	Extension	Poste
+יש לבחור ״יש״ כדי למלא את פרטי החברה ואיש הקשר	Choose “Yes” to fill in the company and contact details	Choisissez « Oui » pour saisir l’entreprise et le contact

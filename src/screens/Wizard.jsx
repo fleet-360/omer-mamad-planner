@@ -61,7 +61,7 @@ function Blocks({ list }) {
       {b.isText ? (
         <div>
           {b.title ? <div style={sx("font-size:13px;font-weight:500;margin-bottom:8px")}>{tx(b.title)}</div> : null}
-          <div style={sx("font-size:13.5px;line-height:1.65;color:#4A4943")}>{tx(b.body)}</div>
+          <div style={sx("font-size:13.5px;line-height:1.65;color:#4A4943;white-space:pre-line")}>{tx(b.body)}</div>
         </div>
       ) : null}
       {b.isGroup ? (
@@ -288,31 +288,9 @@ export default function Wizard({ v }) {
                     </div>
                   </div>
                   {" "}
-                  {v.hasSup ? (
-                    <>
-                      {" "}
-                      <div style={sx("font-size:12px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin:22px 0 14px;border-top:1px solid #EDEBE4;padding-top:18px")}>
-                        איש קשר
-                      </div>
-                      {" "}
-                      <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 20px")}>
-                        {(v.fSup || []).map((x, i8) => (
-                          <Fragment key={i8}>
-                            <div style={sx("min-width:0")}>
-                              <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                              <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                              {x.hasErr ? (
-                                <>
-                                  <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div>
-                                </>
-                              ) : null}
-                            </div>
-                          </Fragment>
-                        ))}
-                      </div>
-                      {" "}
-                    </>
-                  ) : null}
+                  {v.hasSup ? null : (
+                    <div style={sx("font-size:12px;color:#8C8A82;margin-top:12px")}>יש לבחור ״יש״ כדי למלא את פרטי החברה ואיש הקשר</div>
+                  )}
                   {" "}
                 </div>
                 {" "}
@@ -320,7 +298,7 @@ export default function Wizard({ v }) {
             ) : null}
             {" "}
             {v.wzBlocks ? (
-              <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px;display:flex;flex-direction:column;gap:22px" + (v.wzProj ? ";margin-top:16px" : ""))}>
+              <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px;display:flex;flex-direction:column;gap:22px" + (v.wzSup ? ";margin-top:16px" : ""))}>
                 <Blocks list={v.secBlocks} />
                 {v.wzChar ? (
                   <div>

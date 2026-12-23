@@ -164,18 +164,30 @@ const officeFields = (p, officeLabel = 'שם המשרד') => [{ key: p + 'Office
 export const prosBlocks = () => CONSULTANTS.map((title, i) => ({ kind: 'group', title, hint: 'לא חובה', blocks: [
   { kind: 'fields', items: officeFields('cons' + i) }] }));
 
-/** Step "פרטי פרויקט", added below the project and developer cards: the architectural planning office. */
-export const projBlocks = () => [{ kind: 'group', title: 'משרד תכנון אדריכלי', blocks: [{ kind: 'fields', items: officeFields('arch') }] }];
+/** Step "חברת פיקוח", shown once "יש" is chosen (Oren, 2026-12-22): the company, then its contact person. */
+export const supBlocks = () => [
+  { kind: 'group', title: 'פרטי החברה', blocks: [{ kind: 'fields', items: [{ key: 'supCompany', label: 'שם חברה' }] }] },
+  { kind: 'group', title: 'איש קשר מטפל', blocks: [{ kind: 'fields', items: [
+    { key: 'supName', label: 'שם' }, { key: 'supPhone', label: 'טלפון נייד', kind: 'phone' },
+    { key: 'supLandline', label: 'טלפון קווי', kind: 'phone' }, { key: 'supEmail', label: 'דוא״ל', kind: 'email' }] }] },
+];
 
-/** Landing step "כניסה למערכת" (Oren, 2026-12-16): what the system does + the architect's details. */
-export const INTRO_TEXT = 'מערכת לתכנון מרחב מוגן לפי התקן עומר. השאלון אוסף את נתוני הפרויקט; אחרי העלאת השרטוטים '
-  + 'המערכת מציבה את רכיבי המרחב המוגן (התקן עומר, צינורות אוורור, מעבר כבילה, ספרינקלר), והתוצאה נבדקת ומאושרת לפני הפקת הקובץ.';
+/** Landing step "כניסה למערכת" (Oren, 2026-12-16 and 2026-12-22): what the system does, the architects' office, its contact person. */
+export const INTRO_TEXT = [
+  'מערכת אוטומטית לתכנון ממ״ד ומפרטיו, המותאמת לשילוב התקן עומר ושאר הרכיבים (צינורות אוורור, מעברי כבילה, ספרינקלר וכד׳).',
+  'יש להעלות תוכנית מבנה וממ״ד ללא רכיבי ממ״ד. המערכת בודקת את תוכנית המבנה / הקומה ומשלבת את כלל רכיבי הממ״ד בהתאם להנחיות פיקוד העורף, כולל התקן עומר במקרה של מזגנים עיליים או תקרתיים בממ״ד.',
+  'יש למלא שאלון טכני קצר, שלאחריו המערכת תפיק קובץ הגשה מדויק.',
+  'זמן ודיוק שווים כסף: המערכת חוסכת זמן עבודה יקר ומונעת טעויות תכנון והגשות מחודשות.',
+].join('\n');
 export const introBlocks = () => [
   { kind: 'text', title: 'על המערכת', body: INTRO_TEXT },
-  { kind: 'fields', title: 'פרטי האדריכל', items: [
+  { kind: 'group', title: 'פרטי משרד האדריכלים', blocks: [{ kind: 'fields', items: [
+    { key: 'archOffice', label: 'שם המשרד' }, { key: 'archAddr', label: 'כתובת' },
+    { key: 'archLandline', label: 'טלפון משרד', kind: 'phone' }, { key: 'archEmail', label: 'דוא״ל', kind: 'email' }] }] },
+  { kind: 'group', title: 'איש קשר מטפל', blocks: [{ kind: 'fields', items: [
     { key: 'uFirst', label: 'שם', required: true }, { key: 'uLast', label: 'שם משפחה', required: true },
     { key: 'uMobile', label: 'טלפון נייד', kind: 'phone', required: true }, { key: 'uPhone', label: 'טלפון קווי', kind: 'phone' },
-    { key: 'uEmail', label: 'דוא״ל', kind: 'email', required: true }] },
+    num('uExt', 'שלוחה'), { key: 'uEmail', label: 'דוא״ל', kind: 'email', required: true }] }] },
 ];
 
 /** Plans to upload: one per floor type (or one per house type / one for an addition). */
