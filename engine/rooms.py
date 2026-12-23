@@ -1,15 +1,20 @@
 """Find the ממ״ד rooms of a DXF plan: inner faces, wall thickness, door, window, window pocket, outside walls.
 
-    python engine/rooms.py <plan.dxf | plan.dxf.gz>     -> JSON, one entry per ממ״ד label
+    python engine/rooms.py <plan.dxf | plan.dxf.gz> [--scale 2]     -> JSON, one entry per ממ״ד label
 
-Needs walls drawn as filled areas (HATCH), as on plan B2, and rooms parallel to the axes. A room is either
-found whole or reported with the reason it was not: never a guess. Everything is in cm; wall positions run
-from the west corner (N, S) or from the north corner (W, E), exactly like ROOMS in src/app/catalog.js.
+Walls may be filled areas (HATCH), as on plan B2, or drawn line by line as 45 degree hatching, as in most plans
+that went through a PDF. Rooms must be parallel to the axes. A room is found by its label; when no label leads
+to one (text turned into lines, a label outside the room) the sheet is searched for the shape of a ממ״ד: thick
+walls all round, one door, one window. Those come back with "by": "shape" and have to be confirmed by a person.
+A room is either found whole or reported with the reason it was not: never a guess. If the sheet only makes
+sense at another scale, that scale is suggested, not applied: run again with --scale. Everything is in cm; wall
+positions run from the west corner (N, S) or from the north corner (W, E), like ROOMS in src/app/catalog.js.
 """
 import gzip
 import json
 import re
 import sys
+from collections import defaultdict
 
 import ezdxf
 import numpy as np
@@ -19,8 +24,11 @@ REACH = 700        # cm around the label
 MIN_WALL = 18      # a ממ״ד wall is at least this thick; plaster and block facing are not
 OUTSIDE_WALL = 25  # from this thickness the wall is taken as an outside wall
 SLOT = 10          # a window-shutter pocket is a slot inside the wall, narrower than this
-LABELS = ("מרחב מוגן", "ממ״ד", "ממ\"ד", "ממד")
-SKIP = ("לבצע", "תכנית")  # "build the ממ״ד by the approved plan" is a remark, not a room name
+CUT_WALL = 9       # one wall may be this thin when the sheet cuts through it
+SHEET = 30_000_000  # cm2: a bigger sheet is only searched around its labels
+SCALES = (0.4, 0.5, 2, 2.5)  # tried when nothing fits, only to suggest one
+LABELS = re.compile("""מרחב מוגן|ממ[\\s]*["״'׳]{1,2}[\\s]*[דמק](?![א-ת])|^\\s*ממד\\s*$""")
+SKIP = ("לבצע", "תכנית", "קירות")  # "build the ממ״ד by the approved plan" is a remark, not a room name
 OPEN_AIR = ("מסתור", "מרפסת", "גינה", "חצר")
 
 
@@ -57,25 +65,51 @@ def says(text, words):
     return any(w in text or w in text[::-1] for w in words)
 
 
+def labelled(text):
+    return bool(LABELS.search(text) or LABELS.search(text[::-1]))
+
+
+def hatching(msp, u):
+    """45 degree hatching drawn line by line: {(colour, angle): array of x, y, dx, dy, length}, y down."""
+    out = defaultdict(list)
+    for e in msp.query("LWPOLYLINE LINE"):
+        if e.dxf.layer.startswith("OMER"):  # marks, not the plan
+            continue
+        if e.dxftype() == "LINE":
+            v = [e.dxf.start, e.dxf.end]
+        elif len(e) == 2:
+            v = e.get_points()
+        else:
+            continue
+        x, y, dx, dy = v[0][0] * u, -v[0][1] * u, (v[1][0] - v[0][0]) * u, (v[0][1] - v[1][1]) * u
+        long, angle = np.hypot(dx, dy), np.degrees(np.arctan2(dy, dx)) % 180
+        for a in (45, 135):
+            if 5 <= long <= 400 and abs(angle - a) <= 4:
+                out["קווקוו", str(tuple(e.rgb) if e.rgb else e.dxf.color), a].append((x, y, dx, dy, long))
+    return {k: np.array(v) for k, v in out.items() if len(v) >= 40}
+
+
 def fills(msp, u):
     """Filled areas grouped by (layer, colour): {key: [[ring, ...], ...]}, y down."""
     out = {}
     for e in msp.query("HATCH"):
+        if e.dxf.layer.startswith("OMER"):
+            continue
         rings = [np.array([(v[0] * u, -v[1] * u) for v in p.vertices]) for p in e.paths if hasattr(p, "vertices") and len(p.vertices) > 2]
         if rings:
             out.setdefault((e.dxf.layer, tuple(e.rgb) if e.rgb else e.dxf.color), []).append(rings)
     return out
 
 
-def raster(shapes, x0, y0, n):
+def raster(shapes, x0, y0, w, h):
     """1 cm pixels, even-odd fill."""
-    m = np.zeros((n, n), bool)
+    m = np.zeros((h, w), bool)
     for rings in shapes:
         pts = np.vstack(rings)
         lo, hi = pts.min(0) - (x0, y0), pts.max(0) - (x0, y0)
-        if hi[0] < 0 or hi[1] < 0 or lo[0] > n or lo[1] > n:
+        if hi[0] < 0 or hi[1] < 0 or lo[0] > w or lo[1] > h:
             continue
-        for row in range(max(0, int(lo[1])), min(n, int(hi[1]) + 1)):
+        for row in range(max(0, int(lo[1])), min(h, int(hi[1]) + 1)):
             y, xs = y0 + row + 0.5, []
             for r in rings:
                 a, b = r, np.roll(r, -1, 0)
@@ -85,6 +119,67 @@ def raster(shapes, x0, y0, n):
             for a, b in zip(xs[::2], xs[1::2]):
                 m[row, max(0, round(a - x0)):max(0, round(b - x0))] = True
     return m
+
+
+def close(m, k, axis):
+    """Fill gaps of up to k pixels along an axis."""
+    a = m if axis else m.T
+    h, w = a.shape
+    p = np.flatnonzero(a.ravel())
+    d = np.diff(p)
+    ok = (d > 1) & (d <= k + 1) & (p[1:] // w == p[:-1] // w)
+    s = np.zeros(h * w + 1, np.int8)
+    s[p[:-1][ok]] += 1
+    s[p[1:][ok]] -= 1
+    out = (np.cumsum(s[:-1], dtype=np.int8) > 0).reshape(h, w) | a
+    return out if axis else out.T
+
+
+def keep(m, k, axis):
+    """Drop runs shorter than k pixels along an axis."""
+    a = m if axis else m.T
+    h, w = a.shape
+    d = np.diff(np.pad(a.astype(np.int8), ((0, 0), (1, 1))), axis=1).ravel()
+    s, e = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+    ok = e - s >= k
+    c = np.zeros(d.size, np.int8)
+    c[s[ok]] += 1
+    c[e[ok]] -= 1
+    out = (np.cumsum(c, dtype=np.int8) > 0).reshape(h, w + 1)[:, :w]
+    return out if axis else out.T
+
+
+def solid(lines, x0, y0, w, h):
+    """Hatching as the filled area it stands for: lines closed over their own spacing, stray ones dropped."""
+    m = np.zeros((h, w), bool)
+    a, b = lines[:, :2] - (x0, y0), lines[:, :2] + lines[:, 2:4] - (x0, y0)
+    lines = lines[(np.maximum(a, b) > 0).all(1) & (np.minimum(a, b) < (w, h)).all(1)]
+    lines = lines[np.argsort(lines[:, 4])]
+    for i in range(0, len(lines), 500):
+        q = lines[i:i + 500]
+        t = np.linspace(0, 1, int(q[-1, 4] / 0.5) + 2)[None]
+        x = np.floor(q[:, :1] + q[:, 2:3] * t - x0).astype(int).ravel()
+        y = np.floor(q[:, 1:2] + q[:, 3:4] * t - y0).astype(int).ravel()
+        ok = (x >= 0) & (y >= 0) & (x < w) & (y < h)
+        m[y[ok], x[ok]] = True
+    d = np.concatenate([np.diff(np.flatnonzero(v.ravel())) for v in (m, m.T)])
+    d = d[(d > 2) & (d < 26)]
+    if not len(d):
+        return np.zeros_like(m)
+    k = int(np.bincount(d).argmax()) + 2
+    m = close(m, k, 0) | close(m, k, 1)
+    return keep(m, 9, 0) & keep(m, 9, 1)
+
+
+def ahead(m, axis, back):
+    """For every pixel, how far the next True is along the axis (32000 = none)."""
+    a = m if axis else m.T
+    a = a[:, ::-1] if back else a
+    i = np.arange(a.shape[1], dtype=np.int32)
+    o = np.minimum.accumulate(np.where(a, i, 10 ** 6)[:, ::-1], 1)[:, ::-1] - i
+    o = np.minimum(o, 32000).astype(np.int16)
+    o = o[:, ::-1] if back else o
+    return o if axis else o.T
 
 
 # ---------- geometry ----------
@@ -104,7 +199,7 @@ def first_wall(line):
             joined[-1][1] = b
         else:
             joined.append([a, b])
-    return next(((a, b - a) for a, b in joined if b - a >= MIN_WALL), None)
+    return next(((a, b - a) for a, b in joined if b - a >= CUT_WALL), None)
 
 
 def view(m, wall, face, lo, hi):
@@ -118,35 +213,45 @@ def view(m, wall, face, lo, hi):
     return m[lo:hi, face:]
 
 
-def box(m, sx, sy):
-    """Inner faces {N, S, W, E} around a point, or the reason there are none."""
-    f, thick = {"N": sy - 30, "S": sy + 30, "W": sx - 30, "E": sx + 30}, {}
+def rays(m, thin):
+    """Distance to the first wall of at least `thin` cm, looking N, S, W and E; slots inside a wall count as wall."""
+    v, h = keep(close(m, SLOT, 0), thin, 0), keep(close(m, SLOT, 1), thin, 1)
+    return {"N": ahead(v, 0, True), "S": ahead(v, 0, False), "W": ahead(h, 1, True), "E": ahead(h, 1, False)}
+
+
+def box(m, look, sx, sy):
+    """Inner faces {N, S, W, E} around a point and the wall thickness, or the reason there are none."""
+    f = {"N": sy - 30, "S": sy + 30, "W": sx - 30, "E": sx + 30}
     for turn in range(6):  # each turn looks along the full length the last one found
         old, why = dict(f), ""
         for w in "NSWE":
-            start = sy if w in "NS" else sx
-            lo, hi = (f["W"], f["E"]) if w in "NS" else (f["N"], f["S"])
-            hits = [h for h in map(first_wall, view(m, w, start, lo, hi)) if h]
-            hits = [h for h in hits if h[0] < 600]
-            if hi - lo < 60 or len(hits) < 0.3 * (hi - lo):
+            d = look[w][sy, max(0, f["W"]):f["E"]] if w in "NS" else look[w][max(0, f["N"]):f["S"], sx]
+            near = d[d < 600]
+            if len(d) < 60 or len(near) < 0.3 * len(d):
                 why = "קיר חסר"  # maybe just a door or a window in front of the label: look again, wider
                 continue
-            d = np.bincount([h[0] for h in hits]).argmax()
-            if sum(abs(h[0] - d) <= 1 for h in hits) < 0.3 * (hi - lo):
+            at = int(np.bincount(near).argmax())
+            if (abs(near - at) <= 1).sum() < 0.3 * len(d):
                 why = "קיר לא רציף"
                 continue
-            f[w] = start - int(d) if w in "NW" else start + int(d)
-            thick[w] = int(np.median([h[1] for h in hits if abs(h[0] - d) <= 1 and h[1] < 60] or [0]))
+            f[w] = {"N": sy - at + 1, "S": sy + at, "W": sx - at + 1, "E": sx + at}[w]
         if f == old and turn:
             break
     if why:
         return None, why
-    if not all(thick.values()):  # a floor or a background fill, not walls
-        return None, "לא נמצאו קירות מלאים"
-    size = f["E"] - f["W"], f["S"] - f["N"]
-    if not all(150 <= s <= 700 for s in size):
+    if not all(150 <= s <= 700 for s in (f["E"] - f["W"], f["S"] - f["N"])):
         return None, "מידות חדר לא סבירות"
+    thick = {}
+    for w in "NSWE":
+        hits = [h for h in map(first_wall, view(m, w, f[w], *span(f, w))[:, :90]) if h and h[0] <= 2 and h[1] < 60]
+        thick[w] = int(np.median([h[1] for h in hits] or [0]))
+    if not all(thick.values()) or sorted(thick.values())[1] < MIN_WALL:  # a floor or a background fill, not walls
+        return None, "לא נמצאו קירות מלאים"
     return (f, thick), ""
+
+
+def span(f, w):
+    return (f["W"], f["E"]) if w in "NS" else (f["N"], f["S"])
 
 
 def opening_height(words, x, y, width):
@@ -186,30 +291,23 @@ def outside(wall, face, lo, hi, thick, every, words, x0, y0):
     return out
 
 
-def room(shapes, words, seed):
-    x0, y0, n = round(seed[0]) - REACH, round(seed[1]) - REACH, 2 * REACH
-    masks = {k: raster(v, x0, y0, n) for k, v in shapes.items()}
-    masks = {k: m for k, m in masks.items() if m.any()}
-    why, best = "לא נמצאו קירות מלאים", None
-    for k, m in masks.items():
-        found, reason = box(m, REACH, REACH)
-        if found:
-            f, _ = found
-            cover = sum(view(m, w, f[w], *((f["W"], f["E"]) if w in "NS" else (f["N"], f["S"])))[:, 2].mean() for w in "NESW")
-            if best is None or cover > best[0]:
-                best = (cover, k, m, found)
-        elif reason != "קיר חסר" or m.sum() > 20000:
-            why = reason
-    if not best:
-        return {"found": False, "why": why}
-    _, key, m, (f, thick) = best
-    every = np.zeros_like(m)
-    for (_, colour), mk in masks.items():
-        if not (isinstance(colour, tuple) and min(colour) >= 170):  # white and pale fills are backgrounds and tags
-            every |= mk
-    walls, doors, windows = {}, 0, 0
+def masks(shapes, lines, x0, y0, w, h):
+    """Every fill and every hatching as its own 1 cm raster."""
+    for k, v in shapes.items():
+        yield k, raster(v, x0, y0, w, h)
+    for k, v in lines.items():
+        yield k, solid(v, x0, y0, w, h)
+
+
+def pale(key):
+    return isinstance(key[1], tuple) and min(key[1]) >= 170  # white and pale fills are backgrounds and tags
+
+
+def describe(key, m, every, found, words, x0, y0):
+    f, thick = found
+    walls, doors, windows, slotted = {}, [], [], False
     for w in "NESW":
-        lo, hi = (f["W"], f["E"]) if w in "NS" else (f["N"], f["S"])
+        lo, hi = span(f, w)
         band = view(m, w, f[w], lo, hi)[:, :thick[w]]
         gaps = runs(band.mean(1) < 0.3)
         slots = [(a, b) for a, b in runs([any(3 <= q - p <= SLOT and p > 0 and q < thick[w] for p, q in runs(~row)) for row in band]) if b - a >= 40]
@@ -219,32 +317,121 @@ def room(shapes, words, seed):
                 item["holes"].append([a, b])  # a passage the architect already drew (Omer, cables)
                 continue
             pocket = next(((p, q) for p, q in slots if abs(q - a) <= 5 or abs(p - b) <= 5), None)
-            kind = "window" if pocket or thick[w] >= OUTSIDE_WALL else "door"
+            slotted = slotted or bool(pocket)
             mid = lo + (a + b) / 2
             cx, cy = (mid, f[w]) if w in "NS" else (f[w], mid)
-            item["openings"].append({"type": kind, "from": a, "to": b, "top": opening_height(words, cx + x0, cy + y0, b - a)})
+            hole = {"type": "window" if pocket or thick[w] >= OUTSIDE_WALL else "door", "from": a, "to": b, "top": opening_height(words, cx + x0, cy + y0, b - a)}
+            item["openings"].append(hole)
             if pocket:
                 item["openings"].append({"type": "pocket", "from": pocket[0], "to": pocket[1], "top": None})
-            doors, windows = doors + (kind == "door"), windows + (kind == "window")
         walls[w] = item
-    w, d = f["E"] - f["W"], f["S"] - f["N"]
+    holes = [(w, o) for w in walls for o in walls[w]["openings"] if o["type"] != "pocket"]
+    if len(holes) == 2 and len({o["type"] for _, o in holes}) == 1 and not slotted:
+        small, big = sorted(holes, key=lambda h: h[1]["to"] - h[1]["from"])
+        if big[1]["to"] - big[1]["from"] - small[1]["to"] + small[1]["from"] >= 8:  # same walls: the wider one is the window
+            small[1]["type"], big[1]["type"] = "door", "window"
+            walls[big[0]]["ext"] = walls[big[0]]["ext"] or [[0, span(f, big[0])[1] - span(f, big[0])[0]]]
+    doors, windows = (sum(o["type"] == t for _, o in holes) for t in ("door", "window"))
     notes = [] if doors == 1 and windows == 1 else [f"דלתות: {doors}, חלונות: {windows}"]
-    return {"found": True, "x": f["W"] + x0, "y": f["N"] + y0, "w": w, "d": d, "wall_fill": [str(v) for v in key], "walls": walls, "check": notes}
+    notes += [f"קיר {w} דק מהצפוי ({t} ס״מ)" for w, t in thick.items() if t < MIN_WALL]
+    notes += ["רוחב דלת לא סביר: לבדוק קנה מידה" for _, o in holes if o["type"] == "door" and not 60 <= o["to"] - o["from"] <= 130]
+    if doors == 1 and windows == 1:
+        door, window = (next(o["to"] - o["from"] for _, o in holes if o["type"] == t) for t in ("door", "window"))
+        if abs(window / door - 1.25) < 0.03 and abs(window - 100) > 8:  # an 80 door with a 100 window, both off alike
+            notes.append(f"לבדוק קנה מידה: אולי פי {100 / window:.2f}")
+    return {"found": True, "x": f["W"] + x0, "y": f["N"] + y0, "w": f["E"] - f["W"], "d": f["S"] - f["N"],
+            "wall_fill": [str(v) for v in key], "walls": walls, "check": notes}
 
 
-def rooms(doc):
-    u = UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0)
-    msp = doc.modelspace()
-    words, shapes, out = texts(msp, u), fills(msp, u), []
-    for t, x, y, h in words:
-        if not says(t, LABELS) or says(t, SKIP):
+def closed(m, f):
+    """How much of each inner face really has a wall behind it."""
+    return [view(m, w, f[w], *span(f, w))[:, 2].mean() for w in "NESW"]
+
+
+def by_label(shapes, lines, words, seed):
+    x0, y0, n = round(seed[0]) - REACH, round(seed[1]) - REACH, 2 * REACH
+    layers = {k: m for k, m in masks(shapes, lines, x0, y0, n, n) if m.sum() > 2000}
+    why, best = "לא נמצאו קירות מלאים", None
+    for k, m in layers.items():
+        found, reason = box(m, rays(m, MIN_WALL), REACH, REACH)
+        if found:
+            cover = sum(closed(m, found[0])) + (k[0] != "קווקוו") * 0.2  # a fill has cleaner edges than its hatching
+            if best is None or cover > best[0]:
+                best = (cover, k, m, found)
+        elif reason != "קיר חסר" or m.sum() > 20000:
+            why = reason
+    if not best:
+        return {"found": False, "why": why}
+    every = np.zeros((n, n), bool)
+    for k, mk in layers.items():
+        if not pale(k):
+            every |= mk
+    return {"by": "label", **describe(best[1], best[2], every, best[3], words, x0, y0)}
+
+
+def by_shape(shapes, lines, words):
+    """Every place on the sheet that looks like a ממ״ד: thick walls all round, one door and one window."""
+    wide = {k: v for k, v in shapes.items() if sum(np.ptp(np.vstack(r), 0).prod() for r in v) > 40000}
+    ends = [np.vstack(r) for v in wide.values() for r in v] + [v[:, :2] for v in lines.values()]
+    if not ends:
+        return []
+    ends = np.vstack(ends)
+    lo, hi = np.percentile(ends, 0.3, 0) - 100, np.percentile(ends, 99.7, 0) + 100
+    (x0, y0), (w, h) = np.floor(lo).astype(int).tolist(), np.ceil(hi - lo).astype(int).tolist()
+    if w * h > SHEET:
+        return []
+    out, every, spots = [], np.zeros((h, w), bool), []
+    for key, m in masks(wide, lines, x0, y0, w, h):
+        if not pale(key):
+            every |= m
+        if m.sum() < 15000:
             continue
-        r = {"label": [round(x), round(y)], **room(shapes, words, (x, y))}
-        if not any(o["found"] and r["found"] and abs(o["x"] - r["x"]) + abs(o["y"] - r["y"]) < 10 for o in out):
+        for thin in (MIN_WALL, CUT_WALL):
+            look, seen = rays(m, thin), []
+            for y in range(40, h - 40, 50):
+                for x in range(40, w - 40, 50):
+                    if any(f["W"] < x < f["E"] and f["N"] < y < f["S"] for f, _ in seen) or min(int(look[s][y, x]) for s in "NSWE") < 5:
+                        continue
+                    found, _ = box(m, look, x, y)
+                    if found:
+                        seen.append(found)
+            for f, thick in seen:
+                part = closed(m, f)
+                inner = m[f["N"] + 5:f["S"] - 5, f["W"] + 5:f["E"] - 5].mean()
+                if min(part) > 0.4 and sum(part) > 2.8 and inner < 0.03:
+                    spots.append((key, m, (f, thick)))
+    for key, m, found in sorted(spots, key=lambda s: s[0][0] == "קווקוו"):  # fills first: cleaner edges
+        r = {"label": None, "by": "shape", **describe(key, m, every, found, words, x0, y0)}
+        if not [n for n in r["check"] if n.startswith(("דלתות", "רוחב דלת"))] and not any(same(o, r) for o in out):
             out.append(r)
+    return out
+
+
+def same(a, b):
+    return a["found"] and b["found"] and abs(a["x"] - b["x"]) + abs(a["y"] - b["y"]) < 40
+
+
+def rooms(doc, scale=1.0, suggest=True):
+    u = UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
+    msp = doc.modelspace()
+    words, shapes, lines, out = texts(msp, u), fills(msp, u), hatching(msp, u), []
+    shapes = {k: v for k, v in shapes.items() if sum(np.ptp(np.vstack(r), 0).prod() for r in v) > 20000}  # too little to be walls
+    for t, x, y, h in words:
+        if not labelled(t) or says(t, SKIP) or any(o["found"] and 0 < x - o["x"] < o["w"] and 0 < y - o["y"] < o["d"] for o in out):
+            continue
+        r = {"label": [round(x), round(y)], **by_label(shapes, lines, words, (x, y))}
+        if not any(same(o, r) for o in out):
+            out.append(r)
+    if not any(r["found"] for r in out):
+        out += by_shape(shapes, lines, words)
+    if suggest and not any(r["found"] for r in out):
+        fits = [s for s in SCALES if any(r["found"] and not r["check"] for r in rooms(doc, scale * s, False))]
+        if fits:
+            out.append({"label": None, "found": False, "why": "קנה המידה כנראה שגוי", "try_scale": fits})
     return out
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    print(json.dumps(rooms(read(sys.argv[1])), ensure_ascii=False, indent=1))
+    at = float(sys.argv[sys.argv.index("--scale") + 1]) if "--scale" in sys.argv else 1.0
+    print(json.dumps(rooms(read(sys.argv[1]), at), ensure_ascii=False, indent=1))

@@ -119,3 +119,34 @@ def test_bench_geometry():
     assert out[5].sum() == 36 and not out[20:23, 10:13].any()
     room = fitz.Rect(0, 0, 100, 80)
     assert b.truth(room, (fitz.Point(30, 2), True), 1) == ("top", 30, 2)
+
+
+def hatched_room(scale=1.0):
+    """A 350x270 room without any text, its walls drawn line by line: door in the east, window in the west."""
+    import ezdxf
+    doc = ezdxf.new("R2018")
+    doc.header["$INSUNITS"] = 5
+    msp = doc.modelspace()
+    walls = [(-30, -20, 370, 0), (-30, 270, 370, 290), (-30, 0, 0, 60), (-30, 160, 0, 270), (350, 0, 370, 10), (350, 90, 370, 270)]
+    for x0, y0, x1, y1 in walls:
+        for c in range(int(x0 + y0), int(x1 + y1), 8):  # x + y = c, cut to the wall
+            a, b = max(x0, c - y1), min(x1, c - y0)
+            if b - a > 4:
+                msp.add_lwpolyline([(v * scale, -(c - v) * scale) for v in (a, b)])
+    return doc
+
+
+def test_room_found_by_shape():
+    import rooms
+    (r,) = rooms.rooms(hatched_room())
+    assert r["found"] and r["by"] == "shape" and not r["check"]
+    assert abs(r["w"] - 350) <= 2 and abs(r["d"] - 270) <= 2
+    (door,), (window,) = r["walls"]["E"]["openings"], r["walls"]["W"]["openings"]
+    assert door["type"] == "door" and abs(door["from"] - 10) <= 3 and abs(door["to"] - 90) <= 3
+    assert window["type"] == "window" and abs(window["from"] - 60) <= 3 and abs(window["to"] - 160) <= 3
+
+
+def test_wrong_scale_is_suggested_not_applied():
+    import rooms
+    (r,) = rooms.rooms(hatched_room(0.5))
+    assert not r["found"] and 2 in r["try_scale"]
