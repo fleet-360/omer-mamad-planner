@@ -169,3 +169,88 @@ def test_wall_behind_and_oren_axis():
     (axis,) = omer_truth.axes(doc, 1.0)
     wall, s = omer_truth.crossing(r, axis)
     assert wall == "N" and abs(s - 160) <= 2
+
+
+def cad_plan(walls, label, at, turn=0, mirror=False, cladding=(), dims=()):
+    """An invented plan the way CAD draws it, not a PDF: walls filled inside edge boundaries, in a block, y up."""
+    import ezdxf
+    doc = ezdxf.new("R2018")
+    doc.header["$INSUNITS"] = 5
+    flat = doc.blocks.new("FLAT")
+
+    def fill(block, layer, x0, y0, x1, y1):
+        path = block.add_hatch(dxfattribs={"layer": layer}).paths.add_edge_path()
+        ring = [(x0, -y0), (x1, -y0), (x1, -y1), (x0, -y1)]
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            path.add_line(a, b)
+
+    for wall in walls:
+        fill(flat, "WALLS", *wall)
+    for wall in cladding:
+        fill(flat, "CLADDING", *wall)
+    msp = doc.modelspace()
+    msp.add_blockref("FLAT", (0, 0), dxfattribs={"xscale": -1 if mirror else 1})
+    msp.add_text(label, height=15, rotation=turn, dxfattribs={"insert": (-at[0] if mirror else at[0], -at[1])})
+    for a, b, base, angle in dims:
+        msp.add_linear_dim(base=base, p1=a, p2=b, angle=angle).render()
+    return doc
+
+
+# 300x380 inside, door in the west at 220-300, window in the east at 100-200
+PLAIN = [(-20, -30, 330, 0), (-20, 380, 330, 400), (-20, 0, 0, 220), (-20, 300, 0, 380), (300, 0, 330, 100), (300, 200, 330, 380)]
+
+
+def test_original_dwg_walls_blocks_and_old_hebrew():
+    import rooms
+    dims = [((0, -100), (300, -100), (0, -120), 0), ((50, 0), (50, -380), (60, 0), 90)]
+    for label, turn in (('nn"s', 0), ('nn"s', 90), ('ממ"ד', 180), ('ממ"ד', 360)):
+        (r,) = rooms.rooms(cad_plan(PLAIN, label, (150, 180), turn, dims=dims))
+        assert r["found"] and r["by"] == "label" and not r["check"], (label, turn, r)
+        assert abs(r["w"] - 300) <= 1 and abs(r["d"] - 380) <= 1 and r["dims"] == ["w", "d"]
+        (door,), (window,) = r["walls"]["W"]["openings"], r["walls"]["E"]["openings"]
+        assert (door["type"], window["type"]) == ("door", "window")
+        assert abs(door["from"] - 220) <= 1 and abs(door["to"] - 300) <= 1 and abs(window["from"] - 100) <= 1
+
+
+def test_mirrored_flat():
+    import rooms
+    (r,) = rooms.rooms(cad_plan(PLAIN, 'nn"s', (150, 180), mirror=True))
+    assert r["found"] and not r["check"] and abs(r["x"] + 300) <= 1
+    assert r["walls"]["E"]["openings"][0]["type"] == "door" and r["walls"]["W"]["openings"][0]["type"] == "window"
+
+
+def test_hidden_layer_is_not_read():
+    import rooms
+    doc = cad_plan(PLAIN, 'nn"s', (150, 180))
+    doc.layers.add("WALLS").freeze()
+    assert not any(r["found"] for r in rooms.rooms(doc, suggest=False))
+
+
+def test_dimension_that_differs_is_reported():
+    import rooms
+    (r,) = rooms.rooms(cad_plan(PLAIN, 'nn"s', (150, 180), dims=[((-10, -100), (300, -100), (0, -120), 0)]))
+    assert r["dims"] == [] and any("310" in n for n in r["check"])
+
+
+def test_cladding_does_not_hide_the_wall():
+    """A 10 cm layer inside the concrete runs across the door: the concrete is the room, not the cladding."""
+    import rooms
+    inner = [(-20, -30, 330, 10), (-20, 370, 330, 400), (-20, 0, 10, 380), (290, 0, 330, 100), (290, 200, 330, 380)]
+    (r,) = rooms.rooms(cad_plan(PLAIN, 'nn"s', (150, 180), cladding=inner))
+    assert not r["check"] and abs(r["w"] - 300) <= 1 and r["walls"]["W"]["openings"][0]["type"] == "door"
+
+
+def test_l_shaped_room():
+    """400x360 with a 100x140 corner cut out in the south west; the door is in the wall of that corner."""
+    import rooms
+    walls = [(-20, -30, 430, 0), (-20, 0, 0, 240), (-20, 220, 100, 240), (80, 240, 100, 250), (80, 330, 100, 380),
+             (80, 360, 430, 380), (400, 0, 430, 90), (400, 190, 430, 380)]
+    for mirror in (False, True):
+        (r,) = rooms.rooms(cad_plan(walls, 'nn"s', (260, 150), mirror=mirror))
+        side, far = ("E", "W") if mirror else ("W", "E")
+        assert r["found"] and len(r["check"]) == 1 and "L" in r["check"][0], r
+        n = r["notch"]
+        assert n["corner"] == "S" + side and abs(n["w"] - 100) <= 1 and abs(n["d"] - 140) <= 1
+        (door,), (window,) = r["walls"][side]["openings"], r["walls"][far]["openings"]
+        assert door["type"] == "door" and abs(door["from"] - 250) <= 1 and abs(door["to"] - 330) <= 1
+        assert window["type"] == "window" and not r["walls"]["S"]["openings"]
