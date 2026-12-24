@@ -71,6 +71,13 @@ export default class OmerApp extends React.Component {
     window.addEventListener('pointerup', this._up);
     this._hash = () => { const s = screenFromHash(); if(s && s !== this.state.screen) this.setState({screen:s, hover:null}); };
     window.addEventListener('hashchange', this._hash);
+    // Ctrl+Z on the drawing screen: back one step (a move, a drop, an automatic run, another Omer place)
+    this._key = e => {
+      if((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z' || e.code === 'KeyZ') && this.state.screen === 'canvas' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){
+        e.preventDefault(); this.undo();
+      }
+    };
+    window.addEventListener('keydown', this._key);
     const initial = screenFromHash();
     if(initial) this.setState({screen:initial});
     if(stored('omer-plan')) this.openPlan(stored('omer-plan'));
@@ -123,6 +130,7 @@ export default class OmerApp extends React.Component {
     window.removeEventListener('pointermove', this._mv);
     window.removeEventListener('pointerup', this._up);
     window.removeEventListener('hashchange', this._hash);
+    window.removeEventListener('keydown', this._key);
     clearInterval(this._t); clearInterval(this._c); clearTimeout(this._nx);
     Object.keys(this._nt || {}).forEach(id => this.saveNote(id)); // flush notes still waiting for their 2 s
   }
@@ -286,6 +294,7 @@ export default class OmerApp extends React.Component {
     const S = this.state, turn = this._turn = (this._turn || 0) + 1;
     this._work = this._work || {};
     clearInterval(this._t); clearInterval(this._c); clearTimeout(this._nx);
+    this._hist = []; // undo belongs to the plan it was made on
     if(this._ps) this.savePlacement();
     if(S.scene.keys.length && S.autoPhase !== 'running' && !(S.scene.id && !S.plans.some(p => p.id === S.scene.id)))
       this._work[S.scene.id] = {scene:S.scene, placed:S.placed, blocked:S.blocked, apt:S.apt, autoPhase:S.autoPhase, resultHidden:S.resultHidden};
@@ -387,14 +396,28 @@ export default class OmerApp extends React.Component {
       this.setState({pan:{x:d.px + (e.clientX - d.sx), y:d.py + (e.clientY - d.sy)}});
     }
   }
+  /** Undo: every change to the placed elements first keeps what was there (up to 50 steps, for the open plan). */
+  remember(placed = this.state.placed){
+    this._hist = [...(this._hist || []).slice(-49), {placed, apt:this.state.apt, blocked:this.state.blocked, phase:this.state.autoPhase === 'running' ? 'result' : this.state.autoPhase}];
+    if(this._hist.length === 1) this.forceUpdate();
+  }
+  undo(){
+    const last = (this._hist || []).pop();
+    if(!last) return;
+    clearInterval(this._t);
+    this.setState({placed:last.placed, apt:last.apt, blocked:last.blocked, hover:null, drag:null, autoPhase:last.phase});
+  }
   onUp(e){
     const d = this.state.drag;
     if(d && d.kind === 'palette'){
       const p = this.toSvg(e.clientX, e.clientY);
       if(p && this.state.scene.keys.length && p.x > 8 && p.x < 992 && p.y > 8 && p.y < this.state.scene.h - 8){
+        this.remember();
         this.setState(s => ({placed:[...s.placed, this.land({id:'m'+s.nextId, t:d.t, x:p.x, y:p.y, manual:true})], nextId:s.nextId+1}));
       }
     }
+    if(d && d.kind === 'marker' && this.state.placed.some(m => m.id === d.id && (m.x !== d.x0 || m.y !== d.y0)))
+      this.remember(this.state.placed.map(m => m.id === d.id ? {...m, x:d.x0, y:d.y0} : m));
     if(d && d.kind === 'marker') this.setState(s => ({placed:s.placed.map(m => m.id === d.id && (m.x !== d.x0 || m.y !== d.y0) ? {...this.land(m), manual:true} : m)}));
     if(d) this.setState({drag:null, dragXY:null});
   }
@@ -422,6 +445,7 @@ export default class OmerApp extends React.Component {
   /** The architect picks another place for the Omer: the automatic elements are arranged again around it. */
   pickOmer(a, place){
     const hand = this.byHand(a), r = this.autoApt(a, hand, place), k = Date.now();
+    this.remember();
     this.setState(s => ({
       apt:{...s.apt, [a]:'pending'}, blocked:{...s.blocked, [a]:r.blocked}, hover:null,
       placed:[...s.placed.filter(p => p.apt !== a), ...hand, ...r.placed.map((p,i) => ({id:'o'+a+i+k, ...p}))]
@@ -434,6 +458,7 @@ export default class OmerApp extends React.Component {
     const {keys} = this.state.scene, each = v => Object.fromEntries(keys.map(k => [k, v]));
     if(!keys.length) return;
     clearInterval(this._t); clearInterval(this._c);
+    if(this.state.placed.length) this.remember();
     this.setState({autoPhase:'running', autoStep:0, autoLeft:5, placed:[], apt:each('idle'), hover:null, resultHidden:false});
     let n = 0;
     const made = keys.map(k => [k, this.autoApt(k)]), all = made.flatMap(([, r]) => r.placed), blocked = Object.fromEntries(made.map(([k, r]) => [k, r.blocked]));
@@ -458,6 +483,7 @@ export default class OmerApp extends React.Component {
     });
   }
   retryApt(a){
+    this.remember();
     this.setState(s => ({apt:{...s.apt, [a]:'running'}, placed:s.placed.filter(p => p.apt !== a)}));
     const r = this.autoApt(a), {scene} = this.state;
     setTimeout(() => this.setState(s => s.scene !== scene ? null : ({
@@ -950,7 +976,7 @@ export default class OmerApp extends React.Component {
         label, style:'height:28px;padding:0 10px;border:1px solid '+(S.layer === k ? acc : '#DEDCD5')+';background:'+(S.layer === k ? '#F2F4FF' : '#fff')+';font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap',
         go:() => this.set('layer', k)
       })),
-      undo:() => this.setState(s => ({placed:s.placed.slice(0,-1)})),
+      undo:() => this.undo(), canUndo:!!(this._hist && this._hist.length),
       markers, omerSpots, palette, aptStatusList, scanZones, aptBadges,
       paletteDocked:S.vDraw === 'a', paletteFloating:S.vDraw === 'b',
       placedCount:S.placed.length,

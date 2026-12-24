@@ -44,8 +44,8 @@ export default function Canvas({ v }) {
             ))}
           </div>
           <div style={sx("flex:1")} />
-          <button className="hv-5" onClick={v.undo} style={sx("height:28px;padding:0 11px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;font-size:12px;white-space:nowrap;flex:none")}>
-            בטל הצבה
+          <button className="hv-5" onClick={v.undo} disabled={!v.canUndo} title="Ctrl+Z" style={sx("height:28px;padding:0 11px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;font-size:12px;white-space:nowrap;flex:none" + (v.canUndo ? "" : ";opacity:.45;cursor:default"))}>
+            ביטול פעולה
           </button>
           <button className="hv-1" onClick={v.startAuto} style={sx("height:32px;padding:0 16px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;white-space:nowrap;flex:none")}>
             <span style={sx("width:6px;height:6px;background:#fff;border-radius:50%")} />
