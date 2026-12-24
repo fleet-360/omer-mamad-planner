@@ -12,9 +12,9 @@ export default function Canvas({ v }) {
       <div style={sx("flex:1;display:flex;flex-direction:column;height:calc(100vh - 52px);max-height:calc(100vh - 52px);overflow:hidden;position:relative")}>
         <div style={sx("height:46px;flex:none;background:#fff;border-bottom:1px solid #DEDCD5;display:flex;align-items:center;gap:14px;padding:0 16px;overflow-x:auto")}>
           <div style={sx("display:flex;align-items:center;gap:9px;min-width:0")}>
-            {v.plans.length ? (
+            {v.sheets.length ? (
               <select aria-label="תוכנית" value={v.planId} onChange={e => v.openPlan(e.target.value)} style={sx("height:28px;max-width:220px;padding:0 6px;border:1px solid #DEDCD5;background:#fff;font-size:12px;font-family:inherit")}>
-                {v.plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {v.sheets.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             ) : <span style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8C8A82;white-space:nowrap")}>1:50 · DWG</span>}
           </div>
