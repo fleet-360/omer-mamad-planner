@@ -63,6 +63,16 @@ async function uploadDrawing(file, onProgress) {
   return request('/uploads/drawing', { method: 'POST', body: { name: file.name, path } });
 }
 
+/** The ממ״ד rooms of an uploaded drawing. Takes up to a minute or so; a second request while it runs just waits for it. */
+async function detectRooms(id) {
+  for (let i = 0; i < 60; i++) {
+    const r = await request(`/uploads/${id}/detect`, { method: 'POST' });
+    if (r.status === 'done') return r;
+    await new Promise((ok) => setTimeout(ok, 5000));
+  }
+  throw new Error('הזיהוי לא הצליח');
+}
+
 export const api = {
   health: () => request('/health'),
   auth: {
@@ -78,6 +88,7 @@ export const api = {
   },
   uploads: {
     drawing: uploadDrawing,
+    detect: detectRooms,
   },
   exports: {
     create: (body) => request('/exports', { method: 'POST', body }),

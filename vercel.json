@@ -3,13 +3,20 @@
   "framework": "vite",
   "rewrites": [
     {
-      "source": "/api/((?!dxf$).*)",
+      "source": "/api/((?!(?:dxf|detect)$).*)",
       "destination": "/api"
     }
   ],
   "functions": {
     "api/dxf.py": {
       "includeFiles": "api/_data/**"
+    },
+    "api/detect.py": {
+      "includeFiles": "{engine/rooms.py,api/_bin/**}",
+      "maxDuration": 300
+    },
+    "api/index.js": {
+      "maxDuration": 300
     }
   }
 }

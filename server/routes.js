@@ -9,6 +9,7 @@ import { PLANS, quote } from './plans.js';
 import { paymentProvider } from './services/payments/index.js';
 import { sendEmail, notifyOffice } from './services/email/index.js';
 import { useBlob, startUpload, blobUploadToken, readStored, removeDrawing, saveLocal, inspectDwg, isStoredName, isLocalName } from './services/drawings.js';
+import { detectRooms, readPicture } from './services/detect.js';
 
 export const router = express.Router();
 
@@ -173,6 +174,34 @@ router.post('/uploads/drawing', wrap(async (req, res) => {
     storedAs: stored, size: file.size, dwg: info.code, version: info.version,
   });
   res.json({ id: row.id, name: row.originalName, size: row.size, version: info.version });
+}));
+
+// 3) find the ממ״ד rooms in it (5-80 seconds). The result is kept with the drawing, so asking again is free
+const ownUpload = async (req) => {
+  const row = await db.find('uploads', { id: String(req.params.id) });
+  return row && (!row.userId || row.userId === req.user?.sub) ? row : null;
+};
+const DETECT_MS = 300_000;
+router.post('/uploads/:id/detect', wrap(async (req, res) => {
+  const row = await ownUpload(req);
+  if (!row) return bad(res, 'not found', 404);
+  if (row.detected) return res.json({ status: 'done', ...row.detected });
+  if (Date.now() - (row.detectingSince || 0) < DETECT_MS) return res.status(202).json({ status: 'running' });
+  await db.update('uploads', row.id, { detectingSince: Date.now() });
+  try {
+    const detected = await detectRooms(row.storedAs);
+    await db.update('uploads', row.id, { detected, detectingSince: 0 });
+    res.json({ status: 'done', ...detected });
+  } catch (e) {
+    await db.update('uploads', row.id, { detectingSince: 0 });
+    throw e;
+  }
+}));
+router.get('/uploads/:id/plan.png', wrap(async (req, res) => {
+  const row = await ownUpload(req);
+  const png = row?.detected && await readPicture(row.detected.picture);
+  if (!png) return bad(res, 'not found', 404);
+  res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=3600' }).send(png);
 }));
 
 // ------------------------------------------------------------------ projects (wizard)

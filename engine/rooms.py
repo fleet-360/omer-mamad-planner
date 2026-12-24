@@ -22,6 +22,7 @@ from collections import defaultdict
 import ezdxf
 import ezdxf.path
 import numpy as np
+from ezdxf.lldxf.encoding import decode_dxf_unicode
 
 UNIT_CM = {1: 2.54, 4: 0.1, 5: 1.0, 6: 100.0}  # $INSUNITS: inch, mm, cm, m
 REACH = 700        # cm around the label
@@ -71,7 +72,7 @@ def texts(parts, u):
     """Text lines as (text, x, y, height), y down. Pieces on one baseline are joined."""
     items, turned = [], []
     for e in parts["TEXT"] + parts["ATTRIB"] + parts["MTEXT"]:
-        t = e.plain_text() if e.dxftype() == "MTEXT" else e.dxf.text
+        t = decode_dxf_unicode(e.plain_text() if e.dxftype() == "MTEXT" else e.dxf.text)  # older files hold Hebrew as \U+05DE
         h = (e.dxf.char_height if e.dxftype() == "MTEXT" else e.dxf.height) * u
         if t.strip():
             at = e.dxf.insert if e.dxftype() == "MTEXT" else e.ocs().to_wcs(e.dxf.insert)
@@ -118,7 +119,8 @@ def hatching(parts, u):
         for a in (45, 135):
             if 5 <= long <= 400 and abs(angle - a) <= 4:
                 out["קווקוו", str(tuple(e.rgb) if e.rgb else e.dxf.color), a].append((x, y, dx, dy, long))
-    return {k: np.array(v) for k, v in out.items() if len(v) >= 40}
+    # rounded: a line lying exactly on a whole cm must not change pixel with the last digit a converter wrote
+    return {k: np.array(v).round(6) for k, v in out.items() if len(v) >= 40}
 
 
 def outline(e, u):

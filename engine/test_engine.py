@@ -254,3 +254,47 @@ def test_l_shaped_room():
         (door,), (window,) = r["walls"][side]["openings"], r["walls"][far]["openings"]
         assert door["type"] == "door" and abs(door["from"] - 250) <= 1 and abs(door["to"] - 330) <= 1
         assert window["type"] == "window" and not r["walls"]["S"]["openings"]
+
+
+def test_hebrew_stored_as_codes():
+    import rooms
+    (r,) = rooms.rooms(cad_plan(PLAIN, '\\U+05DE\\U+05DE"\\U+05D3', (150, 180)))
+    assert r["found"] and r["by"] == "label"
+
+
+def test_hatching_does_not_depend_on_the_last_digit():
+    import ezdxf
+    import numpy as np
+    import rooms
+    got = []
+    for tiny in (0, 2e-12, -2e-12):
+        doc = ezdxf.new()
+        for i in range(60):
+            x = 100 + 5 * i + tiny
+            doc.modelspace().add_line((x, -100), (x + 20, -80))
+        (lines,) = rooms.hatching(rooms.flatten(doc), 1).values()
+        got.append(rooms.solid(lines, 0, 0, 500, 200))
+    assert got[0].any() and all(np.array_equal(got[0], g) for g in got[1:])
+
+
+def test_plan_picture_matches_the_rooms():
+    """The picture and the rooms share one coordinate system; white fills stay white, colour 7 is ink."""
+    import io
+    import sys
+    from pathlib import Path
+    from PIL import Image
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "api"))
+    import detect
+    import rooms
+    doc = cad_plan(PLAIN, 'nn"s', (150, 180))
+    white = doc.modelspace().add_hatch()
+    white.rgb = (255, 255, 255)
+    white.paths.add_polyline_path([(100, -100), (200, -100), (200, -200), (100, -200)], is_closed=True)
+    parts = rooms.flatten(doc)
+    found = [r for r in rooms.rooms(doc, parts=parts) if r["found"]]
+    png, at = detect.picture(doc, parts, 1.0, found)
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    see = lambda x, y: im.getpixel((int((x - at["x"]) * at["px"]), int((y - at["y"]) * at["px"])))
+    r = found[0]
+    assert see(r["x"] + 150, r["y"] + 150) == (255, 255, 255)
+    assert see(r["x"] + 150, r["y"] - 15) == (0, 0, 0) and see(r["x"] - 10, r["y"] + 260) == (255, 255, 255)

@@ -59,6 +59,12 @@ python -X utf8 engine.py <תיקיית תוכניות> out        # OREN_*.pdf +
 
 עדיין לא מחובר ל‑`POST /api/exports`. בחירת פינת הייחוס האוטומטית לא אמינה, ולכן ב‑MVP המשתמש מסמן אותה בקליק (ראו פרויקט התקן עומר ב‑Notion).
 
+## זיהוי ממ״דים בשרטוט שהועלה
+
+אחרי ההעלאה הדפדפן קורא ל‑`POST /api/uploads/:id/detect`, והשרת מפעיל את `api/detect.py`: המרת DWG ל‑DXF, זיהוי (`engine/rooms.py`) ותמונה של התוכנית (`GET /api/uploads/:id/plan.png`).
+
+ההמרה היא `dwg2dxf` של LibreDWG 0.15 (GPLv3), שרץ כתוכנה נפרדת ו**לא נמצא בריפו**. מצביעים עליו ב‑`DWG2DXF`, או שמים אותו ב‑`api/_bin/dwg2dxf`. בלעדיו ההעלאה עובדת והזיהוי מחזיר שגיאה.
+
 ## חיבור סליקה
 
 `PAYMENT_PROVIDER=grow` (או `cardcom`) ב‑`.env`, יחד עם פרטי המסוף. הזרימה:

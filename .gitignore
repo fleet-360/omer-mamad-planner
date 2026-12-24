@@ -5,6 +5,7 @@ dist/
 !.env.example
 data/
 uploads/
+api/_bin/
 *.log
 .DS_Store
 Thumbs.db
