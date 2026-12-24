@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
 import { ROOMS, MARKS } from './catalog.js';
-import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, measure, heightOf, productCheck, elementProblems, SOURCE } from './rules.js';
+import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, measure, heightOf, productCheck, elementProblems, wallZones, SOURCE } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -126,3 +126,13 @@ assert.deepEqual([per[0].map(p => p.rule), per[1]], [['corner'], []]);
 assert.equal(per[0][0].source, SOURCE.corner);
 assert.ok(check(A, [at('vent_in', 'N', 30)], only).every(c => c.source));
 console.log('rules ok');
+
+// zones while dragging: the air inlet on wall N is allowed only 40-100 from a corner (table 4), red elsewhere, with a reason
+{
+  const z = wallZones(A, [], 'vent_in').filter(q => q.wall === 'N');
+  const at40 = z.find(q => q.a <= 60 && q.b >= 60), at20 = z.find(q => q.a <= 20 && q.b >= 20);
+  assert.ok(at40 && at40.level >= 0, 'vent_in at 60 cm from the corner is allowed');
+  assert.ok(at20 && at20.level < 0 && /מרחק מקיר ניצב/.test(at20.why), 'vent_in at 20 cm: not allowed, says why: ' + (at20 && at20.why));
+  assert.ok(z.every(q => q.b > q.a - 1e-6), 'zones run forward');
+}
+console.log('rules: ok');

@@ -218,6 +218,31 @@ export function elementProblems(room, els, { ceiling = DEFAULT_CEILING } = {}) {
 }
 
 /**
+ * Where on the room's walls one element may stand, the others staying put: for showing the architect, while dragging,
+ * where it is allowed (green), allowed with a warning (orange) or not allowed (red), and why.
+ * -> [{wall, a, b, level: 1 | 0 | -1, rule, why, x1, y1, x2, y2}] — a..b cm along the wall, x/y the plan points of its ends;
+ *    why = the first rule broken there and what it requires ("מרחק מקיר ניצב · נדרש לפחות 40").
+ */
+export function wallZones(room, others, t, { ceiling = DEFAULT_CEILING, step = 5 } = {}) {
+  const out = [];
+  for (const wall of WALLS) for (const p of parts(room, wall)) {
+    let cur = null;
+    const close = () => { if (cur) { const a = toPlan(room, { wall, s: cur.a }), b = toPlan(room, { wall, s: cur.b }); out.push({ ...cur, x1: a.x, y1: a.y, x2: b.x, y2: b.y }); } };
+    for (let s = p.a; s <= p.b + 1e-6; s += step) {
+      const at = toPlan(room, { wall, s: Math.min(s, p.b - 0.01) });
+      const own = elementProblems(room, [...others, { t, x: at.x, y: at.y }], { ceiling }).pop() || [];
+      const bad = own.find(i => i.level < 0), warn = own.find(i => i.level === 0);
+      const hit = bad || warn, level = bad ? -1 : warn ? 0 : 1, why = hit ? `${hit.title} · ${(hit.text.match(/, ((?:נדרש|מותר)[^,]*)$/) || [])[1] || hit.text}` : 'מותר', rule = hit ? hit.rule : '';
+      if (cur && cur.level === level && cur.rule === rule) { cur.b = Math.min(s, p.b); continue; }
+      close();
+      cur = { wall, a: Math.max(p.a, s - step / 2), b: Math.min(s, p.b), level, rule, why };
+    }
+    close();
+  }
+  return out;
+}
+
+/**
  * Propose positions for the pipes and the cable passage, around what is already fixed.
  * Omer is not chosen here: see proposeOmer, whose places a person picks from.
  * -> {placed: [{t, x, y}], blocked: [{t, name, why}]}

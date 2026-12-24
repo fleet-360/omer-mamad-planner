@@ -78,6 +78,9 @@ export default function Canvas({ v }) {
                     <text x={o.label.x} y={o.label.y} fontSize={o.fs} textAnchor="middle" fill={recolor(o.color)} stroke="#fff" strokeWidth={o.sw * 2.4} paintOrder="stroke" fontFamily="Rubik" direction="rtl">{o.label.text}</text>
                   </g>
                 ))}
+                {(v.dragZones || []).map((z, i) => (
+                  <line key={'z' + i} x1={z.x1} y1={z.y1} x2={z.x2} y2={z.y2} stroke={z.color} strokeOpacity=".6" strokeWidth={v.zoneSw} strokeLinecap="butt"><title>{z.why}</title></line>
+                ))}
                 {(v.markers || []).map((m) => (
                   <g key={m.id} onPointerDown={m.down} onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ cursor: 'grab', pointerEvents: 'auto', touchAction: 'none' }}>
                     <path d={m.hit} fill={m.focus ? 'rgba(76,110,245,.08)' : 'transparent'} pointerEvents="all" />
