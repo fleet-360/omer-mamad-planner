@@ -4,6 +4,7 @@
 import { Fragment } from 'react';
 import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
+import ElementIcon from '../ui/ElementIcon.jsx';
 import { WheelDiv } from '../ui/WheelDiv.jsx';
 
 export default function Canvas({ v }) {
@@ -16,7 +17,7 @@ export default function Canvas({ v }) {
               <select aria-label="תוכנית" value={v.planId} onChange={e => v.openPlan(e.target.value)} style={sx("height:28px;max-width:220px;padding:0 6px;border:1px solid #DEDCD5;background:#fff;font-size:12px;font-family:inherit")}>
                 {v.sheets.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
-            ) : <span style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8C8A82;white-space:nowrap")}>1:50 · DWG</span>}
+            ) : <span style={sx("font-size:12px;color:#6B6A63;white-space:nowrap")}>{v.planLabel}</span>}
           </div>
           <div style={sx("width:1px;height:22px;background:#EDEBE4")} />
           <div style={sx("display:flex;gap:6px;align-items:center")}>
@@ -144,7 +145,7 @@ export default function Canvas({ v }) {
                 <div onMouseEnter={v.keepHover} onMouseLeave={v.dropHover} style={sx(v.hoverCardStyle)}>
                   {" "}
                   <div style={sx("display:flex;align-items:center;gap:9px;padding:12px 14px;border-bottom:1px solid #EDEBE4")}>
-                    <div style={sx(v.hv.dotStyle)}>{tx(v.hv.num)}</div>
+                    <ElementIcon t={v.hv.t} color={v.hv.color} size={30} />
                     <div style={sx("min-width:0")}>
                       {" "}
                       <div style={sx("font-size:13.5px;font-weight:600;line-height:1.3")}>{tx(v.hv.name)}</div>
@@ -160,49 +161,7 @@ export default function Canvas({ v }) {
                   {" "}
                   <div style={sx("background:#FBFAF8;border-bottom:1px solid #EDEBE4;padding:10px")}>
                     {" "}
-                    <svg viewBox="0 0 240 130" style={sx("width:100%;display:block")}>
-                      <rect x="0" y="0" width="240" height="130" fill="#fff" />
-                      <g stroke="#DEDCD5" strokeWidth="1">
-                        <line x1="0" y1="20" x2="240" y2="20" />
-                        <line x1="0" y1="110" x2="240" y2="110" />
-                      </g>
-                      <g stroke="#1A1A17" fill="none" strokeWidth="2">
-                        <rect x="52" y="34" width="136" height="62" />
-                      </g>
-                      <g stroke="#C9C6BC" strokeWidth="1">
-                        <line x1="52" y1="96" x2="70" y2="34" />
-                        <line x1="70" y1="96" x2="88" y2="34" />
-                        <line x1="88" y1="96" x2="106" y2="34" />
-                        <line x1="152" y1="96" x2="170" y2="34" />
-                        <line x1="170" y1="96" x2="188" y2="34" />
-                      </g>
-                      {v.hv.round ? (
-                        <>
-                          <g fill="#fff" stroke={recolor(v.hv.color)} strokeWidth="2.5">
-                            <circle cx="120" cy="65" r="26" />
-                          </g>
-                          <g fill="none" stroke={recolor(v.hv.color)} strokeWidth="1.2">
-                            <circle cx="120" cy="65" r="20" />
-                          </g>
-                        </>
-                      ) : null}
-                      {v.hv.rect ? (
-                        <>
-                          <g fill="#fff" stroke={recolor(v.hv.color)} strokeWidth="2.5">
-                            <rect x="94" y="42" width="52" height="46" />
-                          </g>
-                          <g fill="none" stroke={recolor(v.hv.color)} strokeWidth="1.2">
-                            <rect x="100" y="48" width="40" height="34" />
-                          </g>
-                        </>
-                      ) : null}
-                      <g stroke="#8C8A82" strokeWidth="1">
-                        <line x1="52" y1="118" x2="188" y2="118" />
-                        <line x1="52" y1="114" x2="52" y2="122" />
-                        <line x1="188" y1="114" x2="188" y2="122" />
-                      </g>
-                      <text x="120" y="14" textAnchor="middle" fontFamily="IBM Plex Mono" fontSize="9" fill="#8C8A82">חתך · הגדלה 1:5</text>
-                    </svg>
+                    <div style={sx("display:flex;justify-content:center")}><ElementIcon t={v.hv.t} color={v.hv.color} size={132} detail /></div>
                     {" "}
                     <div style={sx("text-align:center;font-family:'IBM Plex Mono',monospace;font-size:10px;color:#8C8A82;margin-top:2px")}>{tx(v.hv.dim)}</div>
                     {" "}
@@ -219,11 +178,14 @@ export default function Canvas({ v }) {
                     ))}
                   </div>
                   {" "}
-                  <div style={sx("display:flex;gap:6px;padding:10px 12px;border-top:1px solid #EDEBE4;background:#FBFAF8")}>
-                    <button className="hv-2" style={sx("flex:1;height:31px;background:#1A1A17;color:#fff;border:0;font-size:12px;font-weight:500;cursor:pointer")}>
-                      הורד DWG
-                    </button>
-                    <button className="hv-5" style={sx("height:31px;padding:0 11px;background:#fff;border:1px solid #DEDCD5;font-size:12px;cursor:pointer")}>PDF</button>
+                  <div style={sx("padding:10px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12px")}>
+                    {(v.hv.facts || []).map(([k, val]) => (
+                      <Fragment key={k}>
+                        <span style={sx("color:#8C8A82")}>{k}</span>
+                        <span style={sx("font-family:'IBM Plex Mono',monospace;color:#1A1A17")}>{val}</span>
+                      </Fragment>
+                    ))}
+                    {(v.hv.issues || []).map((i, j) => <div key={j} style={sx("grid-column:1 / -1;color:" + (i.level < 0 ? "#C92A2A" : "#D9480F") + ";line-height:1.4")}>{i.text}</div>)}
                   </div>
                   {" "}
                 </div>
@@ -245,7 +207,7 @@ export default function Canvas({ v }) {
                     <Fragment key={i5}>
                       <div onPointerDown={p.down} style={sx(p.style)}>
                         {" "}
-                        <div style={sx(p.dotStyle)}>{tx(p.num)}</div>
+                        <ElementIcon t={p.t} color={p.color} size={28} />
                         {" "}
                         <div style={sx("flex:1;min-width:0")}>
                           {" "}
@@ -287,7 +249,7 @@ export default function Canvas({ v }) {
                   <Fragment key={i7}>
                     <div onPointerDown={p.down} onMouseEnter={p.enter} onMouseLeave={p.leave} style={sx(p.railStyle)}>
                       {" "}
-                      <div style={sx(p.dotStyle)}>{tx(p.num)}</div>
+                      <ElementIcon t={p.t} color={p.color} size={30} />
                       {" "}
                       <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:8.5px;color:#8C8A82;margin-top:3px")}>{tx(p.short)}</div>
                       {" "}
@@ -539,7 +501,7 @@ export default function Canvas({ v }) {
           ) : null}
           {v.ghost ? (
             <>
-              <div style={sx(v.ghostStyle)}>{tx(v.ghostNum)}</div>
+              <div style={sx(v.ghostStyle)}><ElementIcon t={v.ghostT} color={v.ghostColor} size={34} /></div>
             </>
           ) : null}
         </div>

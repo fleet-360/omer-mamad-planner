@@ -43,12 +43,12 @@ export function Sidebar({ v }) {
         ))}
       </nav>
       <div style={sx("display:flex;align-items:center;gap:10px;padding:14px 6px 0;border-top:1px solid #3A3934")}>
-        <div style={sx("width:32px;height:32px;border-radius:50%;background:#3A3934;color:#F4F2ED;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none")}>יכ</div>
+        <div style={sx("width:32px;height:32px;border-radius:50%;background:#3A3934;color:#F4F2ED;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex:none")}>{v.userInitials}</div>
         <div style={sx("flex:1;min-width:0")}>
-          <div style={sx("font-size:13px;font-weight:500")}>ישראל כהן</div>
-          <div style={sx("font-size:11.5px;color:#8C8A82")}>אדריכל</div>
+          <div style={sx("font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>{v.userName}</div>
+          <div style={sx("font-size:11.5px;color:#8C8A82;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>{v.userSub}</div>
         </div>
-        <button onClick={() => v.go('login')} className="hv-9" style={sx("height:30px;padding:0 9px;border:1px solid #3A3934;background:transparent;color:#A8A69C;font-size:11.5px;cursor:pointer;font-family:inherit")}>התנתקות</button>
+        <button onClick={v.logout} className="hv-9" style={sx("height:30px;padding:0 9px;border:1px solid #3A3934;background:transparent;color:#A8A69C;font-size:11.5px;cursor:pointer;font-family:inherit")}>התנתקות</button>
       </div>
     </aside>
   );
@@ -85,9 +85,12 @@ const PILL = (on) => "padding:5px 10px;border:0;cursor:pointer;font-size:12px;fo
 const LANG_LABEL = { he: 'עב', en: 'EN', fr: 'FR' };
 const THEME_LABEL = { studio: 'Studio', deck: 'Deck', omer: 'Omer', oranim: 'Oranim', atelier: 'Atelier' };
 
+const SHOW_TOOLS = typeof location !== 'undefined' && /[?&]tools\b/.test(location.search);
+
 /** Presenter tools, kept out of the system UI: language, visual style, design variants, pre-login screens. */
 export function DemoDock({ v }) {
   const [open, setOpen] = useState(false);
+  if (!SHOW_TOOLS) return null; // presenters open the page with ?tools
   const row = "display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #EDEBE4";
   const seg = "display:flex;border:1px solid #DEDCD5;border-radius:3px;overflow:hidden";
   return (

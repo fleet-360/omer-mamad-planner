@@ -3,7 +3,8 @@ import React from 'react';
 import Layout from './Layout.jsx';
 import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
 import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm, sheetRooms } from './scene.js';
-import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, nearest as nearestWall, productCheck, SOURCE } from './rules.js';
+import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, nearest as nearestWall, productCheck, SOURCE, measure } from './rules.js';
+import { WALL_NAME } from './plan.js';
 import { symbol, path } from './symbols.js';
 import { api } from '../services/api.js';
 import { t } from './i18n.js';
@@ -34,13 +35,15 @@ const validateDrawing = file => {
   return '';
 };
 
+const readUser = () => { try { return JSON.parse(localStorage.getItem('omer-user')) || null; } catch { return null; } };
+
 export default class OmerApp extends React.Component {
   static defaultProps = { accent: '#4C6EF5' };
 
   state = {
     screen:'login', vBrand:'a', vDraw:'a', vAuto:'a',
     suStep:1, suBuild:['מגורים'], suPType:'חדש', suField:'אדריכל', classOpen:false, pay:'card', plan:2, paid:false,
-    f:{projName:t('מגדל הדר, בניין ב׳'), projAddr:t('רחוב הדר 12, בני ברק')}, touched:{}, ecN:1,
+    f:{}, touched:{}, ecN:1,
     q:{exec:'יש', sup:'אין', ptype:'חדש', builds:['מגורים'], approved:'לא', hvac:'מיני מרכזי', unit:'קירית', lowIn:'לא', lowOut:'לא'},
     approvedFile:false, submitted:false, savedAt:'',
     wizMode:'full', wizStep:1,
@@ -55,8 +58,8 @@ export default class OmerApp extends React.Component {
     settings:{autoSpr:true, keepLayers:true, mm:true},
     // ---- חיבור לשרת (לא משנה את הנראות)
     loginEmail:'office@arch-studio.co.il', loginPass:'123456789',
-    uploads:[{key:'u0', name:'HADAR-B-FLOOR-03.dwg', meta:'4.2MB · 1:50 · 14 שכבות · זוהו 2 גרעיני ממ״ד', status:'ok', pct:100, id:null}], uploadError:'',
-    orderId:'OM-261103-0417', busy:false, sendError:'', invoices:null,
+    uploads:[], uploadError:'', user:readUser(),
+    orderId:'', busy:false, sendError:'', invoices:null,
     roomsId:stored('omer-rooms'),
     notes:{}, noteOpen:{}, noteState:{}, notesError:''
   };
@@ -167,10 +170,17 @@ export default class OmerApp extends React.Component {
     if(location.hash !== '#/'+screen) history.replaceState(null, '', '#/'+screen);
   }
 
+  /** The signed-in user, as the server returned it: shown in the side menu. */
+  setUser(u){
+    if(!u) return;
+    try { localStorage.setItem('omer-user', JSON.stringify(u)); } catch { /* private mode */ }
+    this.setState({user:u});
+  }
+
   // ================================================================ server integration
   async doLogin(){
     const S = this.state;
-    try { await api.auth.login({email:S.loginEmail, password:S.loginPass}); } catch(e) { console.warn('[login]', e.message); }
+    try { const r = await api.auth.login({email:S.loginEmail, password:S.loginPass}); this.setUser(r && r.user); } catch(e) { console.warn('[login]', e.message); }
     this.go('projects');
   }
 
@@ -184,8 +194,8 @@ export default class OmerApp extends React.Component {
     this.setState({busy:true, payError:''});
     try {
       // the account is created when an email was entered (the design allows leaving fields empty)
-      if(customer.email) await api.auth.signup({...customer, password:F.suPass || '', officeEmail:F.suOfficeEmail || '', officeAddress:F.suAddr || '',
-        buildTypes:S.suBuild, projectType:S.suPType, field:S.suField === 'אחר' ? (F.suFieldOther || 'אחר') : S.suField});
+      if(customer.email) this.setUser((await api.auth.signup({...customer, password:F.suPass || '', officeEmail:F.suOfficeEmail || '', officeAddress:F.suAddr || '',
+        buildTypes:S.suBuild, projectType:S.suPType, field:S.suField === 'אחר' ? (F.suFieldOther || 'אחר') : S.suField})).user);
       // The card fields on screen are a visual placeholder only. Card data is NEVER sent to our server:
       // with a live provider the customer is redirected to (or shown in an iframe) the provider's secure page.
       const r = await api.payments.checkout({plan:S.plan, method:S.pay, customer});
@@ -645,13 +655,22 @@ export default class OmerApp extends React.Component {
       };
     });
 
+    // the hover card's numbers: the same as the DXF writes (rules.js measure)
+    const hoverFacts = p => {
+      const room = SC.rooms[p.apt];
+      if(!room) return [];
+      const m = measure(room, p, ceilingNow), n = nearestWall(room, p.x, p.y);
+      return [
+        ...(p.t !== 'sprinkler' && n.off <= 10 ? [['קיר', WALL_NAME[n.wall]]] : []),
+        ...(m.cm != null ? [['מהפינה', m.cm+' ס״מ']] : []),
+        ...(m.h != null ? [['גובה מרכז', m.h+' ס״מ'+(m.below ? ' · '+m.below+' מתחת ל'+(m.lowered ? 'הנמכה' : 'תקרה') : '')]] : []),
+      ];
+    };
     const hm = S.placed.find(p => p.id === S.hover);
     const hc = hm && meta(hm.t);
     const hv = hc ? {
-      num:hc.num, name:hc.name, code:hc.code, color:hc.color, dim:hc.dim, specs:hc.specs,
-      apt:SC.name[hm.apt],
-      round:hc.shape === 'round', rect:hc.shape === 'rect',
-      dotStyle:dot(hc.color, 26, 12)
+      t:hm.t, name:hc.name, code:hc.code, color:hc.color, dim:hc.dim, specs:hc.specs,
+      apt:SC.name[hm.apt], facts:hoverFacts(hm), issues:issuesOf[hm.id] || []
     } : {specs:[]};
     const HP = S.hoverPos || {cx:0, below:0, above:0, ww:900, wh:600};
     const cardW = 262, cardH = 372, midY = (HP.above + HP.below)/2;
@@ -664,11 +683,10 @@ export default class OmerApp extends React.Component {
     const counts = {};
     S.placed.forEach(p => counts[p.t] = (counts[p.t] || 0) + 1);
     const palette = CAT.map(c => ({
-      num:c.num, name:c.name, code:c.code, short:c.short,
+      t:c.t, color:c.color, name:c.name, code:c.code, short:c.short,
       count:counts[c.t] || 0,
       style:'display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid '+(S.drag && S.drag.t === c.t ? acc : '#EDEBE4')+';background:#fff;cursor:grab;touch-action:none',
       railStyle:'position:relative;display:flex;flex-direction:column;align-items:center;padding:7px 0;border:1px solid '+(S.tip === c.t ? acc : 'transparent')+';cursor:grab;touch-action:none;background:'+(S.tip === c.t ? '#F7F8FF' : 'transparent'),
-      dotStyle:dot(c.color, 24, 11),
       countStyle:'font-family:IBM Plex Mono,monospace;font-size:11px;color:'+((counts[c.t]||0) ? '#4A4943' : '#C9C6BC'),
       tip:S.tip === c.t,
       enter:() => this.set('tip', c.t),
@@ -778,8 +796,7 @@ export default class OmerApp extends React.Component {
       dotStyle:'width:7px;height:7px;border-radius:50%;background:'+stColor[S.apt[a]]
     })) : [];
 
-    const legend = CAT.map(c => ({num:c.num, name:c.name, count:counts[c.t] || 0, dotStyle:dot(c.color, 20, 10)}));
-    const previewDots = S.placed.map(p => ({cx:p.x, cy:p.y, r:Math.max(3, 15*SC.m), color:meta(p.t).color}));
+    const legend = CAT.map(c => ({t:c.t, color:c.color, name:c.name, count:counts[c.t] || 0}));
     // The export sheet shows the same plan image, centred in its 700×480 frame (the demo: at 0.7 scale, offset to (30,46)): see Export.jsx.
     const fitK = Math.min(.7, 480/SC.h), sheetBox = {x:30 + (700 - 1000*fitK)/2, y:30 + (480 - SC.h*fitK)/2, width:1000*fitK, height:SC.h*fitK};
     // the same symbols as on the drawing screen, in the plan's own units under one transform
@@ -943,8 +960,8 @@ export default class OmerApp extends React.Component {
       dropHover:() => { clearTimeout(this._ht); this._ht = setTimeout(() => this.setState({hover:null}), 140); },
       hoverCardStyle:'position:absolute;z-index:30;width:'+cardW+'px;background:#fff;border:1px solid #DEDCD5;box-shadow:0 14px 36px rgba(26,26,23,.16);left:'+cardLeft+'px;top:'+cardTop+'px;pointer-events:auto;animation:fadeIn .16s ease both',
       ghost:!!(S.drag && S.drag.kind === 'palette' && S.dragXY),
-      ghostNum:S.drag && S.drag.t ? meta(S.drag.t).num : '',
-      ghostStyle:S.dragXY ? 'position:fixed;left:'+S.dragXY.x+'px;top:'+S.dragXY.y+'px;transform:translate(-50%,-50%);z-index:80;pointer-events:none;'+dot(S.drag && S.drag.t ? meta(S.drag.t).color : acc, 26, 12)+';box-shadow:0 4px 14px rgba(26,26,23,.3)' : 'display:none',
+      ghostT:S.drag && S.drag.t || '', ghostColor:S.drag && S.drag.t ? meta(S.drag.t).color : '#1A1A17',
+      ghostStyle:S.dragXY ? 'position:fixed;left:'+S.dragXY.x+'px;top:'+S.dragXY.y+'px;transform:translate(-50%,-50%);z-index:80;pointer-events:none;background:#fff;border:1px solid #C9D0F7;padding:4px;box-shadow:0 6px 18px rgba(26,26,23,.15)' : 'display:none',
       autoRunning:S.autoPhase === 'running',
       autoOverlayA:S.autoPhase === 'running' && S.vAuto === 'a',
       autoOverlayB:S.autoPhase === 'running' && S.vAuto === 'b',
@@ -960,10 +977,18 @@ export default class OmerApp extends React.Component {
       resultSummary:S.placed.length+(demo ? ' אלמנטים ב‑2 גרעיני ממ״ד · ' : ' אלמנטים · '+nRooms+' · ')+checkCounts.block+' חוסמות · '+checkCounts.warn+' אזהרות · '+(demo ? 'אשר כל דירה בנפרד' : 'אשר כל ממ״ד בנפרד'),
       resultApts, approveAll:() => this.setApt(Object.fromEntries(KEYS.map(k => [k, 'approved']))),
       scene:{demo, img:SC.img, h:SC.h, note:S.sceneNote, toRooms:SC.id ? () => this.openRooms(SC.id) : null,
-        title:demo ? 'מגדל הדר · קומה 3 · 2 גרעיני ממ״ד' : nRooms+' · \u2068'+SC.file+'\u2069',
+        title:demo ? 'B2 · תוכנית לדוגמה · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',
         exportTitle:demo ? 'תוכנית לדוגמה · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',
         running:demo ? 'מריץ על 2 גרעיני ממ״ד · נותרו ' : 'מריץ על התוכנית · '+nRooms+' · נותרו ', runningShort:demo ? '2 גרעינים' : nRooms,
         approve:demo ? 'אשר דירה' : 'אשר ממ״ד', approveAll:demo ? 'אשר את כל הדירות' : 'אשר את כל הממ״דים', summary:demo ? 'סיכום ההצבה ואישור דירות ' : 'סיכום ההצבה ואישור ממ״דים '},
+      planLabel:'B2 · תוכנית לדוגמה',
+      logout:() => { try { localStorage.removeItem('omer-token'); localStorage.removeItem('omer-user'); } catch { /* ignore */ } this.setState({user:null}); this.go('login'); },
+      ...(() => {
+        const u = S.user || {}, name = [u.firstName, u.lastName].filter(Boolean).join(' ');
+        return {userName:name || u.email || 'אורח', userSub:name ? (u.office || u.email || '') : u.email ? '' : 'לא מחובר',
+          userInitials:(name ? name.split(' ').map(w => w[0]).join('').slice(0, 2) : (u.email || '?')[0].toUpperCase()),
+          projectsSub:[S.plans.length ? S.plans.length+' שרטוטים' : 'אין עדיין שרטוטים', u.office].filter(Boolean).join(' · ')};
+      })(),
       sheets:S.plans.length || SC.id ? [{id:'', name:'B2 · תוכנית לדוגמה'}, ...S.plans, ...(SC.id && !S.plans.some(p => p.id === SC.id) ? [{id:SC.id, name:SC.file || 'תוכנית שהועלתה'}] : [])] : [],
       saved:SC.id ? S.saved : '', planId:SC.id || '', openPlan:id => this.openPlan(id || null), planChanged:id => this.planReady(id, false),
       sheetBox,
@@ -971,7 +996,7 @@ export default class OmerApp extends React.Component {
 
       // review
       checks:checkRows.map(c => ({...c, mark:'width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:'+(c.ok === 1 ? '#2F6F4E' : c.ok === 0 ? '#E8590C' : '#C2255C')})),
-      checkCounts, legend, previewDots, sheetMarks, sheetSw, sheetTitle, sheetT:'translate('+sheetBox.x+' '+sheetBox.y+') scale('+fitK+')',
+      checkCounts, legend, sheetMarks, sheetSw, sheetTitle, sheetT:'translate('+sheetBox.x+' '+sheetBox.y+') scale('+fitK+')',
 
       // export
       formats:[
@@ -984,7 +1009,7 @@ export default class OmerApp extends React.Component {
       exportDone:S.exportDone, exportError:S.exportError, exportName:(demo ? EXPORT_NAME.replace(/\.dxf$/, '') : SC.file.replace(/\.dwg$/i, '')+'-OMER')+(S.exportRev > 1 ? '-R'+S.exportRev : '')+'.'+['dxf', 'pdf'].filter(k => S.formats[k]).join(' + .'), doExport:() => S.exporting || (!demo && notReady ? this.setState({exportError:notReady}) : checkCounts.block ? this.setState({exportError:'יש לתקן את הבדיקות החוסמות לפני ההפקה'}) : this.doExportFiles(checkRows)),
 
       // library
-      catalog:CAT.map(c => ({...c, num:c.num, dotStyle:dot(c.color, 26, 12), round:c.shape === 'round', rect:c.shape === 'rect'})),
+      catalog:CAT,
       addElement:el => this.addElement(el),
 
       // billing

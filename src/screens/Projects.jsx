@@ -12,7 +12,7 @@ export default function Projects({ v }) {
         <div style={sx("display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px")}>
           <div>
             <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 4px")}>פרויקטים</h1>
-            <div style={sx("font-size:13px;color:#6B6A63")}>פרויקט אחד · ARCH-STUDIO</div>
+            <div style={sx("font-size:13px;color:#6B6A63")}>{v.projectsSub}</div>
           </div>
           <button className="hv-1" onClick={() => v.go('wizard')} style={sx("height:40px;padding:0 18px;background:#4C6EF5;color:#fff;border:0;font-size:13.5px;font-weight:500;cursor:pointer;font-family:inherit")}>+ פרויקט חדש</button>
         </div>

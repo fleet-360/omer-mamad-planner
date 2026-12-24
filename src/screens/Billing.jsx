@@ -44,11 +44,9 @@ export default function Billing({ v }) {
               {" "}
               <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:10px")}>אמצעי תשלום</div>
               {" "}
-              <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:14px;margin-bottom:4px")}>•••• 4417</div>
+              <div style={sx("font-size:12.5px;color:#4A4943;line-height:1.55;margin-bottom:14px")}>התשלום מתבצע בעמוד המאובטח של חברת הסליקה. פרטי הכרטיס אינם נשמרים במערכת.</div>
               {" "}
-              <div style={sx("font-size:12.5px;color:#6B6A63;margin-bottom:14px")}>תוקף 08/29</div>
-              {" "}
-              <button className="hv-5" style={sx("height:34px;padding:0 14px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer")}>עדכון כרטיס</button>
+              <button className="hv-5" onClick={() => v.go('plans')} style={sx("height:34px;padding:0 14px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer;font-family:inherit")}>שינוי מסלול</button>
               {" "}
             </div>
           </div>

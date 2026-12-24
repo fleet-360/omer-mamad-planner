@@ -4,6 +4,7 @@
 import { Fragment } from 'react';
 import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
+import ElementIcon from '../ui/ElementIcon.jsx';
 
 export default function Review({ v }) {
   return (
@@ -80,10 +81,12 @@ export default function Review({ v }) {
                   {" "}
                   <svg viewBox={`0 0 1000 ${v.scene.h}`} style={sx("width:100%;display:block")}>
                     {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" /> : null}
-                    {(v.previewDots || []).map((d, i1) => (
-                      <Fragment key={i1}>
-                        <circle cx={d.cx} cy={d.cy} r={d.r} fill={recolor(d.color)} />
-                      </Fragment>
+                    {(v.sheetMarks || []).map((m) => (
+                      <g key={m.key}>
+                        {m.shapes.map((sh, j) => sh.circle
+                          ? <circle key={j} cx={sh.cx} cy={sh.cy} r={sh.r} fill="none" stroke={m.stroke} strokeWidth="2.6" strokeDasharray="6 4" />
+                          : <path key={j} d={sh.d} fill={sh.fill === true ? recolor(m.color) : sh.fill === 'soft' ? '#fff' : 'none'} stroke={m.stroke} strokeWidth={sh.axis ? 3.4 : 2.6} />)}
+                      </g>
                     ))}
                   </svg>
                   {" "}
@@ -98,7 +101,7 @@ export default function Review({ v }) {
                   <Fragment key={i2}>
                     {" "}
                     <div style={sx("display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #F4F2ED")}>
-                      <div style={sx(l.dotStyle)}>{tx(l.num)}</div>
+                      <ElementIcon t={l.t} color={l.color} size={24} />
                       <div style={sx("flex:1;font-size:12.5px")}>{tx(l.name)}</div>
                       <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8C8A82")}>
                         ×
