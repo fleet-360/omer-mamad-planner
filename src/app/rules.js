@@ -1,4 +1,5 @@
-// Placement rules for a REGULAR residential ממ״ד (not wet, not ממ״ק / ממ״מ), and the automatic proposal.
+// Placement rules for protected spaces, and the automatic proposal. room.kind: 'mamad' (regular / dry ממ״ד, the default),
+// 'wet' (ממ״ד with a toilet or shower), 'mamak' (ממ״ק), 'mamam' (ממ״מ); see rulesFor and KINDS.
 // Pure functions, no React. Self-check: node src/app/rules.check.js
 //
 // Source: Home Front Command architecture guide, Sept 2024: table 4 (distances), 5.1, 5.2, 6.1, 6.3.
@@ -21,12 +22,26 @@ export const RULES = {
 };
 export const DEFAULT_CEILING = 250;
 const PREFERRED_HEIGHT = { vent_in: 150, vent_out: 190, cable: 220 };
+/** The kinds of protected space the architect picks for each room (src/screens/Rooms.jsx). */
+export const KINDS = { mamad: 'ממ״ד', wet: 'ממ״ד רטוב', mamak: 'ממ״ק', mamam: 'ממ״מ' };
+// ממ״ק and ממ״מ: civil defence regulations 253א–ב, 254 and the guide, 6.1.2 (read 24-12, scratchpad rules-by-room.md).
+// Where the regulations and the guide differ (air in from a door: 45 / 25) the guide is kept and the question is open.
+const SHARED_SPACE = {
+  corner: { ...RULES.corner, vent_in: [45, 150], vent_out: [35, 135] }, minHeight: { vent_in: 190, vent_out: 215 },
+  ceilingGap: 35, between: 60, preferred: { vent_in: 190, vent_out: 215, cable: 220 },
+  perArea: { vent_in: 40, vent_out: 20 }, // one air inlet for every 40 m², one outlet for every 20 m²
+};
+/** The numbers for one room, by its kind. A wet ממ״ד keeps the regular numbers and gets its own extra checks (check). */
+export function rulesFor(room) {
+  const kind = room && room.kind;
+  return kind === 'mamak' || kind === 'mamam' ? { ...RULES, ...SHARED_SPACE } : { ...RULES, preferred: PREFERRED_HEIGHT };
+}
 const WALLS = ['N', 'E', 'S', 'W'];
 const NAME = { vent_in: 'צינור כניסת אוויר 4״', vent_out: 'צינור שחרור אוויר 4״', omer: 'התקן עומר', ac8: 'שני צינורות 8״', cable: 'מעבר כבילה', sprinkler: 'מעבר ספרינקלר' };
 const OPENING = { door: 'מהדלת', window: 'מפתח החלון', pocket: 'מכיס החלון' };
 const TITLE = {
   missing: 'רכיבים נדרשים', wall: 'מיקום על קיר הממ״ד', height: 'גובה הרכיב', corner: 'מרחק מקיר ניצב', opening: 'מרחק מדלת ומחלון',
-  between: 'מרחק בין רכיבים', inout: 'כניסת אוויר מול שחרור אוויר', inner: 'סוג הקיר', overdoor: 'צינור אוורור מעל הדלת', leaf: 'רכיב מאחורי דלת פתוחה',
+  between: 'מרחק בין רכיבים', inout: 'כניסת אוויר מול שחרור אוויר', inner: 'סוג הקיר', wet: 'חדר רטוב', overdoor: 'צינור אוורור מעל הדלת', leaf: 'רכיב מאחורי דלת פתוחה',
 };
 // Where each rule comes from. The guide = Home Front Command, architectural design guide for protected spaces,
 // Sept 2024 (the binding version; the licensing system still shows May 2022). Read in the project's Notion knowledge
@@ -35,6 +50,7 @@ const GUIDE = 'אוגדן פיקוד העורף 9/2024';
 export const SOURCE = {
   missing: GUIDE + ' · סעיף 6.1 וטבלה 3', wall: GUIDE + ' · פרק 6', height: GUIDE + ' · טבלה 4 · הנחיית אוורור 9/2025',
   corner: GUIDE + ' · טבלה 4', opening: GUIDE + ' · טבלה 4', between: GUIDE + ' · טבלה 4, הערות', inout: GUIDE + ' · סעיפים 5.1, 5.2',
+  wet: 'מפרט חדרים רטובים במרחבים מוגנים 5/2026 · סעיפים 4.2.2, 4.7.2 · איור 3', shared: 'תקנות ההתגוננות האזרחית 253א–ב, 254 · ' + GUIDE + ' · 6.1.2',
   inner: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', overdoor: GUIDE + ' · טבלה 4 · הנחיית אורנים', leaf: GUIDE + ' · סעיף 6.3',
   sprinkler: GUIDE + ' · סעיף 6.3', product: 'רשימת המוצרים המאושרים 06/2026',
 };
@@ -102,10 +118,10 @@ export function snap(room, el) {
  * concrete, as the guide measures the room's height (section 2.2). */
 export const ceilingParts = (c) => (c && typeof c === 'object' ? { cm: c.cm, low: c.low || null } : { cm: c ?? DEFAULT_CEILING, low: null });
 
-export function heightOf(t, ceiling) {
-  const { cm, low } = ceilingParts(ceiling);
-  if (t === 'omer') return (low || cm) - RULES.omerDrop;
-  return Math.min(PREFERRED_HEIGHT[t] ?? Infinity, cm - RULES.ceilingGap);
+export function heightOf(t, ceiling, room) {
+  const { cm, low } = ceilingParts(ceiling), K = rulesFor(room);
+  if (t === 'omer') return (low || cm) - K.omerDrop;
+  return Math.min(K.preferred[t] ?? Infinity, cm - K.ceilingGap);
 }
 /**
  * What the drawing says about one placed element: its height, and its distance along the concrete face from the
@@ -116,7 +132,7 @@ export function heightOf(t, ceiling) {
  */
 export function measure(room, el, ceiling = DEFAULT_CEILING) {
   if (el.t === 'sprinkler') return {};
-  const { cm, low } = ceilingParts(ceiling), h = heightOf(el.t, ceiling);
+  const { cm, low } = ceilingParts(ceiling), h = heightOf(el.t, ceiling, room);
   const out = { h: r(h), ...(el.t === 'omer' ? { below: r((low || cm) - h), ...(low ? { lowered: true } : {}) } : {}) };
   const n = nearest(room, el.x, el.y);
   if (n.off > RULES.onWall) return out;
@@ -130,19 +146,19 @@ const pipes = el => (el.t === 'ac8' ? [el.s - RULES.between8 / 2, el.s + RULES.b
 
 /** Everything wrong with one placed element: [{rule, level: -1 blocks | 0 warns, text}]. */
 function problems(room, el, others, ceiling) {
-  const out = [], part = partAt(room, el.wall, el.s), w = room.walls[el.wall], h = heightOf(el.t, ceiling), name = NAME[el.t];
+  const out = [], part = partAt(room, el.wall, el.s), w = room.walls[el.wall], h = heightOf(el.t, ceiling, room), name = NAME[el.t], K = rulesFor(room);
   const add = (rule, level, text) => out.push({ rule, level, text });
 
-  if (h < (RULES.minHeight[el.t] || 0)) add('height', -1, `${name}: גובה ${r(h)} ס״מ, נדרש לפחות ${RULES.minHeight[el.t]}`);
-  if (el.t === 'vent_in' && h > RULES.ventInMaxHeight) add('height', -1, `${name}: גובה ${r(h)} ס״מ, מותר עד ${RULES.ventInMaxHeight}`);
+  if (h < (K.minHeight[el.t] || 0)) add('height', -1, `${name}: גובה ${r(h)} ס״מ, נדרש לפחות ${K.minHeight[el.t]}`);
+  if (el.t === 'vent_in' && h > K.ventInMaxHeight) add('height', -1, `${name}: גובה ${r(h)} ס״מ, מותר עד ${K.ventInMaxHeight}`);
 
-  const [min, max] = RULES.corner[el.t], gap = Math.min(...pipes(el).map(s => Math.min(s - part.a, part.b - s)));
+  const [min, max] = K.corner[el.t], gap = Math.min(...pipes(el).map(s => Math.min(s - part.a, part.b - s)));
   const far = Math.min(...pipes(el).flatMap(s => [part.real[0] ? s - part.a : Infinity, part.real[1] ? part.b - s : Infinity]));
-  if (gap < min - 0.5) add('corner', el.t === 'omer' && gap >= RULES.omerWarn ? 0 : -1, `${name}: ${r(gap)} ס״מ, נדרש לפחות ${min}`);
+  if (gap < min - 0.5) add('corner', el.t === 'omer' && gap >= K.omerWarn ? 0 : -1, `${name}: ${r(gap)} ס״מ, נדרש לפחות ${min}`);
   else if (far > max + 0.5) add('corner', -1, `${name}: ${r(far)} ס״מ, מותר עד ${max}`);
 
   for (const o of w.openings || []) {
-    const need = RULES.opening[o.type];
+    const need = K.opening[o.type];
     const beside = Math.min(...pipes(el).map(s => Math.max(o.from - s, s - o.to)));
     if (beside < 0 && o.type === 'door' && el.t.startsWith('vent')) add('overdoor', -1, `${name}: אין להציב מעל הדלת`);
     // Omer: Oren marks it above the door or at its edge on 8 of 20 plans, the guide asks for 25 cm. Open question: warn only
@@ -152,9 +168,9 @@ function problems(room, el, others, ceiling) {
 
   for (const o of others) {
     if (o.wall !== el.wall) continue;
-    const dh = Math.hypot(h - heightOf(o.t, ceiling), part.deep - partAt(room, o.wall, o.s).deep);
+    const dh = Math.hypot(h - heightOf(o.t, ceiling, room), part.deep - partAt(room, o.wall, o.s).deep);
     const d = Math.min(...pipes(el).flatMap(a => pipes(o).map(b => Math.hypot(a - b, dh))));
-    if (d < RULES.between - 0.5) add('between', -1, `${name} · ${NAME[o.t]}: ${r(d)} ס״מ, נדרש לפחות ${RULES.between}`);
+    if (d < K.between - 0.5) add('between', -1, `${name} · ${NAME[o.t]}: ${r(d)} ס״מ, נדרש לפחות ${K.between}`);
   }
   if (pipes(el).some(s => isExt(room, el.wall, s))) {
     if (el.t === 'omer') add('inner', 0, `${name}: מאושר לקיר פנימי בלבד. על קיר חוץ מותר רק דגם SA-3, שמאושר לקיר חוץ`);
@@ -179,6 +195,23 @@ export function required({ hvac, sprinkler } = {}) {
   return ['vent_in', 'vent_out', 'cable', ...ac, ...(sprinkler ? ['sprinkler'] : [])];
 }
 
+/** What the room's kind adds: how many air pipes a ממ״ק / ממ״מ needs by its area, and what a wet ממ״ד needs that the
+ * drawing cannot show yet (its own vent pipe, the water and drain passages): said, never passed silently. */
+function kindChecks(room, els) {
+  const out = [], K = rulesFor(room), count = t => els.filter(e => e.t === t).length;
+  if (K.perArea && room.area) for (const t of ['vent_in', 'vent_out']) {
+    const need = Math.max(1, Math.ceil(room.area / K.perArea[t]));
+    if (count(t) && count(t) < need) out.push({ rule: 'missing', level: -1, text: `${NAME[t]}: ${count(t)} מתוך ${need} הנדרשים (אחד לכל ${K.perArea[t]} מ״ר)` });
+  }
+  if (room.kind === 'mamak' && room.area && room.area < 10) out.push({ rule: 'missing', level: 0, text: `ממ״ק של ${room.area.toFixed(1)} מ״ר: נדרשים 10 מ״ר לפחות` });
+  if (room.kind === 'wet') {
+    out.push({ rule: 'wet', level: 0, text: 'נדרש צינור אוורור לחדר הרטוב: עד 8״, מרכז 190–250 ס״מ מהרצפה, 25 ס״מ לפחות מקצה קיר ומהתקרה, גלוי. לא נבדק: יש לסמן אותו בשרטוט' });
+    out.push({ rule: 'wet', level: 0, text: 'צנרת מים וניקוז: רק דרך קיר פנימי, ניצבת לקיר, במילוי הריצוף (מרכז 10 ס״מ מעל הבטון), 40 ס״מ בין מעברים. לא נבדק בשרטוט' });
+    out.push({ rule: 'wet', level: 0, text: 'צינורות הכניסה והשחרור: רק בעיקר המרחב, לא בחדר הרטוב (4.7.2). לא נבדק: עיקר המרחב לא מסומן בשרטוט' });
+  }
+  return out;
+}
+
 /** Check one ממ״ד. els = [{t, x, y}] in plan coordinates. -> [{rule, level: 1 | 0 | -1, title, text}] */
 export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING } = {}) {
   const bad = [], on = [];
@@ -190,11 +223,13 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
     else on.push({ t: e.t, wall: n.wall, s: n.s });
   }
   on.forEach((e, i) => bad.push(...problems(room, e, on.slice(0, i), ceiling)));
+  bad.push(...kindChecks(room, els));
   for (const a of on.filter(e => e.t === 'vent_in')) for (const b of on.filter(e => e.t === 'vent_out')) bad.push(...pairProblems(room, a, b));
   const failed = new Set(bad.map(b => b.rule));
   const passed = Object.keys(PASS).filter(k => !failed.has(k) && (on.length || k === 'missing')
     && (k !== 'inout' || (on.some(e => e.t === 'vent_in') && on.some(e => e.t === 'vent_out'))));
-  return [...bad.map(b => ({ title: TITLE[b.rule], source: SOURCE[b.rule], ...b })), ...passed.map(rule => ({ rule, level: 1, title: TITLE[rule], text: PASS[rule], source: SOURCE[rule] }))]
+  const shared = room.kind === 'mamak' || room.kind === 'mamam', src = rule => (shared && ['height', 'corner', 'between', 'missing'].includes(rule) ? SOURCE.shared : SOURCE[rule]);
+  return [...bad.map(b => ({ title: TITLE[b.rule], source: src(b.rule), ...b })), ...passed.map(rule => ({ rule, level: 1, title: TITLE[rule], text: PASS[rule], source: src(rule) }))]
     .sort((a, b) => a.level - b.level);
 }
 

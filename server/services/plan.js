@@ -28,6 +28,7 @@ function room(r) {
   const n = r.notch;
   return {
     id: String(r.id).slice(0, 20), by: r.by === 'manual' ? 'manual' : 'auto', edited: !!r.edited, status: r.status,
+    kind: ['mamad', 'wet', 'mamak', 'mamam'].includes(r.kind) ? r.kind : 'mamad',
     x: num(r.x, -1e7, 1e7), y: num(r.y, -1e7, 1e7), w, d, walls,
     ...(n ? { notch: { corner: ['NW', 'NE', 'SW', 'SE'].includes(n.corner) ? n.corner : 'NW', w: num(n.w, 0, w), d: num(n.d, 0, d) } } : {}),
     check: list(r.check, 20, (t) => String(t).slice(0, 200)),

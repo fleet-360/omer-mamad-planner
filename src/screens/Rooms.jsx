@@ -6,6 +6,7 @@ import { api } from '../services/api.js';
 import { recolor } from '../app/theme.js';
 import { sx } from '../ui/dom.jsx';
 import { WheelDiv } from '../ui/WheelDiv.jsx';
+import { KINDS } from '../app/rules.js';
 import { WALLS, WALL_NAME, TYPE_NAME, fromDetected, drawn, moveWall, setWall, setOpening, addOpening, openings, isOutside, onWall, outline, problems, rescale, wallLen } from '../app/plan.js';
 
 const STATUS = { pending: ['לבדיקה', '#E8590C'], ok: ['אושר', '#2F6F4E'], no: ['נדחה', '#8C8A82'] };
@@ -168,7 +169,7 @@ export default function Rooms({ v }) {
   const missed = Object.entries((found ? found.rooms : []).filter((r) => !r.found).reduce((n, r) => ({ ...n, [r.why]: (n[r.why] || 0) + 1 }), {}));
   const uniq = (type) => [...new Set(widths.filter((w) => w[0] === type).map((w) => w[1]))].sort((a, b) => a - b).join(', ');
   const accent = recolor('#4C6EF5');
-  const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : 'ממ״ד ') + r.id.slice(1);
+  const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : (KINDS[r.kind] || 'ממ״ד') + ' ') + r.id.slice(1);
   const again = (s) => { if (!(s >= 0.01 && s <= 100)) { setError('קנה המידה לא תקין'); return; } clearTimeout(timer.current); last.current = null; chain.current.then(() => load(s)); };
 
   return (
@@ -296,6 +297,15 @@ export default function Rooms({ v }) {
                       <div style={sx("display:flex;gap:14px;align-items:center;font-size:12.5px;margin:8px 0 12px")}>
                         <span>רוחב</span><Num label="רוחב" value={room.w} onCommit={(n) => change(moveWall(room, 'E', n - room.w))} />
                         <span>אורך</span><Num label="אורך" value={room.d} onCommit={(n) => change(moveWall(room, 'S', n - room.d))} />
+                      </div>
+                      <div style={sx("font-size:12px;font-weight:600;margin-bottom:6px")}>סוג המרחב</div>
+                      <div data-kind style={sx("display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px")}>
+                        {Object.entries(KINDS).map(([k, n]) => (
+                          <label key={k} style={sx("display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer")}>
+                            <input type="radio" name={'kind-' + room.id} checked={(room.kind || 'mamad') === k} onChange={() => change({ ...room, kind: k })} />
+                            <span>{n}</span>
+                          </label>
+                        ))}
                       </div>
                       <div style={sx("font-size:12px;font-weight:600;margin-bottom:6px")}>קירות חוץ</div>
                       <div style={sx("display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px")}>

@@ -2,7 +2,7 @@
 // an uploaded drawing with the rooms the architect approved (src/app/plan.js). Pure functions, no React.
 // The sheet is always 1000 units wide and `h` high. Self-check: node src/app/scene.check.js
 import { ROOMS, MAMADS, MARKS } from './catalog.js';
-import { nearest as nearestWall, measure } from './rules.js';
+import { nearest as nearestWall, measure, KINDS as KIND_NAME } from './rules.js';
 import { symbol } from './symbols.js';
 import { WALL_NAME } from './plan.js';
 
@@ -18,13 +18,13 @@ const DEMO_K = 2.65; // cm per unit on plan B2: the marks are drawn for this sca
 export function fromPlan(id, file, image, plan, img) {
   const k = image.w / 1000, ok = plan.rooms.filter((r) => r.status === 'ok');
   const by = (f) => Object.fromEntries(ok.map((r) => [r.id, f(r)]));
-  const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : 'ממ״ד ') + r.id.slice(1);
+  const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : (KIND_NAME[r.kind] || 'ממ״ד') + ' ') + r.id.slice(1);
   const box = (r) => ({ x: (r.x - image.x) / k, y: (r.y - image.y) / k, w: r.w / k, h: r.d / k });
   return {
     id, file, img, x0: image.x, y0: image.y, k, h: image.h / k, m: DEMO_K / k, keys: ok.map((r) => r.id), boxes: by(box), name: by(name),
     short: by((r) => (r.by === 'manual' ? '+' : '') + r.id.slice(1)), size: by((r) => Math.round(r.w) + '/' + Math.round(r.d)),
     // concrete face to concrete face: a little more than the net area, so the rule for 12 m² applies slightly early
-    rooms: by((r) => ({ x0: box(r).x, y0: box(r).y, k, w: r.w, d: r.d, area: (r.w * r.d - (r.notch ? r.notch.w * r.notch.d : 0)) / 1e4, walls: r.walls, ...(r.notch ? { notch: r.notch } : {}) })),
+    rooms: by((r) => ({ x0: box(r).x, y0: box(r).y, k, w: r.w, d: r.d, area: (r.w * r.d - (r.notch ? r.notch.w * r.notch.d : 0)) / 1e4, kind: r.kind || 'mamad', walls: r.walls, ...(r.notch ? { notch: r.notch } : {}) })),
     marks: ok.map((r) => ({ t: 'sprinkler', apt: r.id, ...middle(r, box(r)) })), // illustration only, as in the demo
   };
 }

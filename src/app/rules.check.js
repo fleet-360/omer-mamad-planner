@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
 import { ROOMS, MARKS } from './catalog.js';
-import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, measure, heightOf, productCheck, elementProblems, wallZones, SOURCE } from './rules.js';
+import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, measure, heightOf, productCheck, elementProblems, wallZones, rulesFor, SOURCE } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -134,5 +134,22 @@ console.log('rules ok');
   assert.ok(at40 && at40.level >= 0, 'vent_in at 60 cm from the corner is allowed');
   assert.ok(at20 && at20.level < 0 && /מרחק מקיר ניצב/.test(at20.why), 'vent_in at 20 cm: not allowed, says why: ' + (at20 && at20.why));
   assert.ok(z.every(q => q.b > q.a - 1e-6), 'zones run forward');
+}
+
+// room kinds: a ממ״ק takes its own numbers (regulations 253א–ב, guide 6.1.2), a wet ממ״ד says what it cannot check
+{
+  const K = { ...A, kind: 'mamak' }, inK = (t, wall, s) => ({ t, ...toPlan(K, { wall, s }) });
+  assert.equal(heightOf('vent_in', 270, K), 190);
+  assert.equal(heightOf('vent_out', 270, K), 215);
+  assert.ok(check(K, [inK('vent_in', 'N', 42)], only).some(c => c.rule === 'corner' && c.level < 0), 'ממ״ק: air in 42 cm from the corner is too close (45)');
+  assert.ok(!check(A, [at('vent_in', 'N', 42)], only).some(c => c.rule === 'corner' && c.level < 0), 'ממ״ד: 42 cm is fine (40)');
+  assert.ok(check(K, [inK('vent_in', 'N', 60)], only).every(c => c.rule !== 'corner' || c.level === 1 || /6\.1\.2/.test(c.source)), 'the source of a ממ״ק rule names the regulations');
+  const big = { ...K, area: 45 }, outs = check(big, [inK('vent_in', 'N', 60), inK('vent_out', 'S', 60)], only).filter(c => c.rule === 'missing' && c.level < 0);
+  assert.ok(outs.some(c => /1 מתוך 3/.test(c.text)), '45 m²: three air outlets (one per 20 m²)');
+  assert.ok(outs.some(c => /1 מתוך 2/.test(c.text)), '45 m²: two air inlets (one per 40 m²)');
+  const wet = check({ ...A, kind: 'wet' }, drawn, only).filter(c => c.rule === 'wet');
+  assert.equal(wet.length, 3);
+  assert.ok(wet.every(c => c.level === 0 && /לא נבדק/.test(c.text) && /רטובים/.test(c.source)));
+  assert.deepEqual(rulesFor(A).corner, rulesFor({ ...A, kind: 'wet' }).corner);
 }
 console.log('rules: ok');
