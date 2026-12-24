@@ -27,6 +27,10 @@ assert.ok(px(125) > 340 && px(168.75) < 900 && py(125) > 0 && py(162.5) < 700);
 // the export gets real cm on the plan, and knows which wall the element is on
 const cm = toCm(s, [{ t: 'omer', apt: 'r1', x: 125, y: 140 }, { t: 'omer', apt: 'r1', x: 140, y: 125 }], () => ({ code: 'OM-UNIT' }));
 assert.deepEqual(cm.map((e) => [e.x, e.y, e.turn]), [[500, 1320, true], [620, 1200, false]]);
+// with its height and the corner it is measured from, in the same cm (r1's west corner is at 500, 1200)
+assert.deepEqual(cm.map((e) => [e.h, e.below, e.cm, e.ref, e.at, e.inside]), [[212, 38, 120, { x: 500, y: 1200 }, { x: 500, y: 1320 }, [1, 0]], [212, 38, 120, { x: 500, y: 1200 }, { x: 620, y: 1200 }, [0, 1]]]);
+const demo = toCm(DEMO, [{ t: 'cable', apt: 'A', x: 900, y: 205 }, { t: 'cable', x: 1, y: 2 }], () => ({ code: 'OM-CBL' }), 270);
+assert.deepEqual([demo[0].h, demo[1]], [220, { code: 'OM-CBL', color: undefined, shape: undefined, dim: undefined, x: 1, y: 2 }]); // the demo stays in sheet units
 // what the server keeps of a placement
 const plan = { rooms: [{ id: 'r1', status: 'ok' }, { id: 'r2', status: 'no' }] }, el = { t: 'omer', apt: 'r1', x: 1, y: 2 };
 assert.deepEqual(cleanPlacement({ placed: [{ ...el, evil: 1 }], apt: { r1: 'approved', r9: 'approved' }, result: true }, plan), { placed: [el], apt: { r1: 'approved' }, blocked: { r1: [] }, result: true });

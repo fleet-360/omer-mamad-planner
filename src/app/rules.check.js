@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
 import { ROOMS, MARKS } from './catalog.js';
-import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer } from './rules.js';
+import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, measure } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -101,4 +101,12 @@ assert.deepEqual(mirror(mirror(A)).walls.S.openings, A.walls.S.openings);
 }
 // the ceiling, from the questionnaire
 assert.deepEqual([ceilingOf({}), ceilingOf({ ceilBottom: '260', floorCeil: '12' }).cm, ceilingOf({ ceilBottom: '272', floorCeil: '260' }).cm], [{ cm: 250, assumed: true }, 248, 260]);
+// what the DXF says: height, and the distance from the nearest corner along the concrete face
+const mv = measure(A, at('vent_in', 'N', 40)), mo = measure(A, at('omer', 'W', 156), 260);
+assert.deepEqual([mv.h, mv.below, mv.cm, mv.inside, mv.ref], [150, undefined, 40, [0, 1], toPlan(A, { wall: 'N', s: 0 })]);
+assert.deepEqual([mo.h, mo.below, mo.cm, mo.inside, mo.ref], [222, 38, 140, [1, 0], toPlan(A, { wall: 'W', s: A.d })]);
+assert.ok(Math.hypot(mo.at.x - toPlan(A, { wall: 'W', s: 156 }).x, mo.at.y - toPlan(A, { wall: 'W', s: 156 }).y) < 1e-9);
+assert.deepEqual(measure(A, { t: 'sprinkler', x: 900, y: 200 }), {});
+const mid = measure(A, { t: 'cable', x: A.x0 + A.w / A.k / 2, y: A.y0 + A.d / A.k / 2 }); // in the middle of the room: no wall, no distance
+assert.deepEqual([mid.h, mid.cm, mid.ref], [220, undefined, undefined]);
 console.log('rules ok');

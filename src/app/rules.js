@@ -89,6 +89,24 @@ export function heightOf(t, ceiling) {
   if (t === 'omer') return ceiling - RULES.omerDrop;
   return Math.min(PREFERRED_HEIGHT[t] ?? Infinity, ceiling - RULES.ceilingGap);
 }
+/**
+ * What the drawing says about one placed element: its height, and its distance along the concrete face from the
+ * nearest corner where a wall stands. el = {t, x, y} in plan coordinates.
+ * -> {h, below?, cm?, ref?, at?, inside?}: h = centre above the finished floor; below = under the ceiling (Omer only,
+ * as Oren writes it); ref = the corner and at = the element on the wall, in plan coordinates; inside = a unit step into
+ * the room (y down). No distance when the element is not on a wall; nothing at all for the sprinkler.
+ */
+export function measure(room, el, ceiling = DEFAULT_CEILING) {
+  if (el.t === 'sprinkler') return {};
+  const h = heightOf(el.t, ceiling), out = { h: r(h), ...(el.t === 'omer' ? { below: r(ceiling - h) } : {}) };
+  const n = nearest(room, el.x, el.y);
+  if (n.off > RULES.onWall) return out;
+  const p = partAt(room, n.wall, n.s), ends = [[p.real[0], p.a], [p.real[1], p.b]].filter(e => e[0]).map(e => e[1]);
+  const s0 = (ends.length ? ends : [p.a, p.b]).sort((a, b) => Math.abs(a - n.s) - Math.abs(b - n.s))[0];
+  const inside = { N: [0, 1], S: [0, -1], W: [1, 0], E: [-1, 0] }[n.wall];
+  return { ...out, cm: r(Math.abs(n.s - s0)), ref: toPlan(room, { wall: n.wall, s: s0 }), at: toPlan(room, n), inside };
+}
+
 const pipes = el => (el.t === 'ac8' ? [el.s - RULES.between8 / 2, el.s + RULES.between8 / 2] : [el.s]);
 
 /** Everything wrong with one placed element: [{rule, level: -1 blocks | 0 warns, text}]. */

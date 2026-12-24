@@ -2,7 +2,7 @@
 // an uploaded drawing with the rooms the architect approved (src/app/plan.js). Pure functions, no React.
 // The sheet is always 1000 units wide and `h` high. Self-check: node src/app/scene.check.js
 import { ROOMS, MAMADS, MARKS } from './catalog.js';
-import { nearest as nearestWall } from './rules.js';
+import { nearest as nearestWall, measure } from './rules.js';
 
 export const DEMO = {
   id: null, img: '/plans/b2-floor5.jpg', h: 640, m: 1, keys: ['A', 'B'], rooms: ROOMS, boxes: MAMADS, marks: MARKS,
@@ -34,11 +34,18 @@ function middle(r, b) {
   return { x: b.x + b.w / 2, y: top ? b.y + (cut + b.h) / 2 : b.y + (b.h - cut) / 2 };
 }
 
-/** Placed elements as the DXF export wants them: cm on the plan, y down, and turned when their wall runs up and down. */
-export function toCm(scene, placed, meta) {
+/**
+ * Placed elements as the DXF export wants them: cm on the plan, y down, turned when their wall runs up and down, with
+ * their height and the corner their distance is measured from (rules.js measure). The demo plan has no id: its points
+ * stay in the sheet's own units, which api/dxf.py turns into cm.
+ */
+export function toCm(scene, placed, meta, ceiling) {
+  const cm = scene.id ? (q) => ({ x: scene.x0 + q.x * scene.k, y: scene.y0 + q.y * scene.k }) : (q) => ({ x: q.x, y: q.y });
   return placed.map((p) => {
-    const c = meta(p.t), n = nearestWall(scene.rooms[p.apt], p.x, p.y);
-    return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, turn: n.off <= 10 && (n.wall === 'W' || n.wall === 'E'), x: scene.x0 + p.x * scene.k, y: scene.y0 + p.y * scene.k };
+    const c = meta(p.t), room = scene.rooms[p.apt];
+    if (!room) return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, ...cm(p) };
+    const n = nearestWall(room, p.x, p.y), { ref, at, ...m } = measure(room, p, ceiling);
+    return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, turn: n.off <= 10 && (n.wall === 'W' || n.wall === 'E'), ...cm(p), ...m, ...(ref ? { ref: cm(ref), at: cm(at) } : {}) };
   });
 }
 

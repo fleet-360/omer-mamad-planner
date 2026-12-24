@@ -318,9 +318,9 @@ export default class OmerApp extends React.Component {
   async doExportFiles(){
     this.setState({exporting:true, exportError:''});
     try {
-      const {scene, apt, placed} = this.state;
-      const elements = scene.id ? null : placed.map(p => { const c = meta(p.t) || {}; return {code:c.code, color:c.color, shape:c.shape, dim:c.dim, x:p.x, y:p.y}; });
-      const blob = scene.id ? await api.exports.plan(scene.id, {elements:toCm(scene, placed.filter(p => apt[p.apt] === 'approved'), meta)}) : await api.exports.dxf({elements});
+      const {scene, apt, placed} = this.state, {ceiling} = this.ruleOpts();
+      const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
+      const blob = scene.id ? await api.exports.plan(scene.id, {elements}) : await api.exports.dxf({elements});
       const a = Object.assign(document.createElement('a'), {href:URL.createObjectURL(blob), download:scene.id ? scene.file.replace(/\.dwg$/i, '')+'-OMER.dxf' : EXPORT_NAME});
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);

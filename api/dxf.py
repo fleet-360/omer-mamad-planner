@@ -1,6 +1,7 @@
 """POST /api/dxf: the placed elements drawn as DXF on top of the real plan, in centimetres.
 
-Body: {"project": "...", "elements": [{"code", "short", "color", "shape", "dim", "x", "y"}]}
+Body: {"project": "...", "elements": [{"code", "short", "color", "shape", "dim", "x", "y", "turn", "h", "below", "ref", "at", "inside"}]}
+("turn" and what follows it are optional: see draw)
 x/y are the app's 1000x640 plan viewBox (see src/app/catalog.js). The background is plan B2 floor 5,
 converted once from the architect's PDF by engine/pdf2dwg.py (clip 450,1390,1950,2350, no marks):
     python engine/pdf2dwg.py <B2.pdf> <out> --clip 450,1390,1950,2350 --no-marks --dxf-only
@@ -15,7 +16,7 @@ from ezdxf import colors
 
 BASE = Path(__file__).parent / "_data" / "b2-floor5.dxf.gz"
 K = 0.567  # PDF pt per real cm on this sheet (1:50, auto-read from its dimension texts)
-MAX_BODY, MAX_ELEMENTS = 200_000, 500
+MAX_BODY, MAX_ELEMENTS = 400_000, 500
 
 
 def to_cm(x, y):
@@ -53,9 +54,31 @@ def check(elements):
         raise ValueError("elements must be a list of at most %d items" % MAX_ELEMENTS)
 
 
+INSIDE = {(0, 1), (0, -1), (1, 0), (-1, 0)}  # a unit step into the room on the sheet, y down (src/app/rules.js measure)
+
+
+def _dimstyle(doc, k):
+    """Dimensions in whole cm, whatever the drawing's units, coloured by their layer."""
+    if "OMER" not in doc.dimstyles:
+        doc.dimstyles.new("OMER", dxfattribs={
+            "dimtxt": 8 * k, "dimasz": 5 * k, "dimtsz": 3 * k, "dimexe": 4 * k, "dimexo": 3 * k, "dimgap": 2 * k,
+            "dimlfac": 1 / k, "dimdec": 0, "dimtad": 1, "dimtih": 0, "dimtoh": 0, "dimclrd": 256, "dimclre": 256, "dimclrt": 256})
+    return "OMER"
+
+
+def _height(e):
+    """'H=212 (-38)': the centre above the finished floor, and under the ceiling when given (Omer). '' without a height."""
+    if e.get("h") is None:
+        return ""
+    text = "H=%d" % round(_num(e["h"], 0, 1000))
+    return text + (" (-%d)" % round(_num(e["below"], 0, 1000)) if e.get("below") is not None else "")
+
+
 def draw(doc, elements, place, k=1.0):
     """Each element on its own OMER- layer. place(e) = its centre in the drawing; k = drawing units per cm.
-    "turn": true = on a wall that runs up and down the sheet (api/detect.py)."""
+    "turn": true = on a wall that runs up and down the sheet (api/detect.py).
+    Optional, from src/app/rules.js measure: "h" and "below" = heights in cm, written under the code; "ref" (the corner),
+    "at" (the element on the wall) and "inside" = a dimension from the corner, drawn inside the room."""
     msp = doc.modelspace()
     for e in elements:
         code = re.sub(r"[^A-Z0-9-]", "", str(e.get("code", "")).upper())[:24] or "OM-EL"
@@ -79,6 +102,16 @@ def draw(doc, elements, place, k=1.0):
         msp.add_line((cx - 15 * k, cy), (cx + 15 * k, cy), dxfattribs=attr)  # centre mark
         msp.add_line((cx, cy - 15 * k), (cx, cy + 15 * k), dxfattribs=attr)
         msp.add_text(code, height=8 * k, dxfattribs=attr).set_placement((cx + 18 * k, cy + 6 * k))
+        height = _height(e)
+        if height:
+            msp.add_text(height, height=8 * k, dxfattribs=attr).set_placement((cx + 18 * k, cy - 6 * k))
+        if isinstance(e.get("ref"), dict) and isinstance(e.get("at"), dict) and tuple(e.get("inside") or ()) in INSIDE:
+            p1, p2 = place(e["ref"]), place(e["at"])
+            dx, dy = e["inside"]
+            off = 35 * k  # inside the room, clear of the element and its texts
+            base = ((p1[0] + p2[0]) / 2 + dx * off, (p1[1] + p2[1]) / 2 - dy * off)  # the sheet's y runs down, the drawing's up
+            if math.dist(p1, p2) >= 1 * k:
+                msp.add_linear_dim(base=base, p1=p1, p2=p2, angle=0 if dx == 0 else 90, dimstyle=_dimstyle(doc, k), dxfattribs=attr).render()
 
 
 class handler(BaseHTTPRequestHandler):
