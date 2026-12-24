@@ -10,7 +10,7 @@ export default function Settings({ v }) {
       <div style={sx("flex:1;padding:32px 28px 60px;display:flex;justify-content:center")}>
         <div style={sx("width:100%;max-width:860px")}>
           {" "}
-          <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 24px")}>הגדרות תקן והעדפות ברירת מחדל</h1>
+          <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 24px")}>תקן והעדפות</h1>
           {" "}
           <div style={sx("display:flex;flex-direction:column;gap:16px")}>
             {(v.settingGroups || []).map((g, i0) => (
@@ -30,6 +30,7 @@ export default function Settings({ v }) {
                           <div style={sx("font-size:12px;color:#8C8A82")}>{tx(r.desc)}</div>
                           {" "}
                         </div>
+                        {r.status ? <span style={sx(r.statusStyle)}>{tx(r.status)}</span> : null}
                         {r.isInput ? (
                           <>
                             <input defaultValue={r.value} style={sx("width:96px;height:36px;padding:0 10px;border:1px solid #DEDCD5;background:#FBFAF8;font-family:'IBM Plex Mono',monospace;text-align:center;flex:none")} />

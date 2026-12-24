@@ -16,7 +16,7 @@ export const NOTE = {
 /** The height line of a note: centre above the finished floor; the Omer as Oren writes it, under the ceiling. */
 export function heightNote(m) {
   if (m.h == null) return '';
-  return m.below != null ? `H = ‎-${m.below} מתחתית התקרה (${m.h})` : `H = ${m.h}`;
+  return m.below != null ? `H = ‎-${m.below} מתחתית ${m.lowered ? 'ההנמכה' : 'התקרה'} (${m.h})` : `H = ${m.h}`;
 }
 
 /**

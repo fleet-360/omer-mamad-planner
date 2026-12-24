@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
 import { ROOMS, MARKS } from './catalog.js';
-import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, measure } from './rules.js';
+import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, measure, heightOf, productCheck, elementProblems, SOURCE } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -109,4 +109,20 @@ assert.ok(Math.hypot(mo.at.x - toPlan(A, { wall: 'W', s: 156 }).x, mo.at.y - toP
 assert.deepEqual(measure(A, { t: 'sprinkler', x: 900, y: 200 }), {});
 const mid = measure(A, { t: 'cable', x: A.x0 + A.w / A.k / 2, y: A.y0 + A.d / A.k / 2 }); // in the middle of the room: no wall, no distance
 assert.deepEqual([mid.h, mid.cm, mid.ref], [220, undefined, undefined]);
+// a lowered ceiling: the Omer from its underside, the pipes still from the concrete
+const lowered = ceilingOf({ ceilBottom: '272', floorCeil: '12', lowInH: '235' }, { lowIn: 'כן' });
+assert.deepEqual([lowered.cm, lowered.low], [260, 235]);
+assert.equal(ceilingOf({ ceilBottom: '272', floorCeil: '12', lowInH: '25' }, { lowIn: 'כן' }).low, 235); // given as how far it comes down
+assert.ok(ceilingOf({ ceilBottom: '272', floorCeil: '12' }, { lowIn: 'כן' }).lowMissing);
+assert.deepEqual([heightOf('omer', { cm: 260, low: 235 }), heightOf('vent_out', { cm: 260, low: 235 })], [197, 190]);
+assert.deepEqual([measure(A, at('omer', 'W', 156), { cm: 260, low: 235 }).below, measure(A, at('omer', 'W', 156), { cm: 260, low: 235 }).lowered], [38, true]);
+// the approval of Omer's products
+assert.equal(productCheck('2026-06-01'), null);
+assert.equal(productCheck('2026-12-24').level, 0);
+assert.equal(productCheck('2027-02-01').level, -1);
+// per element, with the source: only the broken pipe is marked
+const per = elementProblems(A, [at('vent_in', 'N', 30), at('cable', 'S', 127)]);
+assert.deepEqual([per[0].map(p => p.rule), per[1]], [['corner'], []]);
+assert.equal(per[0][0].source, SOURCE.corner);
+assert.ok(check(A, [at('vent_in', 'N', 30)], only).every(c => c.source));
 console.log('rules ok');

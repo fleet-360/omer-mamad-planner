@@ -28,6 +28,18 @@ const TITLE = {
   missing: 'רכיבים נדרשים', wall: 'מיקום על קיר הממ״ד', height: 'גובה הרכיב', corner: 'מרחק מקיר ניצב', opening: 'מרחק מדלת ומחלון',
   between: 'מרחק בין רכיבים', inout: 'כניסת אוויר מול שחרור אוויר', inner: 'סוג הקיר', overdoor: 'צינור אוורור מעל הדלת', leaf: 'רכיב מאחורי דלת פתוחה',
 };
+// Where each rule comes from. The guide = Home Front Command, architectural design guide for protected spaces,
+// Sept 2024 (the binding version; the licensing system still shows May 2022). Read in the project's Notion knowledge
+// base, section "כללי פיקוד העורף לצנרת ולמעברים". Products = the approved products list, 01.06.2026.
+const GUIDE = 'אוגדן פיקוד העורף 9/2024';
+export const SOURCE = {
+  missing: GUIDE + ' · סעיף 6.1 וטבלה 3', wall: GUIDE + ' · פרק 6', height: GUIDE + ' · טבלה 4 · הנחיית אוורור 9/2025',
+  corner: GUIDE + ' · טבלה 4', opening: GUIDE + ' · טבלה 4', between: GUIDE + ' · טבלה 4, הערות', inout: GUIDE + ' · סעיפים 5.1, 5.2',
+  inner: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', overdoor: GUIDE + ' · טבלה 4 · הנחיית אורנים', leaf: GUIDE + ' · סעיף 6.3',
+  sprinkler: GUIDE + ' · סעיף 6.3', product: 'רשימת המוצרים המאושרים 06/2026',
+};
+/** Oren's own placement notes that the guide does not cover: a warning, never a block. */
+export const OREN = 'הנחיית אורנים';
 const PASS = {
   missing: 'כל הרכיבים הנדרשים הוצבו.', wall: 'כל הרכיבים על קירות הממ״ד.', height: 'הגבהים המוצעים בתחום המותר.', corner: 'כל המרחקים בתחום המותר.',
   opening: 'כל הרכיבים במרחק הנדרש.', between: 'כל המרחקים בתחום המותר.', inout: 'על קירות נפרדים ובמרחק 2 מ׳ לפחות.', inner: 'המיזוג והכבילה על קיר פנימי.',
@@ -85,9 +97,15 @@ export function snap(room, el) {
   return n.off <= RULES.snap ? { ...el, ...toPlan(room, n) } : el;
 }
 
+/** The ceiling as the rules take it: a number (concrete ceiling, cm above the finished floor), or {cm, low} when the
+ * ממ״ד has a lowered ceiling. The Omer is measured from the lowered ceiling (Oren, first meeting); the pipes from the
+ * concrete, as the guide measures the room's height (section 2.2). */
+export const ceilingParts = (c) => (c && typeof c === 'object' ? { cm: c.cm, low: c.low || null } : { cm: c ?? DEFAULT_CEILING, low: null });
+
 export function heightOf(t, ceiling) {
-  if (t === 'omer') return ceiling - RULES.omerDrop;
-  return Math.min(PREFERRED_HEIGHT[t] ?? Infinity, ceiling - RULES.ceilingGap);
+  const { cm, low } = ceilingParts(ceiling);
+  if (t === 'omer') return (low || cm) - RULES.omerDrop;
+  return Math.min(PREFERRED_HEIGHT[t] ?? Infinity, cm - RULES.ceilingGap);
 }
 /**
  * What the drawing says about one placed element: its height, and its distance along the concrete face from the
@@ -98,7 +116,8 @@ export function heightOf(t, ceiling) {
  */
 export function measure(room, el, ceiling = DEFAULT_CEILING) {
   if (el.t === 'sprinkler') return {};
-  const h = heightOf(el.t, ceiling), out = { h: r(h), ...(el.t === 'omer' ? { below: r(ceiling - h) } : {}) };
+  const { cm, low } = ceilingParts(ceiling), h = heightOf(el.t, ceiling);
+  const out = { h: r(h), ...(el.t === 'omer' ? { below: r((low || cm) - h), ...(low ? { lowered: true } : {}) } : {}) };
   const n = nearest(room, el.x, el.y);
   if (n.off > RULES.onWall) return out;
   const p = partAt(room, n.wall, n.s), ends = [[p.real[0], p.a], [p.real[1], p.b]].filter(e => e[0]).map(e => e[1]);
@@ -138,7 +157,7 @@ function problems(room, el, others, ceiling) {
     if (d < RULES.between - 0.5) add('between', -1, `${name} · ${NAME[o.t]}: ${r(d)} ס״מ, נדרש לפחות ${RULES.between}`);
   }
   if (pipes(el).some(s => isExt(room, el.wall, s))) {
-    if (el.t === 'omer') add('inner', 0, `${name}: על קיר חוץ רק כשאין ברירה, ורק בדגם שמאושר לקיר חוץ`);
+    if (el.t === 'omer') add('inner', 0, `${name}: מאושר לקיר פנימי בלבד. על קיר חוץ מותר רק דגם SA-3, שמאושר לקיר חוץ`);
     else if (el.t === 'ac8' || el.t === 'cable') add('inner', -1, `${name}: נדרש קיר פנימי`);
   }
   return out;
@@ -175,7 +194,7 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
   const failed = new Set(bad.map(b => b.rule));
   const passed = Object.keys(PASS).filter(k => !failed.has(k) && (on.length || k === 'missing')
     && (k !== 'inout' || (on.some(e => e.t === 'vent_in') && on.some(e => e.t === 'vent_out'))));
-  return [...bad.map(b => ({ title: TITLE[b.rule], ...b })), ...passed.map(rule => ({ rule, level: 1, title: TITLE[rule], text: PASS[rule] }))]
+  return [...bad.map(b => ({ title: TITLE[b.rule], source: SOURCE[b.rule], ...b })), ...passed.map(rule => ({ rule, level: 1, title: TITLE[rule], text: PASS[rule], source: SOURCE[rule] }))]
     .sort((a, b) => a.level - b.level);
 }
 
@@ -188,13 +207,13 @@ export function elementProblems(room, els, { ceiling = DEFAULT_CEILING } = {}) {
   const on = at.map(a => (a && a.off <= RULES.onWall ? a : null));
   return els.map((e, i) => {
     if (!at[i]) return [];
-    if (!on[i]) return [{ rule: 'wall', level: -1, title: TITLE.wall, text: `${NAME[e.t]}: לא על קיר` }];
+    if (!on[i]) return [{ rule: 'wall', level: -1, title: TITLE.wall, source: SOURCE.wall, text: `${NAME[e.t]}: לא על קיר` }];
     const others = on.filter((o, j) => o && j !== i), own = problems(room, on[i], others, ceiling);
     if (e.t === 'vent_in' || e.t === 'vent_out') {
       const pair = e.t === 'vent_in' ? 'vent_out' : 'vent_in';
       for (const o of others.filter(x => x.t === pair)) own.push(...(e.t === 'vent_in' ? pairProblems(room, on[i], o) : pairProblems(room, o, on[i])));
     }
-    return own.map(p => ({ title: TITLE[p.rule], ...p }));
+    return own.map(p => ({ title: TITLE[p.rule], source: SOURCE[p.rule], ...p }));
   });
 }
 
@@ -302,8 +321,22 @@ export function proposeOmer(room, { fixed = [], ceiling = DEFAULT_CEILING, count
  * Ceiling height above the finished floor, from the questionnaire's two answers. The second question is answered
  * either with the full height (its wording) or with the floor build-up (its 12 cm example), so both are accepted.
  */
-export function ceilingOf(f = {}) {
+export function ceilingOf(f = {}, q = {}) {
   const a = parseFloat(f.ceilBottom), b = parseFloat(f.floorCeil);
   const cm = b >= 150 ? b : a >= 150 ? a - (b > 0 ? b : 0) : NaN;
-  return cm >= 150 && cm <= 600 ? { cm, assumed: false } : { cm: DEFAULT_CEILING, assumed: true };
+  const out = cm >= 150 && cm <= 600 ? { cm, assumed: false } : { cm: DEFAULT_CEILING, assumed: true };
+  if (q.lowIn !== 'כן') return out;
+  // the lowered ceiling: its height above the floor (as on the plans, "הנמכת תקרה 2.52"), or how far it comes down
+  const l = parseFloat(f.lowInH), low = l >= 150 ? l : l > 0 ? out.cm - l : NaN;
+  return { ...out, low: low >= 150 && low < out.cm ? low : null, lowMissing: !(low >= 150 && low < out.cm) };
+}
+
+/** Approval of Omer's products on the approved list (01.06.2026): every one valid until 27.01.2027. */
+export const OMER_APPROVAL = '2027-01-27';
+/** A warning when the approval ends within `days`, a block once it has ended. today = 'YYYY-MM-DD'. */
+export function productCheck(today, days = 90) {
+  const left = (Date.parse(OMER_APPROVAL) - Date.parse(today)) / 864e5, date = OMER_APPROVAL.split('-').reverse().join('.');
+  if (left < 0) return { rule: 'product', level: -1, title: 'אישור המוצר', source: SOURCE.product, text: `אישור פיקוד העורף למוצרי עומר פג ב-${date}. אין להתקין מוצר שאישורו פג.` };
+  if (left <= days) return { rule: 'product', level: 0, title: 'אישור המוצר', source: SOURCE.product, text: `אישור פיקוד העורף למוצרי עומר בתוקף עד ${date}. מועד ההתקנה צריך להיות לפני פקיעת האישור.` };
+  return null;
 }

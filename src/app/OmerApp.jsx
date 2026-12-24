@@ -3,7 +3,7 @@ import React from 'react';
 import Layout from './Layout.jsx';
 import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
 import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm } from './scene.js';
-import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, nearest as nearestWall } from './rules.js';
+import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, nearest as nearestWall, productCheck, SOURCE } from './rules.js';
 import { symbol, path } from './symbols.js';
 import { api } from '../services/api.js';
 import { t } from './i18n.js';
@@ -367,8 +367,8 @@ export default class OmerApp extends React.Component {
 
   /** What the rules need from the questionnaire. */
   ruleOpts(){
-    const {q, f} = this.state, c = ceilingOf(f);
-    return {needs:required({hvac:q.hvac, sprinkler:this.state.settings.autoSpr}), ceiling:c.cm, assumed:c.assumed};
+    const {q, f} = this.state, c = ceilingOf(f, q);
+    return {needs:required({hvac:q.hvac, sprinkler:this.state.settings.autoSpr}), ceiling:c.low ? {cm:c.cm, low:c.low} : c.cm, ceilingCm:c.cm, low:c.low, lowMissing:c.lowMissing, assumed:c.assumed};
   }
   /** What the architect put or dragged by hand in this apartment (Omer apart): it never moves by itself. */
   byHand(a){ return this.state.placed.filter(p => p.apt === a && p.manual && p.t !== 'omer'); }
@@ -678,8 +678,10 @@ export default class OmerApp extends React.Component {
     const opts = this.ruleOpts();
     const checksOf = Object.fromEntries(KEYS.map(a => [a, check(SC.rooms[a], S.placed.filter(p => p.apt === a), opts)]));
     const general = [
-      ...(opts.assumed ? [{level:0, title:'גובה התקרה לא הוזן', text:'החישוב לפי '+opts.ceiling+' ס״מ מפני הריצוף. יש להשלים בשלב המיזוג.'}] : []),
-      ...(S.q.lowIn === 'כן' ? [{level:0, title:'הנמכת תקרה בממ״ד', text:'ההנמכה אינה נכללת בבדיקה.'}] : [])
+      ...(opts.assumed ? [{level:0, title:'גובה התקרה לא הוזן', text:'החישוב לפי '+opts.ceilingCm+' ס״מ מפני הריצוף. יש להשלים בשלב המיזוג.'}] : []),
+      ...(opts.lowMissing ? [{level:0, title:'הנמכת תקרה בממ״ד', text:'גובה ההנמכה לא הוזן, ולכן גובה העומר חושב מתקרת הבטון. יש להשלים בשלב המיזוג.'}] : []),
+      ...(opts.low ? [{level:1, title:'הנמכת תקרה בממ״ד', text:'גובה העומר נמדד מתחתית ההנמכה ('+opts.low+' ס״מ). הצינורות נמדדים מתקרת הבטון.', source:'הנחיית אורנים · '+SOURCE.height}] : []),
+      ...(S.placed.some(p => p.t === 'omer') && productCheck(new Date().toISOString().slice(0, 10)) ? [productCheck(new Date().toISOString().slice(0, 10))] : [])
     ];
     // the same line in both apartments is shown once, marked "3א · 3ב"
     const merged = new Map(general.map(c => [c.title, {...c, apts:KEYS.map(a => SC.short[a])}]));
@@ -689,7 +691,12 @@ export default class OmerApp extends React.Component {
       if(!had) merged.set(k, {...c, apts:[apt]});
       else if(!had.apts.includes(apt)) had.apts.push(apt);
     }));
-    const checkRows = [...merged.values()].sort((x,y) => x.level - y.level).map(c => ({ok:c.level, icon:c.level > 0 ? '✓' : c.level === 0 ? '!' : '×', title:c.title, desc:c.text, apt:c.apts.join(' · ')}));
+    const keyOf = Object.fromEntries(KEYS.map(a => [SC.short[a], a]));
+    const checkRows = [...merged.values()].sort((x,y) => x.level - y.level).map(c => {
+      const rooms = c.apts.map(x => keyOf[x]).filter(Boolean);
+      return {ok:c.level, icon:c.level > 0 ? '✓' : c.level === 0 ? '!' : '×', title:c.title, desc:c.text, source:c.source, apt:c.apts.join(' · '),
+        go:c.level < 1 && rooms.length && !demo ? () => this.setState({screen:'canvas'}, () => { this.go('canvas'); this.focusRooms(rooms); }) : null};
+    });
     const countOf = l => checkRows.filter(c => c.ok === l).length;
     const checkCounts = {pass:countOf(1), warn:countOf(0), block:countOf(-1)};
     const countIn = a => S.placed.filter(p => p.apt === a).length;
@@ -955,18 +962,33 @@ export default class OmerApp extends React.Component {
 
       // settings
       settingGroups:[
-        {label:'כללי הצבה אוטומטית', rows:[
-          {label:'גובה מרכז צינור כניסה 4״', desc:'ס״מ מפני הריצוף', isInput:true, value:'150'},
-          {label:'גובה מרכז צינור יציאה 4״', desc:'ס״מ מפני הריצוף', isInput:true, value:'190'},
-          {label:'מרחק בין מרכזי צינורות 8״', desc:'ס״מ', isInput:true, value:'60'}
-        ]},
+        // What the system checks, with its source, and what it does not check yet and why. Read-only: these are
+        // the Home Front Command's numbers, not preferences (src/app/rules.js RULES, SOURCE).
+        {label:'מה נבדק מול תקנות פיקוד העורף', rows:[
+          ['גובה צינור כניסת אוויר 4״', 'מרכז 150 ס״מ לפחות ועד 250 ס״מ מפני הריצוף', SOURCE.height],
+          ['גובה צינור שחרור אוויר 4״', 'מרכז 190 ס״מ לפחות מפני הריצוף', SOURCE.height],
+          ['מרחק מתחתית התקרה', 'כל צינור ומעבר: 25 ס״מ לפחות מתחתית תקרת הבטון למרכז', SOURCE.height],
+          ['מרחק מקיר ניצב', 'כניסת אוויר 40–100 · שחרור אוויר 25–100 · מיזוג, כבילה ועומר 25 לפחות', SOURCE.corner],
+          ['מרחק מדלת ומחלון', '25 ס״מ מדלת ומכיס חלון, 35 ס״מ מפתח חלון, לצד הפתח ומעליו', SOURCE.opening],
+          ['מרחק בין רכיבים', '40 ס״מ בין מרכזים · 60 ס״מ בין שני צינורות 8״', SOURCE.between],
+          ['כניסת אוויר מול שחרור אוויר', 'קירות נפרדים, 2 מ׳ לפחות ביניהם, ומ‑12 מ״ר באלכסון', SOURCE.inout],
+          ['סוג הקיר', 'מיזוג וכבילה על קיר פנימי · עומר על קיר חוץ רק בדגם SA-3', SOURCE.inner],
+          ['רכיבים נדרשים', 'כניסה ושחרור אוויר 4״, מעבר כבילה, ומעבר מיזוג לפי שיטת המיזוג', SOURCE.missing],
+          ['דלת הממ״ד', 'אין צינור אוורור מעל הדלת · רכיב מאחורי דלת פתוחה מסומן', SOURCE.overdoor],
+          ['תוקף אישור המוצר', 'אישורי מוצרי עומר בתוקף עד 27.01.2027', SOURCE.product],
+        ].map(([label, desc, source]) => ({label, desc:desc+' · '+source, status:'נבדק'}))},
+        {label:'מה עוד לא נבדק', rows:[
+          ['קיר חוץ לפי קו החזית', 'קיר מקביל לחזית במרחק של פחות מ‑3 מ׳ נחשב קיר חוץ. נדרש קו החזית של הבניין, שאינו נקרא מהשרטוט · מפרט לאישור והתקנת מוצרי מיגון 7/2023, סעיף 5'],
+          ['שסתומי שחרור והערת ת״י 4570', 'סימון השסתומים וגודלם בתוכנית אינו חלק מהשרטוט שהמערכת מפיקה · '+SOURCE.inner.split(' · ')[0]+', סעיף 6.3'],
+          ['ממ״ד רטוב, ממ״ק וממ״מ', 'המערכת מתכננת כרגע ממ״ד רגיל בלבד'],
+        ].map(([label, desc]) => ({label, desc, status:'לא נבדק'}))},
         {label:'התנהגות המערכת', rows:[
-          {label:'הוסף ספרינקלר כברירת מחדל', desc:'כאשר לא צוין אחרת בשלב הבסיס', isToggle:true, key:'autoSpr'},
-          {label:'שמור את שכבות האדריכל בייצוא', desc:'בכל קובץ DWG שמופק', isToggle:true, key:'keepLayers'}
+          {label:'הוסף ספרינקלר כברירת מחדל', desc:'כאשר לא צוין אחרת בשלב הבסיס', isToggle:true, key:'autoSpr'}
         ]}
       ].map(g => ({...g, rows:g.rows.map(r => {
         const on = r.key ? S.settings[r.key] : false;
         return {...r, isInput:!!r.isInput, isToggle:!!r.isToggle,
+          statusStyle:'flex:none;font-size:11px;font-weight:500;padding:3px 8px;'+(r.status === 'נבדק' ? 'background:#EEF6F1;color:#2F6F4E' : 'background:#F4F2ED;color:#6B6A63'),
           toggleStyle:'width:42px;height:24px;border:0;border-radius:12px;position:relative;cursor:pointer;flex:none;background:'+(on ? acc : '#DEDCD5'),
           knobStyle:'position:absolute;top:3px;'+(on ? 'left:3px' : 'left:21px')+';width:18px;height:18px;border-radius:50%;background:#fff;transition:left .16s',
           go:() => r.key && this.setState(s => ({settings:{...s.settings, [r.key]:!s.settings[r.key]}}))};

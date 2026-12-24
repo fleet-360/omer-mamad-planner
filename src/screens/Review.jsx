@@ -54,13 +54,14 @@ export default function Review({ v }) {
               {(v.checks || []).map((c, i0) => (
                 <Fragment key={i0}>
                   {" "}
-                  <div style={sx("display:flex;gap:12px;padding:13px 18px;border-bottom:1px solid #F4F2ED;align-items:flex-start")}>
+                  <div onClick={c.go || undefined} title={c.go ? 'הצגה על התוכנית' : undefined} className={c.go ? 'hv-5' : undefined} style={sx("display:flex;gap:12px;padding:13px 18px;border-bottom:1px solid #F4F2ED;align-items:flex-start" + (c.go ? ";cursor:pointer" : ""))}>
                     <span style={sx(c.mark)}>{tx(c.icon)}</span>
                     <div style={sx("flex:1;min-width:0")}>
                       {" "}
                       <div style={sx("font-size:13px;font-weight:500;margin-bottom:2px")}>{tx(c.title)}</div>
                       {" "}
                       <div style={sx("font-size:12px;color:#6B6A63;line-height:1.55")}>{tx(c.desc)}</div>
+                      {c.source ? <div style={sx("font-size:10.5px;color:#8C8A82;margin-top:3px")}>{tx('מקור: ' + c.source)}</div> : null}
                       {" "}
                     </div>
                     <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:#A8A69C;flex:none")}>{tx(c.apt)}</div>
