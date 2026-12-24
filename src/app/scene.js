@@ -3,6 +3,7 @@
 // The sheet is always 1000 units wide and `h` high. Self-check: node src/app/scene.check.js
 import { ROOMS, MAMADS, MARKS } from './catalog.js';
 import { nearest as nearestWall, measure } from './rules.js';
+import { symbol } from './symbols.js';
 
 export const DEMO = {
   id: null, img: '/plans/b2-floor5.jpg', h: 640, m: 1, keys: ['A', 'B'], rooms: ROOMS, boxes: MAMADS, marks: MARKS,
@@ -45,7 +46,13 @@ export function toCm(scene, placed, meta, ceiling) {
     const c = meta(p.t), room = scene.rooms[p.apt];
     if (!room) return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, ...cm(p) };
     const n = nearestWall(room, p.x, p.y), { ref, at, ...m } = measure(room, p, ceiling);
-    return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, turn: n.off <= 10 && (n.wall === 'W' || n.wall === 'E'), ...cm(p), ...m, ...(ref ? { ref: cm(ref), at: cm(at) } : {}) };
+    // the very shapes the drawing screen shows (symbols.js), so that the file is what the architect saw
+    const pt = ([x, y]) => { const q = cm({ x, y }); return [Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10]; };
+    const ring = (s) => Array.from({ length: 24 }, (_, i) => [s.cx + s.r * Math.cos(i * Math.PI / 12), s.cy + s.r * Math.sin(i * Math.PI / 12)]);
+    const draw = symbol(room, p, ceiling).shapes.map((s) => (s.kind === 'circle'
+      ? { kind: 'poly', pts: ring(s).map(pt) }
+      : { kind: s.kind, pts: s.pts.map(pt), ...(s.fill === true ? { fill: true } : {}) }));
+    return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, turn: n.off <= 10 && (n.wall === 'W' || n.wall === 'E'), ...cm(p), ...m, ...(ref ? { ref: cm(ref), at: cm(at) } : {}), draw };
   });
 }
 

@@ -180,6 +180,25 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
 }
 
 /**
+ * The same rules, per element: what is wrong with each one, for marking it on the drawing.
+ * -> [[{rule, level: -1 | 0, title, text}], ...] in the order of els; [] = nothing wrong.
+ */
+export function elementProblems(room, els, { ceiling = DEFAULT_CEILING } = {}) {
+  const at = els.map(e => (e.t === 'sprinkler' ? null : { t: e.t, ...nearest(room, e.x, e.y) }));
+  const on = at.map(a => (a && a.off <= RULES.onWall ? a : null));
+  return els.map((e, i) => {
+    if (!at[i]) return [];
+    if (!on[i]) return [{ rule: 'wall', level: -1, title: TITLE.wall, text: `${NAME[e.t]}: לא על קיר` }];
+    const others = on.filter((o, j) => o && j !== i), own = problems(room, on[i], others, ceiling);
+    if (e.t === 'vent_in' || e.t === 'vent_out') {
+      const pair = e.t === 'vent_in' ? 'vent_out' : 'vent_in';
+      for (const o of others.filter(x => x.t === pair)) own.push(...(e.t === 'vent_in' ? pairProblems(room, on[i], o) : pairProblems(room, o, on[i])));
+    }
+    return own.map(p => ({ title: TITLE[p.rule], ...p }));
+  });
+}
+
+/**
  * Propose positions for the pipes and the cable passage, around what is already fixed.
  * Omer is not chosen here: see proposeOmer, whose places a person picks from.
  * -> {placed: [{t, x, y}], blocked: [{t, name, why}]}

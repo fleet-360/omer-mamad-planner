@@ -74,6 +74,22 @@ def _height(e):
     return text + (" (-%d)" % round(_num(e["below"], 0, 1000)) if e.get("below") is not None else "")
 
 
+def _shapes(draw, place):
+    """[(kind, [(x, y)...], fill)] in drawing units, from the element's "draw" list; [] when it is missing or broken."""
+    if not isinstance(draw, list) or len(draw) > 20:
+        return []
+    out = []
+    try:
+        for s in draw:
+            kind, pts = s.get("kind"), s.get("pts")
+            if kind not in ("poly", "line") or not isinstance(pts, list) or not 2 <= len(pts) <= 32:
+                return []
+            out.append((kind, [place({"x": p[0], "y": p[1]}) for p in pts], s.get("fill") is True))
+    except (AttributeError, TypeError, ValueError, IndexError):
+        return []
+    return out
+
+
 def draw(doc, elements, place, k=1.0):
     """Each element on its own OMER- layer. place(e) = its centre in the drawing; k = drawing units per cm.
     "turn": true = on a wall that runs up and down the sheet (api/detect.py).
@@ -91,7 +107,17 @@ def draw(doc, elements, place, k=1.0):
         count, size = _sizes(str(e.get("dim", "")))
         size, turn = [v * k for v in size], e.get("turn") is True
         attr = {"layer": layer}
-        if e.get("shape") == "rect":
+        shapes = _shapes(e.get("draw"), place)
+        if shapes:  # what the drawing screen showed: sleeves across the wall, the unit on its face (src/app/symbols.js)
+            for kind, pts, fill in shapes:
+                if kind == "poly":
+                    msp.add_lwpolyline(pts, close=True, dxfattribs=attr)
+                    if fill:
+                        hatch = msp.add_hatch(dxfattribs=attr)
+                        hatch.paths.add_polyline_path(pts, is_closed=True)
+                else:
+                    msp.add_lwpolyline(pts, dxfattribs=attr)
+        elif e.get("shape") == "rect":
             w, h = (size[-1], size[0]) if turn else (size[0], size[-1])
             msp.add_lwpolyline([(cx - w / 2, cy - h / 2), (cx + w / 2, cy - h / 2), (cx + w / 2, cy + h / 2), (cx - w / 2, cy + h / 2)], close=True, dxfattribs=attr)
         else:
@@ -99,8 +125,9 @@ def draw(doc, elements, place, k=1.0):
             for i in range(count):  # e.g. 2 x 8" pipes side by side, 60 cm between centres
                 off = (i - (count - 1) / 2) * (2 * r + gap)
                 msp.add_circle((cx, cy + off) if turn else (cx + off, cy), r, dxfattribs=attr)
-        msp.add_line((cx - 15 * k, cy), (cx + 15 * k, cy), dxfattribs=attr)  # centre mark
-        msp.add_line((cx, cy - 15 * k), (cx, cy + 15 * k), dxfattribs=attr)
+        if not shapes:
+            msp.add_line((cx - 15 * k, cy), (cx + 15 * k, cy), dxfattribs=attr)  # centre mark
+            msp.add_line((cx, cy - 15 * k), (cx, cy + 15 * k), dxfattribs=attr)
         msp.add_text(code, height=8 * k, dxfattribs=attr).set_placement((cx + 18 * k, cy + 6 * k))
         height = _height(e)
         if height:

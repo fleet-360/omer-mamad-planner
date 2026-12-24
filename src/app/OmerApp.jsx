@@ -3,7 +3,8 @@ import React from 'react';
 import Layout from './Layout.jsx';
 import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
 import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm } from './scene.js';
-import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf } from './rules.js';
+import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, nearest as nearestWall } from './rules.js';
+import { symbol, path } from './symbols.js';
 import { api } from '../services/api.js';
 import { t } from './i18n.js';
 import * as flow from './flow.js';
@@ -558,18 +559,53 @@ export default class OmerApp extends React.Component {
     const sumOf = k => SUM[k] || rows(flow.summarize(rawBlocks(k) || [], S.f));
 
     // ---- the plan on the screen
-    const SC = S.scene, KEYS = SC.keys, demo = !SC.id, mark = demo ? 1 : Math.min(SC.m, 1.25/S.zoom), sized = demo ? '' : ';scale:'+mark.toFixed(4); // marks keep their size against the rooms, up to a point
+    const SC = S.scene, KEYS = SC.keys, demo = !SC.id, mark = Math.min(SC.m, 1.25/S.zoom), sized = ';scale:'+mark.toFixed(4); // marks keep their size against the rooms, up to a point
     const nRooms = KEYS.length === 1 ? 'ממ״ד אחד' : KEYS.length+' ממ״דים', allApproved = KEYS.length > 0 && KEYS.every(k => S.apt[k] === 'approved');
     const notReady = !KEYS.length ? NOT_APPROVED : KEYS.some(k => !['approved','rejected'].includes(S.apt[k])) ? 'יש ממ״דים שההצבה בהם עוד לא אושרה' : KEYS.every(k => S.apt[k] === 'rejected') ? 'כל ההצבות נדחו' : '';
 
-    // ---- markers
-    const markers = S.placed.map(m => {
-      const c = meta(m.t), lx = m.x/1000*100, ty = m.y/SC.h*100, hovered = S.hover === m.id;
+    // ---- the elements on the plan, drawn to scale as on the architects' plans (src/app/symbols.js)
+    const sheetPx = (this._sheet && this._sheet.current && this._sheet.current.offsetWidth) || 1000;
+    const upx = 1000/(sheetPx*S.zoom); // sheet units per screen pixel
+    const roomPx = a => SC.rooms[a] ? SC.rooms[a].w/SC.rooms[a].k/upx : 0;
+    const ceilingNow = this.ruleOpts().ceiling;
+    const issuesOf = {};
+    KEYS.forEach(a => {
+      const own = S.placed.filter(p => p.apt === a);
+      const per = SC.rooms[a] ? elementProblems(SC.rooms[a], own, {ceiling:ceilingNow}) : [];
+      own.forEach((p, i) => { issuesOf[p.id] = per[i] || []; });
+    });
+    const RED = '#E03131', ORANGE = '#E8590C';
+    const dragging = S.drag && S.drag.kind === 'marker' ? S.drag.id : null;
+    // dimensions on the same wall stand one above the other, nearest element nearest the wall, as on a drawing
+    const dimAt = {};
+    KEYS.forEach(a => {
+      const room = SC.rooms[a], byWall = {};
+      if(!room) return;
+      S.placed.filter(p => p.apt === a && p.t !== 'sprinkler').forEach(p => { const n = nearestWall(room, p.x, p.y); (byWall[n.wall] = byWall[n.wall] || []).push({id:p.id, s:n.s}); });
+      Object.values(byWall).forEach(list => list.sort((x, y) => x.s - y.s).forEach((e, i) => { dimAt[e.id] = 18 + 13*i; }));
+    });
+    const FS = 12.5*upx, notes = []; // notes already placed, as boxes, so that the next one stands clear of them
+    const clear = (x, y, w, h) => !notes.some(b => Math.abs(b.x - x) < (b.w + w)/2 && Math.abs(b.y - y) < (b.h + h)/2);
+    const markers = S.placed.filter(m => SC.rooms[m.apt]).map(m => {
+      const c = meta(m.t), hovered = S.hover === m.id, issues = issuesOf[m.id] || [];
+      const level = issues.some(i => i.level < 0) ? -1 : issues.length ? 0 : 1, color = level < 0 ? RED : level === 0 ? ORANGE : c.color;
+      const near = roomPx(m.apt), focus = hovered || dragging === m.id;
+      const at0 = {dimAt:dimAt[m.id] || 22};
+      let sym = symbol(SC.rooms[m.apt], m, ceilingNow, at0);
+      const lines = [...sym.note.lines, ...(level < 1 ? [issues[0].text] : [])];
+      const w = Math.max(...lines.map(l => l.length))*FS*0.56, h = lines.length*FS*1.25;
+      for(const at of [62, 100, 140, 180, 220, 260]) {
+        const s2 = at === 62 ? sym : symbol(SC.rooms[m.apt], m, ceilingNow, {...at0, noteAt:at});
+        if(clear(s2.note.x, s2.note.y + h/2 - FS, w, h)) { sym = s2; break; }
+      }
+      if(focus || level < 1 || near > 230) notes.push({x:sym.note.x, y:sym.note.y + h/2 - FS, w, h});
       return {
-        num:c.num, short:c.short, showLabel:hovered || S.zoom*SC.m > 1.4 + (demo ? 0 : .6),
-        style:'position:absolute;left:'+lx+'%;top:'+ty+'%;margin-left:-19px;margin-top:-19px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;cursor:grab;z-index:'+(hovered?12:10)+';touch-action:none;animation:fadeIn .28s ease both'+sized,
-        dotStyle:dot(c.color, 24, 11)+';box-shadow:0 0 0 '+(hovered?'4px rgba(76,110,245,.22)':'2px #fff')+';transition:box-shadow .15s',
-        labelStyle:'position:absolute;top:32px;left:50%;transform:translateX(-50%);background:#1A1A17;color:#fff;padding:2px 6px;font-family:IBM Plex Mono,monospace;font-size:9px;white-space:nowrap;pointer-events:none',
+        id:m.id, color:c.color, stroke:color, level, focus,
+        shapes:sym.shapes.map(s => s.kind === 'circle' ? {circle:true, cx:s.cx, cy:s.cy, r:s.r, dash:s.dash} : {d:path(s.pts, s.kind === 'poly'), closed:s.kind === 'poly', fill:s.fill, axis:s.axis, dash:s.dash}),
+        hit:path(sym.hit, true),
+        sw:1.4*upx, fs:FS,
+        dim:(focus || near > 380) && sym.dim ? {...sym.dim, bad:issues.some(i => i.rule === 'corner')} : null,
+        note:focus || level < 1 || near > 230 ? {x:sym.note.x, y:sym.note.y, lines, leader:sym.leader, issueAt:level < 1 ? lines.length - 1 : -1} : null,
         down:e => { e.stopPropagation(); const p = this.toSvg(e.clientX, e.clientY); this.setState({drag:{kind:'marker', id:m.id, ox:m.x - p.x, oy:m.y - p.y, x0:m.x, y0:m.y}, hover:null}); },
         enter:e => {
           clearTimeout(this._ht);
@@ -664,7 +700,6 @@ export default class OmerApp extends React.Component {
     ];
 
     // ---- the Omer: up to 3 proposed places per apartment, the chosen one marked
-    const INTO = {N:[0,1], S:[0,-1], W:[1,0], E:[-1,0]};
     const omerOf = {};
     if(S.autoPhase === 'result') KEYS.forEach(a => {
       const places = S.apt[a] === 'running' ? [] : this.omerPlaces(a, this.byHand(a)), now = S.placed.filter(p => p.apt === a && p.t === 'omer');
@@ -673,14 +708,12 @@ export default class OmerApp extends React.Component {
       omerOf[a] = {list, manual:now.length > 0 && !list.some(p => p.on)};
     });
     const omerColor = meta('omer').color;
-    const taken = S.placed.map(m => ({x:m.x, y:m.y})); // where a circle already stands
     const omerSpots = KEYS.flatMap(a => (omerOf[a] && S.apt[a] === 'pending' ? omerOf[a].list : []).filter(p => !p.on).map(p => {
-      // the circle stands off the wall, at the first distance that is clear of the others
-      const [dx,dy] = INTO[p.wall], at = d => ({x:p.x + dx*d*SC.m, y:p.y + dy*d*SC.m});
-      const {x, y} = at([30, 45, 60, 75, 90, 15].find(d => taken.every(o => Math.hypot(o.x - at(d).x, o.y - at(d).y) >= 27*SC.m)) || 30);
-      taken.push({x, y});
-      return {num:p.num, pick:p.pick, title:'הצעה '+p.num+' לעומר: '+OMER_LABEL[p.kind], line:{x1:p.x, y1:p.y, x2:x, y2:y, strokeWidth:2*mark}, color:omerColor,
-        style:'position:absolute;left:'+(x/10)+'%;top:'+(y/SC.h*100)+'%;margin-left:-11px;margin-top:-11px;width:22px;height:22px;padding:0;border-radius:50%;border:2px dashed '+omerColor+';background:#fff;color:#1A1A17;font-size:11px;font-weight:600;line-height:1;cursor:pointer;z-index:11;touch-action:none'+sized};
+      // another place for the unit: its outline, dashed, where it would stand; a click moves it there
+      const sym = symbol(SC.rooms[a], {t:'omer', x:p.x, y:p.y}, ceilingNow);
+      return {num:p.num, pick:p.pick, title:'חלופה '+p.num+' לעומר: '+OMER_LABEL[p.kind], color:omerColor, sw:1.4*upx, fs:10.5*upx,
+        shapes:sym.shapes.filter(s => s.kind === 'poly' && s.fill === true).map(s => path(s.pts, true)), hit:path(sym.hit, true),
+        label:{x:sym.note.x, y:sym.note.y, text:'חלופה '+p.num+' · '+OMER_LABEL[p.kind]}};
     }));
 
     const resultApts = KEYS.map(a => {
@@ -709,7 +742,7 @@ export default class OmerApp extends React.Component {
     }));
     const aptBadges = S.autoPhase === 'result' ? KEYS.map(a => ({
       text:aptName(a) + ' · ' + stLabel[S.apt[a]],
-      style:'position:absolute;'+pct(SC.boxes[a])+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:#fff;border:1px solid '+stColor[S.apt[a]]+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap'+(demo ? '' : ';transform-origin:0 0'+sized),
+      style:'position:absolute;'+pct(SC.boxes[a])+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:#fff;border:1px solid '+stColor[S.apt[a]]+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap'+';transform-origin:0 0'+sized,
       dotStyle:'width:7px;height:7px;border-radius:50%;background:'+stColor[S.apt[a]]
     })) : [];
 

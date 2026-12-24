@@ -66,35 +66,44 @@ export default function Canvas({ v }) {
                 {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" /> : null}
               </svg>
               {" "}
-              {(v.markers || []).map((m, i1) => (
-                <Fragment key={i1}>
-                  {" "}
-                  <div onPointerDown={m.down} onMouseEnter={m.enter} onMouseLeave={m.leave} style={sx(m.style)}>
-                    {" "}
-                    <div style={sx(m.dotStyle)}>{tx(m.num)}</div>
-                    {" "}
-                    {m.showLabel ? (
-                      <>
-                        {" "}
-                        <div style={sx(m.labelStyle)}>{tx(m.short)}</div>
-                        {" "}
-                      </>
+              {/* The elements, to scale, as marked on the architects' plans: sleeves across the wall, the Omer unit on its face,
+                  a note with the height, and the distance from the corner. Red = breaks a rule, orange = a warning. */}
+              <svg viewBox={`0 0 1000 ${v.scene.h}`} preserveAspectRatio="none" style={sx("position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:10")}>
+                {(v.omerSpots || []).map((o, i) => (
+                  <g key={'o' + i} onPointerDown={e => e.stopPropagation()} onClick={o.pick} style={{ cursor: 'pointer', pointerEvents: 'auto' }}>
+                    <title>{o.title}</title>
+                    <path d={o.hit} fill="transparent" pointerEvents="all" />
+                    {o.shapes.map((d, j) => <path key={j} d={d} fill="rgba(255,255,255,.75)" stroke={recolor(o.color)} strokeWidth={o.sw} strokeDasharray={`${4 * o.sw} ${3 * o.sw}`} />)}
+                    <text x={o.label.x} y={o.label.y} fontSize={o.fs} textAnchor="middle" fill={recolor(o.color)} stroke="#fff" strokeWidth={o.sw * 2.4} paintOrder="stroke" fontFamily="Rubik" direction="rtl">{o.label.text}</text>
+                  </g>
+                ))}
+                {(v.markers || []).map((m) => (
+                  <g key={m.id} onPointerDown={m.down} onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ cursor: 'grab', pointerEvents: 'auto', touchAction: 'none' }}>
+                    <path d={m.hit} fill={m.focus ? 'rgba(76,110,245,.08)' : 'transparent'} pointerEvents="all" />
+                    {m.level < 1 ? <path d={m.hit} fill="none" stroke={m.stroke} strokeWidth={m.sw * 1.2} strokeDasharray={`${3 * m.sw} ${2 * m.sw}`} /> : null}
+                    {m.shapes.map((s, j) => s.circle
+                      ? <circle key={j} cx={s.cx} cy={s.cy} r={s.r} fill="none" stroke={m.stroke} strokeWidth={m.sw} strokeDasharray={s.dash ? `${3 * m.sw} ${2 * m.sw}` : undefined} />
+                      : <path key={j} d={s.d} fill={s.fill === true ? recolor(m.level < 1 ? m.stroke : m.color) : s.fill === 'soft' ? '#fff' : 'none'} stroke={m.stroke} strokeWidth={s.axis ? m.sw * 1.6 : m.sw} strokeLinecap="round" />)}
+                    {m.dim ? (
+                      <g stroke={m.dim.bad ? '#E03131' : '#1A1A17'} strokeWidth={m.sw * 0.8} fill={m.dim.bad ? '#E03131' : '#1A1A17'}>
+                        {m.dim.ext.map((e, j) => <line key={j} x1={e[0]} y1={e[1]} x2={e[2]} y2={e[3]} strokeOpacity=".55" />)}
+                        <line x1={m.dim.x1} y1={m.dim.y1} x2={m.dim.x2} y2={m.dim.y2} />
+                        {[[m.dim.x1, m.dim.y1], [m.dim.x2, m.dim.y2]].map(([x, y], j) => <line key={'t' + j} x1={x - 3 * m.sw} y1={y + 3 * m.sw} x2={x + 3 * m.sw} y2={y - 3 * m.sw} strokeWidth={m.sw * 1.3} />)}
+                        <text x={m.dim.tx} y={m.dim.ty} fontSize={m.fs * 0.95} textAnchor="middle" dominantBaseline="middle" stroke="#fff" strokeWidth={m.sw * 2.4} paintOrder="stroke" fontFamily="IBM Plex Mono" transform={m.dim.vertical ? `rotate(-90 ${m.dim.tx} ${m.dim.ty})` : undefined}>{m.dim.text}</text>
+                      </g>
                     ) : null}
-                    {" "}
-                  </div>
-                  {" "}
-                </Fragment>
-              ))}
-              {" "}
-              {/* The other places proposed for the Omer: a dashed circle, click to move it there */}
-              {(v.omerSpots || []).length ? (
-                <svg viewBox={`0 0 1000 ${v.scene.h}`} preserveAspectRatio="none" style={sx("position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:9")}>
-                  {v.omerSpots.map((o, i) => <line key={i} {...o.line} stroke={o.color} />)}
-                </svg>
-              ) : null}
-              {(v.omerSpots || []).map((o, i) => (
-                <button key={i} onPointerDown={e => e.stopPropagation()} onClick={o.pick} title={o.title} aria-label={o.title} style={sx(o.style)}>{o.num}</button>
-              ))}
+                    {m.note ? (
+                      <g>
+                        <line x1={m.note.leader[0]} y1={m.note.leader[1]} x2={m.note.leader[2]} y2={m.note.leader[3]} stroke={m.stroke} strokeWidth={m.sw * 0.9} />
+                        <circle cx={m.note.leader[0]} cy={m.note.leader[1]} r={m.sw * 1.8} fill={m.stroke} />
+                        <text x={m.note.x} y={m.note.y} fontSize={m.fs} textAnchor="middle" fontFamily="Rubik" direction="rtl" stroke="#fff" strokeWidth={m.sw * 2.6} paintOrder="stroke">
+                          {m.note.lines.map((l, j) => <tspan key={j} x={m.note.x} dy={j ? m.fs * 1.25 : m.fs * 0.35} fill={j === m.note.issueAt ? m.stroke : j ? '#4A4943' : '#1A1A17'} fontWeight={j ? 400 : 600}>{l}</tspan>)}
+                        </text>
+                      </g>
+                    ) : null}
+                  </g>
+                ))}
+              </svg>
               {" "}
               {v.autoRunning ? (
                 <>
