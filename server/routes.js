@@ -8,7 +8,8 @@ import { hashPassword, verifyPassword, issueToken } from './auth.js';
 import { PLANS, quote } from './plans.js';
 import { paymentProvider } from './services/payments/index.js';
 import { sendEmail, notifyOffice } from './services/email/index.js';
-import { useBlob, startUpload, blobUploadToken, readStored, removeDrawing, saveLocal, inspectDwg, isStoredName, isLocalName } from './services/drawings.js';
+import { dxfToDwg, dwgAvailable } from './services/dwg.js';
+import { useBlob, startUpload, blobUploadToken, readStored, removeDrawing, saveLocal, inspectDrawing, kindOf, isStoredName, isLocalName } from './services/drawings.js';
 import { detectRooms, exportDxf, readPicture } from './services/detect.js';
 import { cleanPlan } from './services/plan.js';
 import { cleanPlacement } from './services/placement.js';
@@ -41,6 +42,10 @@ if (!process.env.VERCEL) {
       if (res.headersSent) return;
       if (code) return bad(res, Buffer.concat(err).toString().trim().split('\n').pop());
       const file = Buffer.concat(out), pdf = file.subarray(0, 4).toString('latin1') === '%PDF';
+      if (!pdf && req.body?.format === 'dwg') {
+        return dxfToDwg(file).then((dwg) => res.set({ 'Content-Type': 'application/acad', 'Content-Disposition': 'attachment; filename="OMER-PLAN.dwg"' }).send(dwg),
+          (e) => bad(res, e.expose ? e.message : 'ההמרה ל‑DWG נכשלה', e.status || 500));
+      }
       res.set({ 'Content-Type': pdf ? 'application/pdf' : 'application/dxf', 'Content-Disposition': `attachment; filename="OMER-PLAN.${pdf ? 'pdf' : 'dxf'}"` }).send(file);
     });
     py.stdin.end(JSON.stringify(req.body || {}));
@@ -49,7 +54,7 @@ if (!process.env.VERCEL) {
 
 // ------------------------------------------------------------------ health
 router.get('/health', (_req, res) => {
-  res.json({ ok: true, db: dbKind, files: useBlob ? 'blob' : 'local', payments: config.payments.provider, email: config.email.provider, demo: config.authDemo });
+  res.json({ ok: true, dwg: dwgAvailable(), db: dbKind, files: useBlob ? 'blob' : 'local', payments: config.payments.provider, email: config.email.provider, demo: config.authDemo });
 });
 
 // ------------------------------------------------------------------ auth
@@ -140,13 +145,14 @@ router.get('/payments/orders/:id', wrap(async (req, res) => {
   res.json({ id: o.id, status: o.status, planName: o.planName, total: o.total });
 }));
 
-// ------------------------------------------------------------------ drawings (DWG only)
+// ------------------------------------------------------------------ drawings (DWG, DXF, vector PDF)
 // 1) validate name/size and tell the browser how to upload (Vercel Blob, or local PUT)
 router.post('/uploads/drawing/start', wrap(async (req, res) => {
   const { name, size } = req.body || {};
-  if (path.extname(String(name || '')).toLowerCase() !== '.dwg') return bad(res, 'ניתן להעלות קובץ DWG בלבד');
+  const kind = kindOf(name);
+  if (!kind) return bad(res, 'ניתן להעלות קובץ DWG, DXF או PDF');
   if (Number(size) > config.maxUploadMb * 1024 * 1024) return bad(res, `הקובץ גדול מ‑${config.maxUploadMb}MB`);
-  res.json(startUpload());
+  res.json(startUpload(kind));
 }));
 
 if (useBlob) {
@@ -161,20 +167,20 @@ if (useBlob) {
   });
 }
 
-// 2) after the upload: check it's a real DWG and register it
+// 2) after the upload: check it's a real DWG / DXF / PDF and register it
 router.post('/uploads/drawing', wrap(async (req, res) => {
   const { path: stored, name } = req.body || {};
   if (!isStoredName(stored)) return bad(res, 'לא נבחר קובץ');
   const file = await readStored(stored);
   if (!file) return bad(res, 'לא נבחר קובץ');
-  const info = inspectDwg(file.head);
+  const kind = kindOf(stored), info = inspectDrawing(file.head, kind);
   if (!info.ok) {
     await removeDrawing(stored);
-    return bad(res, 'הקובץ אינו קובץ DWG תקין');
+    return bad(res, `הקובץ אינו קובץ ${kind.toUpperCase()} תקין`);
   }
   const row = await db.insert('uploads', {
     userId: req.user?.sub || null, originalName: String(name || stored),
-    storedAs: stored, size: file.size, dwg: info.code, version: info.version,
+    storedAs: stored, size: file.size, kind, dwg: info.code, version: info.version,
   });
   res.json({ id: row.id, name: row.originalName, size: row.size, version: info.version });
 }));
@@ -236,6 +242,9 @@ router.post('/uploads/:id/dxf', wrap(async (req, res) => {
   if (!Array.isArray(elements) || !elements.length || elements.length > 500) return bad(res, 'נתוני ההצבה לא תקינים');
   const sheet = req.body?.sheet && typeof req.body.sheet === 'object' ? req.body.sheet : {};
   const out = await exportDxf(row.storedAs, row.detected.scale, pdf ? { items: elements, format: 'pdf', sheet } : elements);
+  if (req.body?.format === 'dwg') {
+    return res.set({ 'Content-Type': 'application/acad', 'Content-Disposition': 'attachment; filename="OMER-PLAN.dwg"' }).send(await dxfToDwg(out));
+  }
   if (pdf) return res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="OMER-PLAN.pdf"' }).send(out);
   res.set({ 'Content-Type': 'application/dxf', 'Content-Encoding': 'gzip', 'Content-Disposition': 'attachment; filename="OMER-PLAN.dxf"' }).send(out);
 }));

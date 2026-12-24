@@ -231,6 +231,7 @@ export default function Rooms({ v }) {
             <>
               <section style={sx("padding:16px;border-bottom:1px solid #EDEBE4")}>
                 <div style={sx(H)}>1. קנה מידה</div>
+                {found.note ? <div style={sx("margin:0 0 8px;padding:8px 10px;background:#FFF4E6;border-inline-start:3px solid #E8590C;font-size:12px")}>{found.note}</div> : null}
                 {uniq('door') ? <div style={sx(SMALL)}><span>רוחב הדלתות בס״מ:</span>{' '}<b dir="ltr">{uniq('door')}</b></div> : null}
                 {uniq('window') ? <div style={sx(SMALL)}><span>רוחב החלונות בס״מ:</span>{' '}<b dir="ltr">{uniq('window')}</b></div> : null}
                 {tries.length ? (

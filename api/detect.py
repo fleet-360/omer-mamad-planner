@@ -1,4 +1,4 @@
-"""POST /api/detect: an uploaded DWG -> the ממ״ד rooms found in it, and a picture of the plan.
+"""POST /api/detect: an uploaded DWG, DXF or vector PDF -> the ממ״ד rooms found in it, and a picture of the whole sheet.
 
 Body: {"path": "<stored name>", "scale": 1, "exp": <ms>, "sig": "..."}, signed by server/services/detect.js: only our own API may call it.
 Answer: {"rooms": [...], "image": {"x", "y", "w", "h", "px"}, "png": "<base64>", "seconds": {...}}
@@ -19,7 +19,12 @@ import ezdxf
 import ezdxf.path
 import ezdxf.recover
 import numpy as np
-from ezdxf import colors
+from ezdxf import bbox, colors
+from ezdxf.addons.drawing import Frontend, RenderContext, layout
+from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration, LineweightPolicy
+from ezdxf.addons.drawing.pymupdf import PyMuPdfBackend
+from ezdxf.math import BoundingBox2d
+import fitz
 from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,7 +34,7 @@ import dxf as D  # noqa: E402
 import rooms as R  # noqa: E402
 
 TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "")
-STORED = re.compile(r"drawings/[A-Za-z0-9_-]+\.dwg" if TOKEN else r"\d+-[0-9a-f]{12}\.dwg")
+STORED = re.compile(r"drawings/[A-Za-z0-9_-]+\.(dwg|dxf|pdf)" if TOKEN else r"\d+-[0-9a-f]{12}\.(dwg|dxf|pdf)")
 TOOL = "dwg2dxf-0.15"  # built for Linux from libredwg-0.15.tar.xz, static; a new build needs a new name and hash
 TOOL_SHA256 = "8da9bf96ca2b322835e0fbcb605ec27899aa06f2e898a1ceed1a6f63cd9db56c"
 MAX_DXF = 300 * 1024 * 1024  # Vercel's /tmp holds 512 MB, the DWG included
@@ -77,6 +82,43 @@ def converter():
     return tool
 
 
+def open_drawing(name, tmp):
+    """The stored drawing as an ezdxf document: a DWG through dwg2dxf, a DXF as it is, a vector PDF redrawn in cm
+    (engine/pdf2dwg.py; its scale is read from the dimension texts, and the architect approves it). -> (doc, note)"""
+    kind = name.rsplit(".", 1)[-1].lower()
+    src = tmp / f"plan.{kind}"
+    load(name, src)
+    if kind == "dwg":
+        return convert(src, tmp), ""
+    if kind == "dxf":
+        try:
+            doc, auditor = ezdxf.recover.readfile(src)
+        except (ezdxf.DXFError, OSError, ValueError, UnicodeError):
+            raise Refused("לא ניתן לקרוא את קובץ ה-DXF")
+        return doc, ""
+    return pdf_drawing(src)
+
+
+def pdf_drawing(src):
+    """A vector PDF -> (doc in cm, note). Its biggest page is the plan; a scan (a picture, no lines) is refused."""
+    import pdf2dwg  # noqa: PLC0415 - only PDF uploads need it
+    try:
+        pdf = fitz.open(src)
+    except (fitz.FileDataError, RuntimeError):
+        raise Refused("לא ניתן לקרוא את קובץ ה-PDF")
+    if pdf.needs_pass:
+        raise Refused("קובץ ה-PDF מוגן בסיסמה")
+    counts = [len(pg.get_cdrawings()) for pg in pdf]
+    best = int(np.argmax(counts)) if counts else 0
+    if not counts or counts[best] < 300:
+        raise Refused("ה-PDF הוא סריקה (תמונה) ולא שרטוט וקטורי. יש להעלות DWG, DXF או PDF שהופק ישירות מתוכנת השרטוט")
+    doc, info = pdf2dwg.to_dxf(str(src), page_no=best, marks=False)
+    note = f"עמוד {best + 1} מתוך {len(pdf)}" if len(pdf) > 1 else ""
+    if not info["scale"].startswith("auto"):
+        note = (note + " · " if note else "") + "קנה המידה לא זוהה מהמידות: הונח 1:50, יש לאשר במדידה"
+    return doc, note
+
+
 def convert(dwg, tmp):
     """DWG -> DXF document. The converter reads a stranger's file, so it gets its own process, folder and time limit."""
     tool = converter()
@@ -119,6 +161,63 @@ def strokes(parts, u):
 
 
 def picture(doc, parts, u, found):
+    """The whole sheet as the architect sees it in CAD: texts, dimensions, blocks, title block, nothing cut off.
+    -> (png bytes, {"x", "y", "w", "h", "px"}). If that drawing fails, the quick picture without texts."""
+    try:
+        return sheet_picture(doc, u, found)
+    except Exception as e:  # noqa: BLE001 - the quick picture still lets the architect work
+        print(f"[detect] full sheet picture failed: {e!r}", file=sys.stderr)
+        return flat_picture(doc, parts, u, found)
+
+
+def extents(msp, found, u):
+    """The drawing's box in its own units: every entity, except one far away from all the rest (a stray point
+    kilometres off would shrink the plan to a dot). -> (x0, y0, x1, y1), ids of the entities left out"""
+    items = [(e, b) for e in msp for b in [bbox.extents([e], fast=True)] if b.has_data]
+    if not items:
+        raise Refused("השרטוט ריק")
+    lo = np.array([(b.extmin.x, b.extmin.y) for _, b in items])
+    hi = np.array([(b.extmax.x, b.extmax.y) for _, b in items])
+    ends = np.vstack([lo, hi])
+    core_lo, core_hi = np.percentile(ends, 1, 0), np.percentile(ends, 99, 0)
+    span = np.maximum(core_hi - core_lo, 1e-6)
+    keep = (lo >= core_lo - span).all(1) & (hi <= core_hi + span).all(1)  # up to a whole plan's width away still counts
+    x0, y0 = lo[keep].min(0)
+    x1, y1 = hi[keep].max(0)
+    for r in found:  # rooms are in cm, y down
+        x0, x1 = min(x0, r["x"] / u), max(x1, (r["x"] + r["w"]) / u)
+        y0, y1 = min(y0, -(r["y"] + r["d"]) / u), max(y1, -r["y"] / u)
+    pad = max(x1 - x0, y1 - y0) * 0.015
+    return (x0 - pad, y0 - pad, x1 + pad, y1 + pad), {id(e) for (e, _), k in zip(items, keep) if not k}
+
+
+def sheet_picture(doc, u, found):
+    msp = doc.modelspace()
+    (x0, y0, x1, y1), stray = extents(msp, found, u)
+    backend = PyMuPdfBackend()
+    config = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR,
+                           lineweight_policy=LineweightPolicy.RELATIVE, lineweight_scaling=0.5)
+    Frontend(RenderContext(doc), backend, config=config).draw_layout(msp, finalize=True, filter_func=lambda e: id(e) not in stray)
+    w_mm = 400.0
+    page = layout.Page(w_mm, w_mm * (y1 - y0) / (x1 - x0), layout.Units.mm, margins=layout.Margins.all(0))
+    pdf = backend.get_pdf_bytes(page, settings=layout.Settings(fit_page=True), render_box=BoundingBox2d([(x0, y0), (x1, y1)]))
+    sheet = fitz.open("pdf", pdf)[0]
+    size = np.array([x1 - x0, y1 - y0]) * u  # cm
+    px = min(2.0, MAX_PX / size.max(), (MAX_AREA / size.prod()) ** 0.5)
+    while True:
+        z = px * size[0] / sheet.rect.width
+        pix = sheet.get_pixmap(matrix=fitz.Matrix(z, z), alpha=False)
+        im = Image.frombytes("RGB", (pix.width, pix.height), pix.samples).quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+        out = io.BytesIO()
+        im.save(out, "PNG", optimize=False, compress_level=6)
+        if len(out.getvalue()) * 4 / 3 < MAX_ANSWER - 300_000 or px < 0.3:
+            break
+        px *= 0.8  # the answer must stay under Vercel's limit
+    return out.getvalue(), {"x": round(float(x0 * u), 2), "y": round(float(-y1 * u), 2), "w": round(float(size[0]), 2),
+                            "h": round(float(size[1]), 2), "px": round(float(pix.width / size[0]), 4)}
+
+
+def flat_picture(doc, parts, u, found):
     """The plan drawn in its own colours on white. Texts are left out. -> (png bytes, {"x", "y", "w", "h", "px"})"""
     layers = {la.dxf.name.lower(): la for la in doc.layers}
 
@@ -183,8 +282,7 @@ def detect(name, scale=1.0):
     t = [time.time()]
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        load(name, tmp / "plan.dwg")
-        doc = convert(tmp / "plan.dwg", tmp)
+        doc, note = open_drawing(name, tmp)
     t.append(time.time())
     u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
     parts = R.flatten(doc)
@@ -192,7 +290,7 @@ def detect(name, scale=1.0):
     t.append(time.time())
     png, image = picture(doc, parts, u, [r for r in found if r["found"]])
     t.append(time.time())
-    return {"scale": scale, "rooms": found, "image": image, "png": base64.b64encode(png).decode(),
+    return {"scale": scale, "rooms": found, "image": image, "note": note, "png": base64.b64encode(png).decode(),
             "seconds": dict(zip(("convert", "rooms", "picture"), np.diff(t).round(1).tolist()))}
 
 
@@ -205,8 +303,7 @@ def export(name, scale, elements):
     D.check(elements)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        load(name, tmp / "plan.dwg")
-        doc = convert(tmp / "plan.dwg", tmp)
+        doc, _ = open_drawing(name, tmp)
     u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
     place = lambda e: (D._num(e.get("x"), -1e7, 1e7) / u, -D._num(e.get("y"), -1e7, 1e7) / u)  # noqa: E731
     D.draw(doc, elements, place, 1 / u)

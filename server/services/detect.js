@@ -1,4 +1,4 @@
-// Finds the ממ״ד rooms of an uploaded drawing: api/detect.py converts the DWG, runs engine/rooms.py and draws the plan.
+// Finds the ממ״ד rooms of an uploaded drawing: api/detect.py reads the DWG / DXF / PDF, runs engine/rooms.py and draws the plan.
 // On Vercel it is a Python function of its own, called with a signed request; locally the same script runs through stdin/stdout.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -65,7 +65,7 @@ export async function detectRooms(stored, scale = 1) {
   return { ...found, picture: await savePicture(stored, Buffer.from(png, 'base64')) };
 }
 
-const pictureName = (stored) => stored.replace(/\.dwg$/, '.png');
+const pictureName = (stored) => stored.replace(/\.(dwg|dxf|pdf)$/, '.png');
 
 async function savePicture(stored, png) {
   const name = pictureName(stored);

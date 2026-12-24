@@ -396,7 +396,7 @@ export default function Wizard({ v }) {
                 <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px")}>
                   {" "}
                   <div style={sx("font-size:13px;font-weight:500;margin-bottom:14px")}>{tx(v.uploadNeed)}</div>
-                  <input ref={v.fileInputRef} type="file" accept=".dwg" multiple hidden onChange={v.onDrawingInput} />
+                  <input ref={v.fileInputRef} type="file" accept=".dwg,.dxf,.pdf" multiple hidden onChange={v.onDrawingInput} />
                   <div className="hv-8" onClick={v.pickFile} onDragOver={v.onDrawingDragOver} onDrop={v.onDrawingDrop} style={sx("border:1.5px dashed #C9C6BC;background:#FBFAF8;padding:46px 24px;text-align:center;cursor:pointer")}>
                     {" "}
                     <div style={sx("width:40px;height:40px;border:2px solid #4C6EF5;margin:0 auto 16px;display:flex;align-items:center;justify-content:center;font-size:19px;color:#4C6EF5")}>
@@ -405,7 +405,7 @@ export default function Wizard({ v }) {
                     {" "}
                     <div style={sx("font-size:15px;font-weight:500;margin-bottom:6px")}>גרור לכאן שרטוטים אדריכליים או בחר קבצים</div>
                     {" "}
-                    <div style={sx("font-size:12.5px;color:#8C8A82")}>DWG בלבד · אפשר כמה קבצים יחד · קנה מידה 1:100 או 1:50 · עד 80MB לקובץ</div>
+                    <div style={sx("font-size:12.5px;color:#8C8A82")}>DWG · DXF · PDF וקטורי (לא סריקה) · אפשר כמה קבצים יחד · עד 80MB לקובץ · ב-PDF מאשרים את קנה המידה במדידה</div>
                     {" "}
                   </div>
                   {v.hasUploadError ? <div style={sx("font-size:11.5px;color:#C2255C;margin-top:8px")}>{tx(v.uploadError)}</div> : null}
@@ -414,7 +414,7 @@ export default function Wizard({ v }) {
                   {v.uploads.map(u => (
                     <div key={u.key} style={sx("margin-top:10px;border:1px solid #DEDCD5;display:flex;align-items:center;gap:14px;padding:14px 16px")}>
                       <div style={sx("width:34px;height:42px;border:1px solid #1A1A17;flex:none;display:flex;align-items:flex-end;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:9px;padding-bottom:4px")}>
-                        DWG
+                        {(u.name.split('.').pop() || 'DWG').toUpperCase()}
                       </div>
                       <div style={sx("flex:1;min-width:0")}>
                         <div style={sx("font-size:13.5px;font-weight:500")}>{tx(u.name)}</div>

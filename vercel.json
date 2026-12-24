@@ -13,7 +13,7 @@
       "maxDuration": 120
     },
     "api/detect.py": {
-      "includeFiles": "{engine/rooms.py,api/dxf.py,api/sheet.py,api/_data/fonts/**}",
+      "includeFiles": "{engine/rooms.py,engine/pdf2dwg.py,engine/engine.py,api/dxf.py,api/sheet.py,api/_data/fonts/**}",
       "maxDuration": 300
     },
     "api/index.js": {

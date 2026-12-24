@@ -41,7 +41,7 @@ function putFile(url, file, onProgress) {
   });
 }
 
-/** DWG upload: server validates name/size -> browser uploads straight to storage -> server checks the DWG signature */
+/** Drawing upload (DWG, DXF or vector PDF): server validates name/size -> browser uploads straight to storage -> server checks the signature */
 async function uploadDrawing(file, onProgress) {
   const meta = { name: file.name, size: file.size };
   const s = await request('/uploads/drawing/start', { method: 'POST', body: meta });
@@ -49,7 +49,7 @@ async function uploadDrawing(file, onProgress) {
   if (s.blob) {
     // Vercel Blob client, loaded only when used (keeps it out of the main bundle)
     const { upload } = await import('@vercel/blob/client');
-    const b = await upload('drawings/drawing.dwg', file, {
+    const b = await upload('drawings/drawing.' + (s.kind || 'dwg'), file, {
       access: 'private',
       handleUploadUrl: BASE + '/uploads/blob',
       contentType: 'application/octet-stream',
