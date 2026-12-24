@@ -64,9 +64,9 @@ async function uploadDrawing(file, onProgress) {
 }
 
 /** The ממ״ד rooms of an uploaded drawing. Takes up to a minute or so; a second request while it runs just waits for it. */
-async function detectRooms(id) {
+async function detectRooms(id, scale) {
   for (let i = 0; i < 60; i++) {
-    const r = await request(`/uploads/${id}/detect`, { method: 'POST' });
+    const r = await request(`/uploads/${id}/detect`, { method: 'POST', body: scale ? { scale } : {} });
     if (r.status === 'done') return r;
     await new Promise((ok) => setTimeout(ok, 5000));
   }
@@ -89,6 +89,14 @@ export const api = {
   uploads: {
     drawing: uploadDrawing,
     detect: detectRooms,
+    get: (id) => request('/uploads/' + id),
+    savePlan: (id, plan) => request(`/uploads/${id}/plan`, { method: 'PUT', body: plan }),
+    /** The picture is fetched with the user's token, so it is handed to <image> as a blob URL. */
+    picture: async (id, scale) => {
+      const res = await fetch(`${BASE}/uploads/${id}/plan.png?s=${scale}`, { headers: token() ? { Authorization: 'Bearer ' + token() } : {} });
+      if (!res.ok) throw new Error('תמונת התוכנית לא נטענה');
+      return URL.createObjectURL(await res.blob());
+    },
   },
   exports: {
     create: (body) => request('/exports', { method: 'POST', body }),

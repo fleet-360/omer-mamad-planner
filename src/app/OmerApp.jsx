@@ -7,7 +7,7 @@ import { api } from '../services/api.js';
 import { t } from './i18n.js';
 import * as flow from './flow.js';
 
-const SCREENS = ['login','signup','plans','projects','wizard','canvas','review','export','library','billing','settings'];
+const SCREENS = ['login','signup','plans','projects','wizard','rooms','canvas','review','export','library','billing','settings'];
 const screenFromHash = () => { const s = location.hash.replace(/^#\/?/, ''); return SCREENS.includes(s) ? s : null; };
 export const MAX_DRAWING_BYTES = 80 * 1024 * 1024;
 const EXPORT_NAME = 'B2-F05-OMER.dxf'; // the demo plan: B2, floor 5, lot 115
@@ -51,6 +51,7 @@ export default class OmerApp extends React.Component {
     loginEmail:'office@arch-studio.co.il', loginPass:'123456789',
     uploads:[{key:'u0', name:'HADAR-B-FLOOR-03.dwg', meta:'4.2MB · 1:50 · 14 שכבות · זוהו 2 גרעיני ממ״ד', status:'ok', pct:100, id:null}], uploadError:'',
     orderId:'OM-261103-0417', busy:false, sendError:'', invoices:null,
+    roomsId:(() => { try { return sessionStorage.getItem('omer-rooms'); } catch(e) { return null; } })(),
     notes:{}, noteOpen:{}, noteState:{}, notesError:''
   };
 
@@ -217,6 +218,16 @@ export default class OmerApp extends React.Component {
       const text = rooms.length === 1 ? 'זוהה ממ״ד אחד' : rooms.length ? 'זוהו '+rooms.length+' ממ״דים' : scale ? 'לא זוהה ממ״ד · קנה המידה כנראה שגוי' : 'לא זוהה ממ״ד';
       patch({finding:false, detected:r, found:text+(check ? ' · לבדיקה: '+check : '')});
     }).catch(e => patch({finding:false, found:e.message || 'הזיהוי לא הצליח'}));
+  }
+  openRooms(id){
+    try { sessionStorage.setItem('omer-rooms', id); } catch(e) {}
+    this.setState({roomsId:id}, () => this.go('rooms'));
+  }
+  /** The rooms screen found again (another scale) or approved: the upload list says so. */
+  roomsFound(id, detected, plan){
+    const n = plan && plan.done ? plan.rooms.filter(r => r.status === 'ok').length : 0, hits = detected.rooms.filter(r => r.found).length;
+    const found = n === 1 ? 'אושר ממ״ד אחד' : n ? 'אושרו '+n+' ממ״דים' : hits === 0 ? 'לא זוהה ממ״ד' : hits === 1 ? 'זוהה ממ״ד אחד' : 'זוהו '+hits+' ממ״דים';
+    this.setState(s => ({uploads:s.uploads.map(u => u.id === id ? {...u, detected, found} : u)}));
   }
   removeDrawing(key){ this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key)})); }
 
@@ -731,7 +742,8 @@ export default class OmerApp extends React.Component {
       onDrawingInput:e => { this.onDrawingFiles(e.target.files); e.target.value = ''; },
       onDrawingDragOver:e => e.preventDefault(),
       onDrawingDrop:e => { e.preventDefault(); this.onDrawingFiles(e.dataTransfer.files); },
-      uploads:S.uploads.map(u => ({...u, statusText:u.status === 'uploading' ? 'מעלה…' : u.found || 'נקרא בהצלחה',
+      roomsId:S.roomsId, roomsFound:(...a) => this.roomsFound(...a),
+      uploads:S.uploads.map(u => ({...u, openRooms:u.id && u.detected ? () => this.openRooms(u.id) : null, statusText:u.status === 'uploading' ? 'מעלה…' : u.found || 'נקרא בהצלחה',
         statusStyle:'font-size:12px;font-weight:500;color:'+(u.status === 'uploading' || u.finding ? acc : !u.found || (u.detected && u.detected.rooms.some(x => x.found)) ? '#2F6F4E' : '#C2255C'), remove:() => this.removeDrawing(u.key)})),
       uploadCount:S.uploads.length+' מתוך '+plansNeeded+' שרטוטים',
       hasUploadError:!!S.uploadError, uploadError:S.uploadError,

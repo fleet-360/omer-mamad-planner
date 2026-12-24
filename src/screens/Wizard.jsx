@@ -421,6 +421,7 @@ export default function Wizard({ v }) {
                         <div style={sx("font-size:11.5px;color:#8C8A82;font-family:'IBM Plex Mono',monospace")}>{tx(u.meta)}</div>
                       </div>
                       <div style={sx(u.statusStyle)}>{tx(u.statusText)}</div>
+                      {u.openRooms ? <button className="hv-1" onClick={u.openRooms} style={sx("height:32px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>בדיקת הממ״דים</button> : null}
                       <button className="hv-5" onClick={u.remove} title="הסרה" style={sx("width:28px;height:28px;background:#fff;border:1px solid #DEDCD5;cursor:pointer;font-size:14px;color:#8C8A82;flex:none")}>✕</button>
                     </div>
                   ))}

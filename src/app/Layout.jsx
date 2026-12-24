@@ -4,6 +4,7 @@ import Signup from '../screens/Signup.jsx';
 import Plans from '../screens/Plans.jsx';
 import Projects from '../screens/Projects.jsx';
 import Wizard from '../screens/Wizard.jsx';
+import Rooms from '../screens/Rooms.jsx';
 import Canvas from '../screens/Canvas.jsx';
 import Review from '../screens/Review.jsx';
 import Export from '../screens/Export.jsx';
@@ -26,6 +27,7 @@ export default function Layout({ v }) {
       {v.isPlans ? <Plans v={v} /> : null}
       {v.isProjects ? <Projects v={v} /> : null}
       {v.isWizard ? <Wizard v={v} /> : null}
+      {v.screen === 'rooms' ? <Rooms v={v} /> : null}
       {v.isCanvas ? <Canvas v={v} /> : null}
       {v.isReview ? <Review v={v} /> : null}
       {v.isExport ? <Export v={v} /> : null}

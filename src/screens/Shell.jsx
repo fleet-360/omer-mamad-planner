@@ -20,7 +20,7 @@ const ITEM_ON = ITEM + "background:#4C6EF5;color:#fff;font-weight:500";
 const ITEM_OFF = ITEM + "background:transparent;color:#A8A69C";
 
 export function Sidebar({ v }) {
-  const active = v.screen === 'wizard' ? 'projects' : v.screen;
+  const active = ['wizard', 'rooms'].includes(v.screen) ? 'projects' : v.screen;
   return (
     <aside style={sx("width:232px;flex:none;position:sticky;top:0;height:100vh;background:#1A1A17;color:#F4F2ED;display:flex;flex-direction:column;padding:18px 12px")}>
       <div style={sx("display:flex;align-items:center;gap:10px;padding:0 6px 18px;border-bottom:1px solid #3A3934")}>
@@ -57,6 +57,7 @@ export function Sidebar({ v }) {
 export function Header({ v }) {
   const s = v.screen;
   const crumbs = s === 'wizard' ? ['פרויקטים', 'פרויקט חדש']
+    : s === 'rooms' ? ['פרויקטים', 'פרויקט חדש', 'אישור ממ״דים']
     : IN_PROJECT.includes(s) ? ['פרויקטים', v.project.name, LABEL[s]]
     : [LABEL[s] || ''];
   return (
@@ -66,7 +67,7 @@ export function Header({ v }) {
           <Fragment key={i}>
             {i ? <span style={sx("color:#C9C6BC")}>/</span> : null}
             {i < crumbs.length - 1
-              ? <button onClick={() => v.go(i === 0 ? 'projects' : 'canvas')} style={sx("border:0;background:none;padding:0;color:#6B6A63;font-size:13.5px;cursor:pointer;font-family:inherit")}>{c}</button>
+              ? <button onClick={() => v.go(i === 0 ? 'projects' : s === 'rooms' ? 'wizard' : 'canvas')} style={sx("border:0;background:none;padding:0;color:#6B6A63;font-size:13.5px;cursor:pointer;font-family:inherit")}>{c}</button>
               : <span style={sx("color:#1A1A17;font-weight:600;overflow:hidden;text-overflow:ellipsis")}>{c}</span>}
           </Fragment>
         ))}

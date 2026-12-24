@@ -11,7 +11,7 @@ import { useBlob } from './drawings.js';
 const LIMIT_MS = 280_000; // the function itself is stopped at 300 seconds
 const fail = (message, status = 422) => Object.assign(new Error(message), { status, expose: true });
 
-function runLocal(stored) {
+function runLocal(stored, scale) {
   return new Promise((resolve, reject) => {
     const py = spawn(process.env.PYTHON || 'python', ['api/detect.py'], {
       cwd: ROOT, timeout: LIMIT_MS, env: { ...process.env, UPLOAD_DIR: config.uploadDir },
@@ -24,25 +24,25 @@ function runLocal(stored) {
       if (err.length) console.error(Buffer.concat(err).toString().trim());
       try { resolve(JSON.parse(Buffer.concat(out).toString('utf8'))); } catch { reject(fail('הזיהוי לא הצליח', 500)); }
     });
-    py.stdin.end(JSON.stringify({ path: stored }));
+    py.stdin.end(JSON.stringify({ path: stored, scale }));
   });
 }
 
-async function runVercel(stored) {
+async function runVercel(stored, scale) {
   const exp = Date.now() + LIMIT_MS;
-  const sig = crypto.createHmac('sha256', config.blobToken).update(`${stored}\n${exp}`).digest('hex');
+  const sig = crypto.createHmac('sha256', config.blobToken).update(`${stored}\n${scale}\n${exp}`).digest('hex');
   const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET; // previews are behind Vercel's own login
   const r = await fetch(`https://${process.env.VERCEL_URL}/api/detect`, {
     method: 'POST', signal: AbortSignal.timeout(LIMIT_MS),
     headers: { 'Content-Type': 'application/json', ...(bypass ? { 'x-vercel-protection-bypass': bypass } : {}) },
-    body: JSON.stringify({ path: stored, exp, sig }),
+    body: JSON.stringify({ path: stored, scale, exp, sig }),
   });
   return r.json();
 }
 
-/** -> { rooms, image, picture (stored name), seconds }; throws an error whose text can be shown */
-export async function detectRooms(stored) {
-  const { error, png, ...found } = await (process.env.VERCEL ? runVercel(stored) : runLocal(stored)).catch((e) => {
+/** -> { scale, rooms, image, picture (stored name), seconds }; throws an error whose text can be shown */
+export async function detectRooms(stored, scale = 1) {
+  const { error, png, ...found } = await (process.env.VERCEL ? runVercel(stored, scale) : runLocal(stored, scale)).catch((e) => {
     console.error('[detect]', e.message);
     throw e.expose ? e : fail('הזיהוי לא הצליח', 500);
   });

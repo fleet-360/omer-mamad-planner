@@ -670,3 +670,85 @@ DWG בלבד · אפשר כמה קבצים יחד · קנה מידה 1:100 או 
 הקובץ גדול מדי לזיהוי	The file is too large to search	Le fichier est trop volumineux pour la recherche
 לא ניתן לקרוא את השרטוט	The drawing cannot be read	Le dessin ne peut pas être lu
 השרטוט ריק	The drawing is empty	Le dessin est vide
+אושר ממ״ד אחד	1 mamad approved	1 mamad approuvé
+אושרו	Approved	Approuvés :
+אישור ממ״דים	Mamad approval	Validation des mamads
+בדיקת הממ״דים	Check the mamads	Vérifier les mamads
+טוען את התוכנית…	Loading the plan…	Chargement du plan…
+תמונת התוכנית לא נטענה	The plan picture did not load	L’image du plan ne s’est pas chargée
+עוד לא הועלתה תוכנית	No plan has been uploaded yet	Aucun plan n’a encore été importé
+להעלאת שרטוט	Upload a drawing	Importer un dessin
+חזרה להעלאה	Back to upload	Retour à l’import
+סיום ואישור	Finish and approve	Terminer et valider
+סימון ממ״ד ידני	Mark a mamad by hand	Marquer un mamad à la main
+גוררים על התוכנית מפינה פנימית אחת של הממ״ד לפינה שמולה	Drag on the plan from one inner corner of the mamad to the opposite one	Glissez sur le plan d’un angle intérieur du mamad à l’angle opposé
+לוחצים על שתי נקודות שהמרחק ביניהן ידוע	Click two points whose distance is known	Cliquez sur deux points dont la distance est connue
+החדר קטן מדי. גוררים מפינה פנימית אחת לפינה שמולה.	The room is too small. Drag from one inner corner to the opposite one.	La pièce est trop petite. Glissez d’un angle intérieur à l’angle opposé.
+הגדלה	Zoom in	Agrandir
+הקטנה	Zoom out	Réduire
+השמירה נכשלה:	Saving failed:	Échec de l’enregistrement :
+1. קנה מידה	1. Scale	1. Échelle
+2. ממ״דים	2. Mamads	2. Mamads
+רוחב הדלתות בס״מ:	Door widths in cm:	Largeur des portes en cm :
+רוחב החלונות בס״מ:	Window widths in cm:	Largeur des fenêtres en cm :
+קנה המידה כנראה שגוי. אפשר לנסות תיקון:	The scale is probably wrong. Try a correction:	L’échelle est probablement incorrecte. Essayez une correction :
+קנה המידה אושר	Scale approved	Échelle validée
+קנה המידה לא תקין	The scale is not valid	L’échelle n’est pas valide
+האם המידות נכונות? אם לא, מודדים מרחק ידוע ורושמים את המידה האמיתית.	Are the sizes right? If not, measure a known distance and enter its real length.	Les dimensions sont-elles justes ? Sinon, mesurez une distance connue et saisissez sa longueur réelle.
+המידות נכונות	The sizes are right	Dimensions justes
+מדידה על התוכנית	Measure on the plan	Mesurer sur le plan
+נמדדו בס״מ:	Measured in cm:	Mesuré en cm :
+המידה האמיתית בס״מ	Real length in cm	Longueur réelle en cm
+זיהוי מחדש מוחק את התיקונים והאישורים שנעשו.	Searching again deletes the corrections and approvals made so far.	Une nouvelle recherche efface les corrections et validations déjà faites.
+תיקון וזיהוי מחדש	Correct and search again	Corriger et relancer
+לא זוהה ממ״ד. אפשר לתקן את קנה המידה או לסמן ממ״ד ידנית.	No mamad found. Correct the scale or mark a mamad by hand.	Aucun mamad trouvé. Corrigez l’échelle ou marquez un mamad à la main.
+יש הערות מהזיהוי	There are notes from the search	La recherche a laissé des remarques
+כיתובי ממ״ד בלי חדר שזוהה:	Mamad labels without a room found:	Libellés de mamad sans pièce trouvée :
+סימון ידני	Marked by hand	Marqué à la main
+קירות חוץ	Outside walls	Murs extérieurs
+קיר עליון	Top wall	Mur du haut
+קיר תחתון	Bottom wall	Mur du bas
+קיר ימני	Right wall	Mur de droite
+קיר שמאלי	Left wall	Mur de gauche
+דלת וחלונות	Door and windows	Porte et fenêtres
+סוג הפתח	Opening type	Type d’ouverture
+מחיקת הפתח	Delete the opening	Supprimer l’ouverture
+רוחב הפתח	Opening width	Largeur de l’ouverture
+מרחק מהפינה	Distance from the corner	Distance de l’angle
+מהפינה השמאלית	from the left corner	depuis l’angle gauche
+מהפינה העליונה	from the top corner	depuis l’angle du haut
+הוספת דלת	Add a door	Ajouter une porte
+הוספת חלון	Add a window	Ajouter une fenêtre
+כיס חלון	Window pocket	Poche de fenêtre
+אישור הממ״ד	Approve the mamad	Valider le mamad
+זה לא ממ״ד	Not a mamad	Pas un mamad
+מחיקת הסימון	Delete the mark	Supprimer le marquage
+החזרה לבדיקה	Back to checking	Remettre à vérifier
+לפני אישור ממ״ד צריך לאשר את קנה המידה.	Approve the scale before approving a mamad.	Validez l’échelle avant de valider un mamad.
+בוחרים ממ״ד ברשימה או על התוכנית.	Choose a mamad in the list or on the plan.	Choisissez un mamad dans la liste ou sur le plan.
+חסרה דלת	The door is missing	La porte manque
+לא סומן חלון	No window is marked	Aucune fenêtre n’est marquée
+מידות החדר לא סבירות	The room size is not plausible	Les dimensions de la pièce sont improbables
+פתח חורג מהקיר	An opening goes past the end of the wall	Une ouverture dépasse le mur
+שני פתחים חופפים	Two openings overlap	Deux ouvertures se chevauchent
+דק מהצפוי	thinner than expected	plus mince que prévu
+דלתות:	Doors:	Portes :
+חלונות:	Windows:	Fenêtres :
+רוחב דלת לא סביר: לבדוק קנה מידה	Door width not plausible: check the scale	Largeur de porte improbable : vérifiez l’échelle
+לבדוק קנה מידה: אולי פי	Check the scale: maybe times	Vérifiez l’échelle : peut-être fois
+לפי המידה בשרטוט	by the dimension on the drawing	selon la cote du dessin
+זוהה	found	trouvé
+חדר בצורת L: לאשר את הפינה החסרה	L-shaped room: confirm the missing corner	Pièce en L : confirmez l’angle manquant
+קיר חסר	a wall is missing	un mur manque
+קיר לא רציף	a wall is not continuous	un mur n’est pas continu
+מידות חדר לא סבירות	room size not plausible	dimensions de pièce improbables
+לא נמצאו קירות מלאים	no solid walls found	aucun mur plein trouvé
+השרטוט עוד לא נבדק	The drawing has not been searched yet	Le dessin n’a pas encore été analysé
+נתוני הממ״דים לא תקינים	The mamad data is not valid	Les données des mamads ne sont pas valides
+לבדיקה	To check	À vérifier
+רוחב	Width	Largeur
+אורך	Length	Longueur
+דלת	Door	Porte
+חלון	Window	Fenêtre
+שינוי	Change	Modifier
+קיר	Wall	Mur

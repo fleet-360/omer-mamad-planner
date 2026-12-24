@@ -1,7 +1,8 @@
 """POST /api/detect: an uploaded DWG -> the ממ״ד rooms found in it, and a picture of the plan.
 
-Body: {"path": "<stored name>", "exp": <ms>, "sig": "..."}, signed by server/services/detect.js: only our own API may call it.
+Body: {"path": "<stored name>", "scale": 1, "exp": <ms>, "sig": "..."}, signed by server/services/detect.js: only our own API may call it.
 Answer: {"rooms": [...], "image": {"x", "y", "w", "h", "px"}, "png": "<base64>", "seconds": {...}}
+"scale" corrects a drawing whose units are wrong: 0.5 when everything in it measures twice its real size.
 Rooms are what engine/rooms.py returns, in cm, y down. The picture covers x..x+w, y..y+h in the same cm, px pixels per cm.
 DWG -> DXF is LibreDWG's dwg2dxf (GPLv3), run as a separate program and not kept in the repo: $DWG2DXF locally;
 on Vercel it is fetched from the private Blob store (TOOL) and run only if its SHA-256 is the one written here.
@@ -9,6 +10,7 @@ Locally `echo '{"path": "<name>"}' | python api/detect.py` does the same, on the
 """
 import base64, hashlib, hmac, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
 from http.server import BaseHTTPRequestHandler
+from collections import Counter
 from pathlib import Path
 
 import ezdxf
@@ -27,7 +29,7 @@ STORED = re.compile(r"drawings/[A-Za-z0-9_-]+\.dwg" if TOKEN else r"\d+-[0-9a-f]
 TOOL = "dwg2dxf-0.15"  # built for Linux from libredwg-0.15.tar.xz, static; a new build needs a new name and hash
 TOOL_SHA256 = "8da9bf96ca2b322835e0fbcb605ec27899aa06f2e898a1ceed1a6f63cd9db56c"
 MAX_DXF = 300 * 1024 * 1024  # Vercel's /tmp holds 512 MB, the DWG included
-MAX_PX = 4000
+MAX_PX, MAX_AREA = 8000, 24e6  # of the picture
 
 
 class Refused(ValueError):
@@ -135,15 +137,16 @@ def picture(doc, parts, u, found):
     for r in found:
         lo, hi = np.minimum(lo, (r["x"] - 100, r["y"] - 100)), np.maximum(hi, (r["x"] + r["w"] + 100, r["y"] + r["d"] + 100))
     lo, size = np.floor(lo), np.ceil(hi - np.floor(lo))
-    px = min(2.0, MAX_PX / size.max())
+    px = min(2.0, MAX_PX / size.max(), (MAX_AREA / size.prod()) ** 0.5)
     im = Image.new("RGB", tuple(np.maximum(size * px, 1).astype(int).tolist()), "white")
-    draw = ImageDraw.Draw(im)
+    draw, shown = ImageDraw.Draw(im), []
     for e, rings in areas:
         pts = [(r - lo) * px for r in rings]
         a, b = np.vstack(pts).min(0), np.vstack(pts).max(0)
         if (b < 0).any() or (a > im.size).any():
             continue
         fill = colour(e) if e.dxf.solid_fill else (225, 225, 225)
+        shown.append(fill)
         if len(pts) == 1:
             draw.polygon(pts[0].ravel().tolist(), fill=fill)
             continue
@@ -159,25 +162,32 @@ def picture(doc, parts, u, found):
         p = (p - lo) * px
         if (p.max(0) >= 0).all() and (p.min(0) <= im.size).all():
             draw.line(np.clip(p, -20000, 20000).ravel().tolist(), fill=colour(e))
+            shown.append(colour(e))
     out = io.BytesIO()
-    im.quantize(64, dither=Image.Dither.NONE).save(out, "PNG", optimize=True)
+    used = Counter(shown).most_common(254)  # the drawing's own colours, so that white paper stays white
+    flat = [v for c in [(255, 255, 255), (0, 0, 0)] + [c for c, _ in used] for v in c]
+    palette = Image.new("P", (1, 1))
+    palette.putpalette(flat + [255] * (768 - len(flat)))
+    im.quantize(palette=palette, dither=Image.Dither.NONE).save(out, "PNG", optimize=True)
     return out.getvalue(), {"x": int(lo[0]), "y": int(lo[1]), "w": int(size[0]), "h": int(size[1]), "px": round(float(px), 4)}
 
 
-def detect(name):
+def detect(name, scale=1.0):
+    if not 0.01 <= scale <= 100:
+        raise Refused("קנה המידה לא תקין")
     t = [time.time()]
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         load(name, tmp / "plan.dwg")
         doc = convert(tmp / "plan.dwg", tmp)
     t.append(time.time())
-    u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0)
+    u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
     parts = R.flatten(doc)
-    found = R.rooms(doc, parts=parts)
+    found = R.rooms(doc, scale, parts=parts)
     t.append(time.time())
     png, image = picture(doc, parts, u, [r for r in found if r["found"]])
     t.append(time.time())
-    return {"rooms": found, "image": image, "png": base64.b64encode(png).decode(),
+    return {"scale": scale, "rooms": found, "image": image, "png": base64.b64encode(png).decode(),
             "seconds": dict(zip(("convert", "rooms", "picture"), np.diff(t).round(1).tolist()))}
 
 
@@ -193,7 +203,7 @@ def answer(run):
 
 
 def signed(b):
-    want = hmac.new(TOKEN.encode(), f"{b['path']}\n{b['exp']}".encode(), hashlib.sha256).hexdigest()
+    want = hmac.new(TOKEN.encode(), f"{b['path']}\n{b['scale']}\n{b['exp']}".encode(), hashlib.sha256).hexdigest()
     return bool(TOKEN) and hmac.compare_digest(want, str(b["sig"])) and int(b["exp"]) > time.time() * 1000
 
 
@@ -205,7 +215,7 @@ class handler(BaseHTTPRequestHandler):
             ok = signed(body)
         except (ValueError, TypeError, KeyError):
             ok = False
-        status, out = answer(lambda: detect(body["path"])) if ok else (403, b'{"error": "forbidden"}')
+        status, out = answer(lambda: detect(body["path"], float(body["scale"]))) if ok else (403, b'{"error": "forbidden"}')
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(out)))
@@ -214,6 +224,7 @@ class handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    status, out = answer(lambda: detect(json.loads(sys.stdin.buffer.read())["path"]))
+    ask = json.loads(sys.stdin.buffer.read())
+    status, out = answer(lambda: detect(ask["path"], float(ask.get("scale", 1))))
     sys.stdout.buffer.write(out)
     sys.exit(0 if status == 200 else 2 if status == 422 else 1)

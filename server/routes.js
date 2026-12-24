@@ -10,6 +10,7 @@ import { paymentProvider } from './services/payments/index.js';
 import { sendEmail, notifyOffice } from './services/email/index.js';
 import { useBlob, startUpload, blobUploadToken, readStored, removeDrawing, saveLocal, inspectDwg, isStoredName, isLocalName } from './services/drawings.js';
 import { detectRooms, readPicture } from './services/detect.js';
+import { cleanPlan } from './services/plan.js';
 
 export const router = express.Router();
 
@@ -185,17 +186,34 @@ const DETECT_MS = 300_000;
 router.post('/uploads/:id/detect', wrap(async (req, res) => {
   const row = await ownUpload(req);
   if (!row) return bad(res, 'not found', 404);
-  if (row.detected) return res.json({ status: 'done', ...row.detected });
+  const scale = req.body?.scale === undefined ? row.detected?.scale ?? 1 : Number(req.body.scale);
+  if (!(scale >= 0.01 && scale <= 100)) return bad(res, 'קנה המידה לא תקין');
+  if (row.detected?.scale === scale) return res.json({ status: 'done', ...row.detected });
   if (Date.now() - (row.detectingSince || 0) < DETECT_MS) return res.status(202).json({ status: 'running' });
   await db.update('uploads', row.id, { detectingSince: Date.now() });
   try {
-    const detected = await detectRooms(row.storedAs);
-    await db.update('uploads', row.id, { detected, detectingSince: 0 });
+    const detected = await detectRooms(row.storedAs, scale);
+    await db.update('uploads', row.id, { detected, plan: null, detectingSince: 0 }); // another scale: what was approved no longer holds
     res.json({ status: 'done', ...detected });
   } catch (e) {
     await db.update('uploads', row.id, { detectingSince: 0 });
     throw e;
   }
+}));
+router.get('/uploads/:id', wrap(async (req, res) => {
+  const row = await ownUpload(req);
+  if (!row) return bad(res, 'not found', 404);
+  res.json({ id: row.id, name: row.originalName, detected: row.detected || null, plan: row.plan || null });
+}));
+// 4) what the architect approved, corrected, rejected or marked by hand (src/screens/Rooms.jsx)
+router.put('/uploads/:id/plan', wrap(async (req, res) => {
+  const row = await ownUpload(req);
+  if (!row) return bad(res, 'not found', 404);
+  if (!row.detected) return bad(res, 'השרטוט עוד לא נבדק', 409);
+  const plan = cleanPlan(req.body, row.detected.scale);
+  if (!plan) return bad(res, 'נתוני הממ״דים לא תקינים');
+  await db.update('uploads', row.id, { plan });
+  res.json({ plan });
 }));
 router.get('/uploads/:id/plan.png', wrap(async (req, res) => {
   const row = await ownUpload(req);
