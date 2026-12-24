@@ -2,7 +2,7 @@
 import React from 'react';
 import Layout from './Layout.jsx';
 import { CAT, ROOMS, MARKS, STEP_OF, MAMADS, STEPS, meta } from './catalog.js';
-import { check, propose, required, snap, ceilingOf } from './rules.js';
+import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf } from './rules.js';
 import { api } from '../services/api.js';
 import { t } from './i18n.js';
 import * as flow from './flow.js';
@@ -255,7 +255,7 @@ export default class OmerApp extends React.Component {
         this.setState(s => ({placed:[...s.placed, this.land({id:'m'+s.nextId, t:d.t, x:p.x, y:p.y, manual:true})], nextId:s.nextId+1}));
       }
     }
-    if(d && d.kind === 'marker') this.setState(s => ({placed:s.placed.map(m => m.id === d.id ? this.land(m) : m)}));
+    if(d && d.kind === 'marker') this.setState(s => ({placed:s.placed.map(m => m.id === d.id && (m.x !== d.x0 || m.y !== d.y0) ? {...this.land(m), manual:true} : m)}));
     if(d) this.setState({drag:null, dragXY:null});
   }
 
@@ -264,11 +264,28 @@ export default class OmerApp extends React.Component {
     const {q, f} = this.state, c = ceilingOf(f);
     return {needs:required({hvac:q.hvac, sprinkler:this.state.settings.autoSpr}), ceiling:c.cm, assumed:c.assumed};
   }
-  /** One apartment: the fixed marks (Omer, sprinkler) plus the computed pipes and cable passage. */
-  autoApt(a){
-    const o = this.ruleOpts(), fixed = MARKS.filter(m => m.apt === a && o.needs.includes(m.t));
-    const p = propose(ROOMS[a], {fixed, ...o});
-    return {placed:[...fixed, ...p.placed].map(({t, x, y}) => ({t, x, y, apt:a, step:STEP_OF[t]})), blocked:p.blocked};
+  /** What the architect put or dragged by hand in this apartment (Omer apart): it never moves by itself. */
+  byHand(a){ return this.state.placed.filter(p => p.apt === a && p.manual && p.t !== 'omer'); }
+  /** Up to 3 places for the Omer, best first; none when this AC method has no Omer. */
+  omerPlaces(a, hand){
+    const o = this.ruleOpts();
+    return o.needs.includes('omer') ? proposeOmer(ROOMS[a], {fixed:hand, ceiling:o.ceiling}) : [];
+  }
+  /** One apartment: the Omer (the given place, or the first proposal), then the pipes and cable passage around it. */
+  autoApt(a, hand = [], omer = this.omerPlaces(a, hand)[0]){
+    const o = this.ruleOpts(), byHand = t => hand.some(h => h.t === t);
+    const fixed = [...(omer ? [{t:'omer', x:omer.x, y:omer.y}] : []), ...MARKS.filter(m => m.apt === a && m.t !== 'omer' && o.needs.includes(m.t) && !byHand(m.t))];
+    const p = propose(ROOMS[a], {fixed:[...hand, ...fixed], ...o});
+    const missing = o.needs.includes('omer') && !omer ? [{t:'omer', name:'התקן עומר', why:'מיקום על קיר הממ״ד'}] : [];
+    return {placed:[...fixed, ...p.placed].map(({t, x, y}) => ({t, x, y, apt:a, step:STEP_OF[t]})), blocked:[...missing, ...p.blocked]};
+  }
+  /** The architect picks another place for the Omer: the automatic elements are arranged again around it. */
+  pickOmer(a, place){
+    const hand = this.byHand(a), r = this.autoApt(a, hand, place), k = Date.now();
+    this.setState(s => ({
+      apt:{...s.apt, [a]:'pending'}, blocked:{...s.blocked, [a]:r.blocked}, hover:null,
+      placed:[...s.placed.filter(p => p.apt !== a), ...hand, ...r.placed.map((p,i) => ({id:'o'+a+i+k, ...p}))]
+    }));
   }
   /** On drop: the element belongs to the nearer apartment, and lands on its wall when it is close to one. */
   land(m){ const apt = m.x > 500 ? 'A' : 'B'; return snap(ROOMS[apt], {...m, apt}); }
@@ -441,7 +458,7 @@ export default class OmerApp extends React.Component {
         style:'position:absolute;left:'+lx+'%;top:'+ty+'%;margin-left:-19px;margin-top:-19px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;cursor:grab;z-index:'+(hovered?12:10)+';touch-action:none;animation:fadeIn .28s ease both',
         dotStyle:dot(c.color, 24, 11)+';box-shadow:0 0 0 '+(hovered?'4px rgba(76,110,245,.22)':'2px #fff')+';transition:box-shadow .15s',
         labelStyle:'position:absolute;top:32px;left:50%;transform:translateX(-50%);background:#1A1A17;color:#fff;padding:2px 6px;font-family:IBM Plex Mono,monospace;font-size:9px;white-space:nowrap;pointer-events:none',
-        down:e => { e.stopPropagation(); const p = this.toSvg(e.clientX, e.clientY); this.setState({drag:{kind:'marker', id:m.id, ox:m.x - p.x, oy:m.y - p.y}, hover:null}); },
+        down:e => { e.stopPropagation(); const p = this.toSvg(e.clientX, e.clientY); this.setState({drag:{kind:'marker', id:m.id, ox:m.x - p.x, oy:m.y - p.y, x0:m.x, y0:m.y}, hover:null}); },
         enter:e => {
           clearTimeout(this._ht);
           const r = e.currentTarget.getBoundingClientRect();
@@ -532,9 +549,32 @@ export default class OmerApp extends React.Component {
       ...(checksOf[a].every(c => c.level > -1) ? [{icon:'✓', level:1, text:'אין בדיקה חוסמת'}] : [])
     ];
 
+    // ---- the Omer: up to 3 proposed places per apartment, the chosen one marked
+    const INTO = {N:[0,1], S:[0,-1], W:[1,0], E:[-1,0]};
+    const omerOf = {A:null, B:null};
+    if(S.autoPhase === 'result') ['A','B'].forEach(a => {
+      const places = S.apt[a] === 'running' ? [] : this.omerPlaces(a, this.byHand(a)), now = S.placed.filter(p => p.apt === a && p.t === 'omer');
+      if(!places.length) return;
+      const list = places.map((p,i) => ({...p, num:i+1, on:now.some(m => Math.hypot(m.x - p.x, m.y - p.y) < 1.5), pick:() => this.pickOmer(a, p)}));
+      omerOf[a] = {list, manual:now.length > 0 && !list.some(p => p.on)};
+    });
+    const omerColor = meta('omer').color;
+    const taken = S.placed.map(m => ({x:m.x, y:m.y})); // where a circle already stands
+    const omerSpots = ['A','B'].flatMap(a => (omerOf[a] && S.apt[a] === 'pending' ? omerOf[a].list : []).filter(p => !p.on).map(p => {
+      // the circle stands off the wall, at the first distance that is clear of the others
+      const [dx,dy] = INTO[p.wall], at = d => ({x:p.x + dx*d, y:p.y + dy*d});
+      const {x, y} = at([30, 45, 60, 75, 90, 15].find(d => taken.every(o => Math.hypot(o.x - at(d).x, o.y - at(d).y) >= 27)) || 30);
+      taken.push({x, y});
+      return {num:p.num, pick:p.pick, title:'הצעה '+p.num+' לעומר: '+OMER_LABEL[p.kind], line:{x1:p.x, y1:p.y, x2:x, y2:y}, color:omerColor,
+        style:'position:absolute;left:'+(x/10)+'%;top:'+(y/6.4)+'%;margin-left:-11px;margin-top:-11px;width:22px;height:22px;padding:0;border-radius:50%;border:2px dashed '+omerColor+';background:#fff;color:#1A1A17;font-size:11px;font-weight:600;line-height:1;cursor:pointer;z-index:11;touch-action:none'};
+    }));
+
     const resultApts = ['A','B'].map(a => {
-      const st = S.apt[a];
+      const st = S.apt[a], omer = omerOf[a];
       return {
+        omer:omer && {manual:omer.manual, list:omer.list.map(p => ({num:p.num, label:OMER_LABEL[p.kind], warn:p.warns.length > 0, on:p.on, pick:p.pick, title:[p.why, ...p.warns].join(' · '),
+          style:'display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:4px 9px;text-align:start;font-size:12px;cursor:pointer;color:#1A1A17;background:'+(p.on ? '#F7F8FF' : '#fff')+';border:1px solid '+(p.on ? acc : '#DEDCD5'),
+          numStyle:dot(p.on ? omerColor : '#8C8A82', 18, 10)})), why:omer.list.filter(p => p.on).map(p => p.why)[0]},
         name:aptName(a), badge:a === 'A' ? '3א' : '3ב', meta:countIn(a)+' אלמנטים · ממ״ד 369/285',
         cardStyle:'border:1px solid '+(st === 'approved' ? '#CFE3D6' : st === 'rejected' ? '#F0D3DE' : '#DEDCD5')+';background:'+(st === 'approved' ? '#FAFDFB' : '#fff')+';padding:13px 14px',
         badgeStyle:dot(st === 'approved' ? '#2F6F4E' : st === 'rejected' ? '#C2255C' : acc, 26, 11),
@@ -709,7 +749,7 @@ export default class OmerApp extends React.Component {
         go:() => this.set('layer', k)
       })),
       undo:() => this.setState(s => ({placed:s.placed.slice(0,-1)})),
-      markers, palette, aptStatusList, scanZones, aptBadges,
+      markers, omerSpots, palette, aptStatusList, scanZones, aptBadges,
       paletteDocked:S.vDraw === 'a', paletteFloating:S.vDraw === 'b',
       placedCount:S.placed.length,
       statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · שחרר לנעילה') : 'גרור אלמנט מהסרגל · גלגלת לזום · גרירת רקע להזזה · מעבר על אלמנט לפרט מוגדל',

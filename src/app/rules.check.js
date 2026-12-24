@@ -44,15 +44,30 @@ assert.deepEqual(warns([at('omer', 'N', 200)], only), ['inner']);
 assert.deepEqual([fails([at('omer', 'S', 54)], only), warns([at('omer', 'S', 54)], only)], [[], ['opening']]);
 // proposing the Omer: facing the block wall behind the room first (Oren's own mark here is at 178), never on the window's wall,
 // and a place with a warning only after the ones without
-const B2 = { ...A, walls: { ...A.walls, W: { ...A.walls.W, behind: [[57, 68], [165, 186]] } } };
-for (const room of [A, B2, mirror(A)]) {
+const plain = { ...A, walls: Object.fromEntries(Object.entries(A.walls).map(([w, v]) => [w, { ...v, behind: undefined }])) };
+for (const room of [A, ROOMS.B, plain]) {
   const list = proposeOmer(room), windowWall = Object.keys(room.walls).find(w => (room.walls[w].openings || []).some(o => o.type === 'window'));
   assert.equal(list.length, 3);
   assert.ok(list.every(c => c.wall !== windowWall && c.why));
   assert.deepEqual(list.map(c => c.warns.length > 0), [false, false, true]);
   for (const c of list) assert.deepEqual(check(room, [at('omer', c.wall, c.s, room)], only).filter(x => x.level < 0), []);
 }
-assert.deepEqual([proposeOmer(B2)[0].wall, proposeOmer(B2)[0].s, proposeOmer(B2)[0].kind], ['W', 176, 'block']);
+for (const [k, room] of Object.entries(ROOMS)) {
+  const [first] = proposeOmer(room), oren = MARKS.find(m => m.t === 'omer' && m.apt === k);
+  assert.equal(first.kind, 'block');
+  assert.ok(Math.hypot(first.x - oren.x, first.y - oren.y) * room.k <= 5);
+}
+// every place offered for the Omer leaves room for the rest, for every AC method that has one
+for (const room of Object.values(ROOMS)) for (const hvac of ['מיני מרכזי + עילי בממ״ד', 'מזגן בודד']) for (const c of proposeOmer(room)) {
+  const needs = required({ hvac }), fixed = [{ t: 'omer', x: c.x, y: c.y }], p = propose(room, { needs, fixed });
+  assert.deepEqual([p.blocked, check(room, [...fixed, ...p.placed], { needs }).filter(x => x.level < 0)], [[], []]);
+}
+// a pipe put by hand stays the only one of its kind, and the other is placed to suit it
+{
+  const hand = at('vent_in', 'N', 340), got = propose(A, { needs: ['vent_in', 'vent_out'], fixed: [hand] }).placed;
+  assert.deepEqual(got.map(e => e.t), ['vent_out']);
+  assert.deepEqual(fails([hand, ...got], only), []);
+}
 // a ceiling too low for the 8" pipes above the door: they go elsewhere, never over it
 const low = propose(A, { needs: required({ hvac: 'מיני מרכזי' }), ceiling: 240 }).placed.find(e => e.t === 'ac8');
 assert.ok(low && !(low.wall === 'S' && low.s < 144));

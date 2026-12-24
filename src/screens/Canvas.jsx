@@ -82,6 +82,16 @@ export default function Canvas({ v }) {
                 </Fragment>
               ))}
               {" "}
+              {/* The other places proposed for the Omer: a dashed circle, click to move it there */}
+              {(v.omerSpots || []).length ? (
+                <svg viewBox="0 0 1000 640" preserveAspectRatio="none" style={sx("position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:9")}>
+                  {v.omerSpots.map((o, i) => <line key={i} {...o.line} stroke={o.color} strokeWidth="2" />)}
+                </svg>
+              ) : null}
+              {(v.omerSpots || []).map((o, i) => (
+                <button key={i} onPointerDown={e => e.stopPropagation()} onClick={o.pick} title={tx(o.title)} aria-label={tx(o.title)} style={sx(o.style)}>{o.num}</button>
+              ))}
+              {" "}
               {v.autoRunning ? (
                 <>
                   {" "}
@@ -421,6 +431,23 @@ export default function Canvas({ v }) {
                             {" "}
                           </div>
                         </div>
+                        {" "}
+                        {a.omer ? (
+                          <div role="group" aria-label={tx("מיקום העומר")} style={sx("display:flex;flex-direction:column;gap:5px;margin-bottom:11px")}>
+                            <div style={sx("display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600")}>
+                              <span>{tx("מיקום העומר")}</span>
+                              {a.omer.manual ? <span style={sx("font-weight:500;color:#6B6A63")}>{tx("מיקום ידני")}</span> : null}
+                            </div>
+                            {a.omer.list.map(o => (
+                              <button key={o.num} className="hv-5" onClick={o.pick} aria-pressed={o.on} title={tx(o.title)} style={sx(o.style)}>
+                                <span style={sx(o.numStyle)}>{o.num}</span>
+                                <span style={sx("flex:1")}>{tx(o.label)}</span>
+                                {o.warn ? <span style={sx("color:#B84300;font-weight:500")}>{tx("עם אזהרה")}</span> : null}
+                              </button>
+                            ))}
+                            {a.omer.why ? <div style={sx("font-size:11.5px;color:#6B6A63;line-height:1.45")}>{tx(a.omer.why)}</div> : null}
+                          </div>
+                        ) : null}
                         {" "}
                         <div style={sx("display:flex;flex-direction:column;gap:5px;margin-bottom:11px")}>
                           {(a.notes || []).map((n, i12) => (

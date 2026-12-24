@@ -43,7 +43,7 @@ const r = Math.round;
 export function mirror(room, over) {
   const flip = ([a, b]) => [room.w - b, room.w - a];
   const h = w => ({ ...w, ext: (w.ext || []).map(flip), openings: (w.openings || []).map(o => { const [from, to] = flip([o.from, o.to]); return { ...o, from, to }; }),
-    leaf: w.leaf && flip(w.leaf) });
+    leaf: w.leaf && flip(w.leaf), behind: w.behind && w.behind.map(flip) });
   return { ...room, ...over, walls: { N: h(room.walls.N), S: h(room.walls.S), W: room.walls.E, E: room.walls.W } };
 }
 
@@ -144,7 +144,7 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
 
 /**
  * Propose positions for the pipes and the cable passage, around what is already fixed.
- * Omer is never chosen here: which corner it is measured from is still the architect's (or Oren's) decision.
+ * Omer is not chosen here: see proposeOmer, whose places a person picks from.
  * -> {placed: [{t, x, y}], blocked: [{t, name, why}]}
  */
 export function propose(room, { fixed = [], needs = required(), ceiling = DEFAULT_CEILING, step = 5 } = {}) {
@@ -173,7 +173,9 @@ export function propose(room, { fixed = [], needs = required(), ceiling = DEFAUL
 
   single('ac8', fromDoor); // above the door when the ceiling allows it: the tightest one goes first
   if (needs.includes('vent_in') && needs.includes('vent_out')) {
-    const a = options('vent_in'), b = options('vent_out');
+    // a pipe that is already there (put by hand) is the only option for its kind
+    const have = t => { const e = taken.find(x => x.t === t); return e && { ok: [{ ...e, warns: 0 }], why: {} }; };
+    const hadIn = have('vent_in'), hadOut = have('vent_out'), a = hadIn || options('vent_in'), b = hadOut || options('vent_out');
     let win = null;
     for (const i of a.ok) for (const o of b.ok) {
       if (pairProblems(room, i, o).length) continue;
@@ -182,7 +184,8 @@ export function propose(room, { fixed = [], needs = required(), ceiling = DEFAUL
       const score = Math.hypot(ix - ox, iy - oy) + (isExt(room, i.wall, i.s) ? 2000 * extShare(room, i.wall) : 0) - (i.warns + o.warns) * 5000;
       if (!win || score > win.score) win = { i, o, score };
     }
-    if (win) { put(win.i); put(win.o); }
+    if (hadIn && hadOut) { /* both by hand: check() says what is wrong, if anything */ }
+    else if (win) { if (!hadIn) put(win.i); if (!hadOut) put(win.o); }
     else for (const [t, x] of [['vent_in', a], ['vent_out', b]]) if (!x.ok.length || (a.ok.length && b.ok.length)) blocked.push({ t, name: NAME[t], why: x.ok.length ? TITLE.inout : reason(x.why) });
   }
   single('cable', fromDoor);
@@ -197,6 +200,8 @@ const OMER_WHY = {
   corner: 'סמוך לפינה, במרחק המותר מהקיר הניצב',
   edge: 'בקצה הדלת או מעליה',
 };
+/** The same, in a few words, for a button. */
+export const OMER_LABEL = { block: 'מול קיר ניצב', body: '115 ס״מ מהפינה', beside: 'ליד הדלת', corner: 'סמוך לפינה', edge: 'מעל קצה הדלת' };
 export const OMER_ORDER = ['block', 'body', 'beside', 'corner', 'edge'];
 
 /**
@@ -204,7 +209,7 @@ export const OMER_ORDER = ['block', 'body', 'beside', 'corner', 'edge'];
  * first; the last seat goes to the best place that needs a warning (such as above the door), if there is one.
  * `room.walls[w].behind` = walls that meet this one from the other side ([from, to]), as engine/rooms.py returns them.
  * Never on the window's wall (Oren never does), and on an outside wall only when nothing else is left.
- * -> [{wall, s, kind, why, warns: [text]}]
+ * -> [{wall, s, x, y, kind, why, warns: [text]}]
  */
 export function proposeOmer(room, { fixed = [], ceiling = DEFAULT_CEILING, count = 3, order = OMER_ORDER, apart = 40 } = {}) {
   const taken = fixed.filter(e => e.t !== 'sprinkler' && e.t !== 'omer').map(e => ({ t: e.t, ...nearest(room, e.x, e.y) }));
@@ -232,7 +237,7 @@ export function proposeOmer(room, { fixed = [], ceiling = DEFAULT_CEILING, count
   take(clean, warned.length ? count - 1 : count);
   take(warned, count);
   take(clean, count);
-  return out.map(({ wall, s, kind, why, warns }) => ({ wall, s, kind, why, warns }));
+  return out.map(({ wall, s, kind, why, warns }) => ({ wall, s, kind, why, warns, ...toPlan(room, { wall, s }) }));
 }
 
 /**

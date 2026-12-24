@@ -17,13 +17,14 @@ export const MAMADS = { A:{x:794, y:158.9, w:140.5, h:110}, B:{x:47.8, y:158.9, 
 // door 70 wide, 18 from the corner; window 100 wide, 53 from the corner, with its sliding-shutter pocket.
 // The laundry screen behind the first 69 cm of the inner side wall counts as outside.
 const ROOM_A = { x0:791.9, y0:158.9, k:2.65, w:380, d:296, area:10.5, walls:{
-  N:{ ext:[[0,380]] },
+  N:{ ext:[[0,380]], behind:[[132,142]] },
   E:{ ext:[[0,296]], openings:[{type:'pocket', from:43, to:143, top:210},{type:'window', from:143, to:243, top:210}] },
-  S:{ openings:[{type:'door', from:19, to:89, top:200}] },
-  W:{ ext:[[0,69]], leaf:[221,296] }
+  S:{ openings:[{type:'door', from:19, to:89, top:200}], behind:[[107,118]] },
+  W:{ ext:[[0,69]], leaf:[221,296], behind:[[57,68],[165,186]] } // behind = walls meeting it from the other side (engine/rooms.py)
 } };
 export const ROOMS = { A:ROOM_A, B:mirror(ROOM_A, {x0:47.9}) };
-// Omer: where Oren Skurnik marked it on this plan (facing the centre of the perpendicular block wall).
+// Omer: where Oren Skurnik marked it on this plan (facing the centre of the perpendicular block wall). Not placed on
+// the canvas: proposeOmer chooses, and rules.check.js holds its first choice against this mark.
 // Sprinkler: illustration only. All the rest is computed by rules.js.
 export const MARKS = [
   {t:'omer', apt:'A', x:791.9, y:226},{t:'omer', apt:'B', x:191.3, y:226},
