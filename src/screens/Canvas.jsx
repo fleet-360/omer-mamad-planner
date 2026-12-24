@@ -536,6 +536,7 @@ export default function Canvas({ v }) {
         </div>
         <div style={sx("height:30px;flex:none;background:#fff;border-top:1px solid #DEDCD5;display:flex;align-items:center;gap:16px;padding:0 16px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8C8A82")}>
           <span>{tx(v.statusHint)}</span>
+          {v.saved ? <span data-placement-saved>{v.saved}</span> : null}
           <span style={sx("flex:1")} />
           <span>
             {"אלמנטים: "}

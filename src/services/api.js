@@ -91,6 +91,7 @@ export const api = {
     detect: detectRooms,
     get: (id) => request('/uploads/' + id),
     savePlan: (id, plan) => request(`/uploads/${id}/plan`, { method: 'PUT', body: plan }),
+    savePlacement: (id, placement) => request(`/uploads/${id}/placement`, { method: 'PUT', body: placement }),
     /** The picture is fetched with the user's token, so it is handed to <image> as a blob URL. */
     picture: async (id, scale) => {
       const res = await fetch(`${BASE}/uploads/${id}/plan.png?s=${scale}`, { headers: token() ? { Authorization: 'Bearer ' + token() } : {} });
@@ -99,6 +100,12 @@ export const api = {
     },
   },
   exports: {
+    /** The uploaded drawing itself with the placed elements on it, as a DXF file (Blob). Up to a minute or so. */
+    plan: async (id, body) => {
+      const res = await fetch(`${BASE}/uploads/${id}/dxf`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: 'Bearer ' + token() } : {}) }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `שגיאת שרת (${res.status})`);
+      return res.blob();
+    },
     create: (body) => request('/exports', { method: 'POST', body }),
     /** The placed elements drawn on the plan, as a DXF file (Blob). */
     dxf: async (body) => {

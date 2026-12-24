@@ -39,10 +39,23 @@ def _sizes(dim):
 
 def build(body):
     elements = body.get("elements")
-    if not isinstance(elements, list) or len(elements) > MAX_ELEMENTS:
-        raise ValueError("elements must be a list of at most %d items" % MAX_ELEMENTS)
+    check(elements)
     with gzip.open(BASE, "rt", encoding="utf-8") as fh:
         doc = ezdxf.read(fh)
+    draw(doc, elements, lambda e: to_cm(_num(e.get("x"), -50, 1050), _num(e.get("y"), -50, 690)))
+    out = io.StringIO()
+    doc.write(out)
+    return out.getvalue().encode("utf-8")
+
+
+def check(elements):
+    if not isinstance(elements, list) or len(elements) > MAX_ELEMENTS:
+        raise ValueError("elements must be a list of at most %d items" % MAX_ELEMENTS)
+
+
+def draw(doc, elements, place, k=1.0):
+    """Each element on its own OMER- layer. place(e) = its centre in the drawing; k = drawing units per cm.
+    "turn": true = on a wall that runs up and down the sheet (api/detect.py)."""
     msp = doc.modelspace()
     for e in elements:
         code = re.sub(r"[^A-Z0-9-]", "", str(e.get("code", "")).upper())[:24] or "OM-EL"
@@ -51,22 +64,21 @@ def build(body):
         rgb = tuple(int(color[i:i + 2], 16) for i in (1, 3, 5)) if re.fullmatch(r"#[0-9A-Fa-f]{6}", color) else (229, 34, 55)
         if layer not in doc.layers:
             doc.layers.add(layer).rgb = rgb
-        cx, cy = to_cm(_num(e.get("x"), -50, 1050), _num(e.get("y"), -50, 690))
+        cx, cy = place(e)
         count, size = _sizes(str(e.get("dim", "")))
+        size, turn = [v * k for v in size], e.get("turn") is True
         attr = {"layer": layer}
         if e.get("shape") == "rect":
-            w, h = size[0], size[-1]
+            w, h = (size[-1], size[0]) if turn else (size[0], size[-1])
             msp.add_lwpolyline([(cx - w / 2, cy - h / 2), (cx + w / 2, cy - h / 2), (cx + w / 2, cy + h / 2), (cx - w / 2, cy + h / 2)], close=True, dxfattribs=attr)
         else:
-            r, gap = size[0] / 2, 40
+            r, gap = size[0] / 2, 40 * k
             for i in range(count):  # e.g. 2 x 8" pipes side by side, 60 cm between centres
-                msp.add_circle((cx + (i - (count - 1) / 2) * (2 * r + gap), cy), r, dxfattribs=attr)
-        msp.add_line((cx - 15, cy), (cx + 15, cy), dxfattribs=attr)  # centre mark
-        msp.add_line((cx, cy - 15), (cx, cy + 15), dxfattribs=attr)
-        msp.add_text(code, height=8, dxfattribs=attr).set_placement((cx + 18, cy + 6))
-    out = io.StringIO()
-    doc.write(out)
-    return out.getvalue().encode("utf-8")
+                off = (i - (count - 1) / 2) * (2 * r + gap)
+                msp.add_circle((cx, cy + off) if turn else (cx + off, cy), r, dxfattribs=attr)
+        msp.add_line((cx - 15 * k, cy), (cx + 15 * k, cy), dxfattribs=attr)  # centre mark
+        msp.add_line((cx, cy - 15 * k), (cx, cy + 15 * k), dxfattribs=attr)
+        msp.add_text(code, height=8 * k, dxfattribs=attr).set_placement((cx + 18 * k, cy + 6 * k))
 
 
 class handler(BaseHTTPRequestHandler):

@@ -768,4 +768,7 @@ B2 · תוכנית לדוגמה	B2 · sample plan	B2 · plan d’exemple
 סיכום ההצבה ואישור ממ״דים	Placement summary and mamad approval	Récapitulatif du placement et validation des mamads
 הממ״ד אושר	Mamad approved	Mamad validé
 הממ״ד נדחה — נדרש תכנון מחדש	Mamad rejected. Needs to be redesigned	Mamad refusé. À reprendre
-הפקת קובץ על תוכנית שהועלתה עוד לא זמינה	Exporting a file for an uploaded plan is not available yet	L’export d’un plan importé n’est pas encore disponible
+הקובץ גדול מדי להפקה	The file is too large to export	Le fichier est trop volumineux pour l’export
+נתוני ההצבה לא תקינים	The placement data is not valid	Les données de placement ne sont pas valides
+יש ממ״דים שההצבה בהם עוד לא אושרה	Some mamads still have an unapproved placement	Le placement de certains mamads n’est pas encore validé
+כל ההצבות נדחו	All placements were rejected	Tous les placements ont été refusés

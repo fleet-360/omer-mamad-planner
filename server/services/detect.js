@@ -11,7 +11,8 @@ import { useBlob } from './drawings.js';
 const LIMIT_MS = 280_000; // the function itself is stopped at 300 seconds
 const fail = (message, status = 422) => Object.assign(new Error(message), { status, expose: true });
 
-function runLocal(stored, scale) {
+/** -> what the Python side answered, as bytes: JSON, or a gzipped DXF. `elements` is a JSON text, or nothing */
+function runLocal(stored, scale, elements) {
   return new Promise((resolve, reject) => {
     const py = spawn(process.env.PYTHON || 'python', ['api/detect.py'], {
       cwd: ROOT, timeout: LIMIT_MS, env: { ...process.env, UPLOAD_DIR: config.uploadDir },
@@ -22,30 +23,42 @@ function runLocal(stored, scale) {
     py.on('error', reject);
     py.on('close', () => {
       if (err.length) console.error(Buffer.concat(err).toString().trim());
-      try { resolve(JSON.parse(Buffer.concat(out).toString('utf8'))); } catch { reject(fail('הזיהוי לא הצליח', 500)); }
+      resolve(Buffer.concat(out));
     });
-    py.stdin.end(JSON.stringify({ path: stored, scale }));
+    py.stdin.end(JSON.stringify({ path: stored, scale, elements }));
   });
 }
 
-async function runVercel(stored, scale) {
+async function runVercel(stored, scale, elements) {
   const exp = Date.now() + LIMIT_MS;
-  const sig = crypto.createHmac('sha256', config.blobToken).update(`${stored}\n${scale}\n${exp}`).digest('hex');
+  const sig = crypto.createHmac('sha256', config.blobToken).update(`${stored}\n${scale}\n${exp}\n${elements || ''}`).digest('hex');
   const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET; // previews are behind Vercel's own login
   const r = await fetch(`https://${process.env.VERCEL_URL}/api/detect`, {
     method: 'POST', signal: AbortSignal.timeout(LIMIT_MS),
     headers: { 'Content-Type': 'application/json', ...(bypass ? { 'x-vercel-protection-bypass': bypass } : {}) },
-    body: JSON.stringify({ path: stored, scale, exp, sig }),
+    body: JSON.stringify({ path: stored, scale, elements, exp, sig }),
   });
-  return r.json();
+  return Buffer.from(await r.arrayBuffer());
+}
+
+const run = (...a) => (process.env.VERCEL ? runVercel(...a) : runLocal(...a));
+const failed = (text) => (e) => {
+  console.error('[detect]', e.message);
+  throw e.expose ? e : fail(text, 500);
+};
+
+/** The drawing itself with the placed elements on it -> a gzipped DXF. elements: see api/detect.py */
+export async function exportDxf(stored, scale, elements) {
+  const out = await run(stored, scale, JSON.stringify(elements)).catch(failed('ההפקה נכשלה'));
+  if (out[0] === 0x1f && out[1] === 0x8b) return out;
+  let error;
+  try { ({ error } = JSON.parse(out.toString('utf8'))); } catch { /* not ours: a timeout page, or nothing */ }
+  throw fail(error || 'ההפקה נכשלה', error ? 422 : 500);
 }
 
 /** -> { scale, rooms, image, picture (stored name), seconds }; throws an error whose text can be shown */
 export async function detectRooms(stored, scale = 1) {
-  const { error, png, ...found } = await (process.env.VERCEL ? runVercel(stored, scale) : runLocal(stored, scale)).catch((e) => {
-    console.error('[detect]', e.message);
-    throw e.expose ? e : fail('הזיהוי לא הצליח', 500);
-  });
+  const { error, png, ...found } = await run(stored, scale).then((b) => JSON.parse(b.toString('utf8'))).catch(failed('הזיהוי לא הצליח'));
   if (error) throw fail(error);
   return { ...found, picture: await savePicture(stored, Buffer.from(png, 'base64')) };
 }

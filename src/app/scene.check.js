@@ -1,7 +1,8 @@
 // node src/app/scene.check.js
 import assert from 'node:assert/strict';
-import { DEMO, fromPlan, nearestRoom, focusOn } from './scene.js';
+import { DEMO, fromPlan, nearestRoom, focusOn, toCm } from './scene.js';
 import { check, propose, proposeOmer, required, snap } from './rules.js';
+import { cleanPlacement } from '../../server/services/placement.js';
 
 const W = (o = {}) => ({ thick: 25, ext: [], openings: [], holes: [], behind: [], ...o });
 const walls = { N: W({ ext: [[0, 350]] }), E: W({ ext: [[0, 300]], openings: [{ type: 'window', from: 100, to: 200, top: null }] }), S: W({ openings: [{ type: 'door', from: 20, to: 100, top: null }] }), W: W() };
@@ -23,4 +24,11 @@ const view = { W: 900, H: 700, sheetW: 800, left: 340 }, f = focusOn(s, ['r1'], 
 const px = (x) => 450 + f.pan.x + (x - 500) * 0.8 * f.zoom, py = (y) => 350 + f.pan.y + (y - s.h / 2) * 0.8 * f.zoom;
 assert.ok(Math.abs(px(125 + 43.75 / 2) - (340 + 560 / 2)) < 0.01 && Math.abs(py(125 + 37.5 / 2) - 350) < 0.01);
 assert.ok(px(125) > 340 && px(168.75) < 900 && py(125) > 0 && py(162.5) < 700);
+// the export gets real cm on the plan, and knows which wall the element is on
+const cm = toCm(s, [{ t: 'omer', apt: 'r1', x: 125, y: 140 }, { t: 'omer', apt: 'r1', x: 140, y: 125 }], () => ({ code: 'OM-UNIT' }));
+assert.deepEqual(cm.map((e) => [e.x, e.y, e.turn]), [[500, 1320, true], [620, 1200, false]]);
+// what the server keeps of a placement
+const plan = { rooms: [{ id: 'r1', status: 'ok' }, { id: 'r2', status: 'no' }] }, el = { t: 'omer', apt: 'r1', x: 1, y: 2 };
+assert.deepEqual(cleanPlacement({ placed: [{ ...el, evil: 1 }], apt: { r1: 'approved', r9: 'approved' }, result: true }, plan), { placed: [el], apt: { r1: 'approved' }, blocked: { r1: [] }, result: true });
+for (const bad of [{}, { placed: [{ ...el, apt: 'r2' }] }, { placed: [{ ...el, t: 'x' }] }, { placed: [{ ...el, x: 1e9 }] }, { placed: [{ ...el, x: '1' }] }]) assert.equal(cleanPlacement(bad, plan), null);
 console.log('scene ok');

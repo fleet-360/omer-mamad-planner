@@ -6,9 +6,11 @@ Answer: {"rooms": [...], "image": {"x", "y", "w", "h", "px"}, "png": "<base64>",
 Rooms are what engine/rooms.py returns, in cm, y down. The picture covers x..x+w, y..y+h in the same cm, px pixels per cm.
 DWG -> DXF is LibreDWG's dwg2dxf (GPLv3), run as a separate program and not kept in the repo: $DWG2DXF locally;
 on Vercel it is fetched from the private Blob store (TOOL) and run only if its SHA-256 is the one written here.
+With "elements" (a JSON text: [{"code", "color", "shape", "dim", "turn", "x", "y"}], x/y in the same cm, y down) the answer is
+instead the drawing itself as a gzipped DXF, in its own units and coordinates, with the elements added on OMER- layers.
 Locally `echo '{"path": "<name>"}' | python api/detect.py` does the same, on the uploads folder.
 """
-import base64, hashlib, hmac, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
+import base64, gzip, hashlib, hmac, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
 from http.server import BaseHTTPRequestHandler
 from collections import Counter
 from pathlib import Path
@@ -22,6 +24,8 @@ from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "engine"))
+sys.path.insert(0, str(ROOT / "api"))
+import dxf as D  # noqa: E402
 import rooms as R  # noqa: E402
 
 TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "")
@@ -29,6 +33,7 @@ STORED = re.compile(r"drawings/[A-Za-z0-9_-]+\.dwg" if TOKEN else r"\d+-[0-9a-f]
 TOOL = "dwg2dxf-0.15"  # built for Linux from libredwg-0.15.tar.xz, static; a new build needs a new name and hash
 TOOL_SHA256 = "8da9bf96ca2b322835e0fbcb605ec27899aa06f2e898a1ceed1a6f63cd9db56c"
 MAX_DXF = 300 * 1024 * 1024  # Vercel's /tmp holds 512 MB, the DWG included
+MAX_ANSWER = 4_300_000  # Vercel refuses an answer above 4.5 MB
 MAX_PX, MAX_AREA = 8000, 24e6  # of the picture
 
 
@@ -191,40 +196,69 @@ def detect(name, scale=1.0):
             "seconds": dict(zip(("convert", "rooms", "picture"), np.diff(t).round(1).tolist()))}
 
 
-def answer(run):
+def export(name, scale, elements):
+    """The uploaded drawing with the placed elements, as a gzipped DXF. -> bytes"""
+    D.check(elements)
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        load(name, tmp / "plan.dwg")
+        doc = convert(tmp / "plan.dwg", tmp)
+    u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
+    D.draw(doc, elements, lambda e: (D._num(e.get("x"), -1e7, 1e7) / u, -D._num(e.get("y"), -1e7, 1e7) / u), 1 / u)
+    styles = doc.rootdict.get("ACAD_TABLESTYLE")
+    if styles is not None and not doc.query("ACAD_TABLE"):  # the converter writes a broken one; AutoCAD makes its own
+        for name, style in list(styles.items()):
+            styles.discard(name)
+            if not isinstance(style, str):
+                doc.objects.delete_entity(style)
+    out = io.StringIO()
+    doc.write(out)
+    packed = gzip.compress(out.getvalue().encode(doc.output_encoding, "dxfreplace"), 6)
+    if len(packed) > MAX_ANSWER:
+        raise Refused("הקובץ גדול מדי להפקה")
+    return packed
+
+
+def answer(run, failed="הזיהוי לא הצליח"):
     """-> (http status, body)"""
     try:
-        return 200, json.dumps(run(), ensure_ascii=False, default=lambda o: o.item()).encode()
+        out = run()
+        return 200, out if isinstance(out, bytes) else json.dumps(out, ensure_ascii=False, default=lambda o: o.item()).encode()
     except Refused as ex:
         return 422, json.dumps({"error": str(ex)}, ensure_ascii=False).encode()
     except Exception as ex:  # the details go to the log, not to the browser
         print(f"[detect] {type(ex).__name__}: {ex}", file=sys.stderr)
-        return 500, json.dumps({"error": "הזיהוי לא הצליח"}, ensure_ascii=False).encode()
+        return 500, json.dumps({"error": failed}, ensure_ascii=False).encode()
 
 
 def signed(b):
-    want = hmac.new(TOKEN.encode(), f"{b['path']}\n{b['scale']}\n{b['exp']}".encode(), hashlib.sha256).hexdigest()
+    want = hmac.new(TOKEN.encode(), f"{b['path']}\n{b['scale']}\n{b['exp']}\n{b.get('elements', '')}".encode(), hashlib.sha256).hexdigest()
     return bool(TOKEN) and hmac.compare_digest(want, str(b["sig"])) and int(b["exp"]) > time.time() * 1000
+
+
+def work(b):
+    if b.get("elements"):
+        return answer(lambda: export(b["path"], float(b.get("scale", 1)), json.loads(b["elements"])), "ההפקה נכשלה")
+    return answer(lambda: detect(b["path"], float(b.get("scale", 1))))
 
 
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             n = int(self.headers.get("content-length") or 0)
-            body = json.loads(self.rfile.read(n)) if 0 < n < 2000 else {}
+            body = json.loads(self.rfile.read(n)) if 0 < n < 300_000 else {}
             ok = signed(body)
         except (ValueError, TypeError, KeyError):
             ok = False
-        status, out = answer(lambda: detect(body["path"], float(body["scale"]))) if ok else (403, b'{"error": "forbidden"}')
+        status, out = work(body) if ok else (403, b'{"error": "forbidden"}')
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", "application/gzip" if status == 200 and body.get("elements") else "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(out)))
         self.end_headers()
         self.wfile.write(out)
 
 
 if __name__ == "__main__":
-    ask = json.loads(sys.stdin.buffer.read())
-    status, out = answer(lambda: detect(ask["path"], float(ask.get("scale", 1))))
+    status, out = work(json.loads(sys.stdin.buffer.read()))
     sys.stdout.buffer.write(out)
     sys.exit(0 if status == 200 else 2 if status == 422 else 1)

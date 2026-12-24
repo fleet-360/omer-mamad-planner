@@ -9,8 +9,9 @@ import { PLANS, quote } from './plans.js';
 import { paymentProvider } from './services/payments/index.js';
 import { sendEmail, notifyOffice } from './services/email/index.js';
 import { useBlob, startUpload, blobUploadToken, readStored, removeDrawing, saveLocal, inspectDwg, isStoredName, isLocalName } from './services/drawings.js';
-import { detectRooms, readPicture } from './services/detect.js';
+import { detectRooms, exportDxf, readPicture } from './services/detect.js';
 import { cleanPlan } from './services/plan.js';
+import { cleanPlacement } from './services/placement.js';
 
 export const router = express.Router();
 
@@ -193,7 +194,7 @@ router.post('/uploads/:id/detect', wrap(async (req, res) => {
   await db.update('uploads', row.id, { detectingSince: Date.now() });
   try {
     const detected = await detectRooms(row.storedAs, scale);
-    await db.update('uploads', row.id, { detected, plan: null, detectingSince: 0 }); // another scale: what was approved no longer holds
+    await db.update('uploads', row.id, { detected, plan: null, placement: null, detectingSince: 0 }); // another scale: what was approved no longer holds
     res.json({ status: 'done', ...detected });
   } catch (e) {
     await db.update('uploads', row.id, { detectingSince: 0 });
@@ -203,7 +204,7 @@ router.post('/uploads/:id/detect', wrap(async (req, res) => {
 router.get('/uploads/:id', wrap(async (req, res) => {
   const row = await ownUpload(req);
   if (!row) return bad(res, 'not found', 404);
-  res.json({ id: row.id, name: row.originalName, detected: row.detected || null, plan: row.plan || null });
+  res.json({ id: row.id, name: row.originalName, detected: row.detected || null, plan: row.plan || null, placement: row.placement || null });
 }));
 // 4) what the architect approved, corrected, rejected or marked by hand (src/screens/Rooms.jsx)
 router.put('/uploads/:id/plan', wrap(async (req, res) => {
@@ -212,8 +213,28 @@ router.put('/uploads/:id/plan', wrap(async (req, res) => {
   if (!row.detected) return bad(res, 'השרטוט עוד לא נבדק', 409);
   const plan = cleanPlan(req.body, row.detected.scale);
   if (!plan) return bad(res, 'נתוני הממ״דים לא תקינים');
-  await db.update('uploads', row.id, { plan });
+  // the rooms are being changed: what was placed on the old ones no longer holds
+  await db.update('uploads', row.id, { plan, ...(plan.done ? {} : { placement: null }) });
   res.json({ plan });
+}));
+// 5) what was placed in the approved rooms (src/app/scene.js), and the drawing with it as DXF
+router.put('/uploads/:id/placement', wrap(async (req, res) => {
+  const row = await ownUpload(req);
+  if (!row) return bad(res, 'not found', 404);
+  if (!row.plan?.done) return bad(res, 'קודם צריך לאשר את הממ״דים בתוכנית', 409);
+  const placement = cleanPlacement(req.body || {}, row.plan);
+  if (!placement) return bad(res, 'נתוני ההצבה לא תקינים');
+  await db.update('uploads', row.id, { placement });
+  res.json({ ok: true });
+}));
+router.post('/uploads/:id/dxf', wrap(async (req, res) => {
+  const row = await ownUpload(req);
+  if (!row) return bad(res, 'not found', 404);
+  if (!row.plan?.done) return bad(res, 'קודם צריך לאשר את הממ״דים בתוכנית', 409);
+  const elements = req.body?.elements;
+  if (!Array.isArray(elements) || !elements.length || elements.length > 500) return bad(res, 'נתוני ההצבה לא תקינים');
+  const dxf = await exportDxf(row.storedAs, row.detected.scale, elements);
+  res.set({ 'Content-Type': 'application/dxf', 'Content-Encoding': 'gzip', 'Content-Disposition': 'attachment; filename="OMER-PLAN.dxf"' }).send(dxf);
 }));
 router.get('/uploads/:id/plan.png', wrap(async (req, res) => {
   const row = await ownUpload(req);

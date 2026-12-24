@@ -84,6 +84,13 @@ def test_dxf_export():
             assert False, bad
         except ValueError:
             pass
+    # on an uploaded drawing: its own units (here twice the real size), and turned on an up-and-down wall
+    import ezdxf
+    doc = ezdxf.new()
+    dxf.draw(doc, [{"code": "OM-UNIT", "shape": "rect", "dim": "340/240", "turn": True}, {"code": "OM-AC8-D", "shape": "circle", "dim": "2×Ø200", "turn": True}], lambda e: (100, -50), 2)
+    box = [p[:2] for p in doc.query("LWPOLYLINE")[0].get_points()]
+    assert max(x for x, _ in box) - min(x for x, _ in box) == 48 and max(y for _, y in box) - min(y for _, y in box) == 68
+    assert [(c.dxf.center.x, c.dxf.center.y, c.dxf.radius) for c in doc.query("CIRCLE")] == [(100, -110, 20), (100, 10, 20)]
 
 
 def test_rooms_on_plan_b2():

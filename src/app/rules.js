@@ -68,7 +68,8 @@ export function toPlan(room, pos) {
   const [x, y] = point(room, pos);
   return { x: room.x0 + x / room.k, y: room.y0 + y / room.k };
 }
-function nearest(room, x, y) {
+/** The wall nearest to a point of the plan: {wall, s, off (cm)}. */
+export function nearest(room, x, y) {
   const px = (x - room.x0) * room.k, py = (y - room.y0) * room.k;
   return WALLS.flatMap(wall => parts(room, wall).map(p => [wall, p])).map(([wall, p]) => {
     const end = p.b < wallLen(room, wall) ? p.b - 0.01 : p.b; // still on this part, not on the next one

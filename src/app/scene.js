@@ -2,6 +2,7 @@
 // an uploaded drawing with the rooms the architect approved (src/app/plan.js). Pure functions, no React.
 // The sheet is always 1000 units wide and `h` high. Self-check: node src/app/scene.check.js
 import { ROOMS, MAMADS, MARKS } from './catalog.js';
+import { nearest as nearestWall } from './rules.js';
 
 export const DEMO = {
   id: null, img: '/plans/b2-floor5.jpg', h: 640, m: 1, keys: ['A', 'B'], rooms: ROOMS, boxes: MAMADS, marks: MARKS,
@@ -18,7 +19,7 @@ export function fromPlan(id, file, image, plan, img) {
   const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : 'ממ״ד ') + r.id.slice(1);
   const box = (r) => ({ x: (r.x - image.x) / k, y: (r.y - image.y) / k, w: r.w / k, h: r.d / k });
   return {
-    id, file, img, h: image.h / k, m: DEMO_K / k, keys: ok.map((r) => r.id), boxes: by(box), name: by(name),
+    id, file, img, x0: image.x, y0: image.y, k, h: image.h / k, m: DEMO_K / k, keys: ok.map((r) => r.id), boxes: by(box), name: by(name),
     short: by((r) => (r.by === 'manual' ? '+' : '') + r.id.slice(1)), size: by((r) => Math.round(r.w) + '/' + Math.round(r.d)),
     // concrete face to concrete face: a little more than the net area, so the rule for 12 m² applies slightly early
     rooms: by((r) => ({ x0: box(r).x, y0: box(r).y, k, w: r.w, d: r.d, area: (r.w * r.d - (r.notch ? r.notch.w * r.notch.d : 0)) / 1e4, walls: r.walls, ...(r.notch ? { notch: r.notch } : {}) })),
@@ -31,6 +32,14 @@ function middle(r, b) {
   if (!n) return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
   const cut = (n.d / r.d) * b.h, top = n.corner[0] === 'N';
   return { x: b.x + b.w / 2, y: top ? b.y + (cut + b.h) / 2 : b.y + (b.h - cut) / 2 };
+}
+
+/** Placed elements as the DXF export wants them: cm on the plan, y down, and turned when their wall runs up and down. */
+export function toCm(scene, placed, meta) {
+  return placed.map((p) => {
+    const c = meta(p.t), n = nearestWall(scene.rooms[p.apt], p.x, p.y);
+    return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, turn: n.off <= 10 && (n.wall === 'W' || n.wall === 'E'), x: scene.x0 + p.x * scene.k, y: scene.y0 + p.y * scene.k };
+  });
 }
 
 /** The room an element dropped at (x, y) belongs to: the nearest one. */

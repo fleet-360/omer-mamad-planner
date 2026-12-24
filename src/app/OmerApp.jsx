@@ -2,7 +2,7 @@
 import React from 'react';
 import Layout from './Layout.jsx';
 import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
-import { DEMO, blank, fromPlan, nearestRoom, focusOn } from './scene.js';
+import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm } from './scene.js';
 import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf } from './rules.js';
 import { api } from '../services/api.js';
 import { t } from './i18n.js';
@@ -49,7 +49,7 @@ export default class OmerApp extends React.Component {
     drag:null, dragXY:null,
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     apt:{A:'idle', B:'idle'},
-    scene:DEMO, sceneNote:'', plans:JSON.parse(stored('omer-plans') || '[]'), // the plan on the drawing screen; the uploaded plans whose rooms are approved
+    scene:DEMO, sceneNote:'', saved:'', plans:JSON.parse(stored('omer-plans') || '[]'), // the plan on the drawing screen; the uploaded plans whose rooms are approved
     layer:'all', exportDone:false,
     settings:{autoSpr:true, keepLayers:true, mm:true},
     // ---- חיבור לשרת (לא משנה את הנראות)
@@ -98,6 +98,22 @@ export default class OmerApp extends React.Component {
       T.forEach(t => { delete f['ec'+(s.ecN-1)+t]; });
       return {f, ecN:s.ecN - 1};
     }, () => this.saveDraft());
+  }
+  componentDidUpdate(_, was){
+    // what stands on an uploaded plan is saved a moment after every change
+    const S = this.state, same = ['placed','apt','blocked','autoPhase'].every(k => S[k] === was[k]);
+    if(same || !S.scene.id || !S.scene.keys.length || S.scene !== was.scene || S.autoPhase === 'running' || (S.drag && S.drag.kind === 'marker')) return;
+    clearTimeout(this._ps);
+    this._ps = setTimeout(() => this.savePlacement(), 700);
+  }
+  savePlacement(){
+    clearTimeout(this._ps); this._ps = 0;
+    const {scene, placed, blocked, apt, autoPhase} = this.state;
+    if(!scene.id || !scene.keys.length) return;
+    this.setState({saved:'שומר…'});
+    // one at a time, so an older state never lands on a newer one
+    this._pq = (this._pq || Promise.resolve()).then(() => api.uploads.savePlacement(scene.id, {placed:placed.map(({t, apt, x, y, manual}) => ({t, apt, x, y, manual})), blocked, apt, result:autoPhase === 'result'}))
+      .then(() => this.setState({saved:'נשמר'})).catch(e => this.setState({saved:'השמירה נכשלה: '+e.message}));
   }
   componentWillUnmount(){
     window.removeEventListener('pointermove', this._mv);
@@ -249,6 +265,7 @@ export default class OmerApp extends React.Component {
       const {scene} = this.state;
       if(scene.id !== id) return;
       if(ready) { this.openPlan(id); return; }
+      clearTimeout(this._ps); this._ps = 0;
       this._turn = (this._turn || 0) + 1; clearInterval(this._t); clearInterval(this._c);
       this.setState({scene:blank(id, scene.file), sceneNote:NOT_APPROVED, placed:[], blocked:{}, apt:{}, autoPhase:'idle'});
     });
@@ -258,11 +275,12 @@ export default class OmerApp extends React.Component {
     const S = this.state, turn = this._turn = (this._turn || 0) + 1;
     this._work = this._work || {};
     clearInterval(this._t); clearInterval(this._c); clearTimeout(this._nx);
+    if(this._ps) this.savePlacement();
     if(S.scene.keys.length && S.autoPhase !== 'running' && !(S.scene.id && !S.plans.some(p => p.id === S.scene.id)))
       this._work[S.scene.id] = {scene:S.scene, placed:S.placed, blocked:S.blocked, apt:S.apt, autoPhase:S.autoPhase, resultHidden:S.resultHidden};
     store('omer-plan', id);
     const show = (scene, work, note = '') => turn === this._turn && this.setState({
-      scene, sceneNote:note, placed:[], blocked:{}, autoPhase:'idle', autoStep:0, resultHidden:false, hover:null, drag:null, exportDone:false, exportError:'',
+      scene, sceneNote:note, saved:'', placed:[], blocked:{}, autoPhase:'idle', autoStep:0, resultHidden:false, hover:null, drag:null, exportDone:false, exportError:'',
       apt:Object.fromEntries(scene.keys.map(k => [k, 'idle'])), zoom:1, pan:{x:0,y:0}, ...work
     }, () => { if(scene.id && scene.keys.length) this.focusRooms(scene.keys); });
     if(!id || this._work[id]) { const w = this._work[id] || {}; show(w.scene || DEMO, w); return; }
@@ -276,7 +294,8 @@ export default class OmerApp extends React.Component {
         store('omer-plans', JSON.stringify(plans));
         return {plans};
       });
-      show(fromPlan(id, row.name, row.detected.image, row.plan, img));
+      const kept = row.placement;
+      show(fromPlan(id, row.name, row.detected.image, row.plan, img), kept && {placed:kept.placed.map((p,i) => ({id:'s'+i, step:STEP_OF[p.t], ...p})), apt:kept.apt, blocked:kept.blocked, autoPhase:kept.result ? 'result' : 'idle'});
     } catch(e) { show(blank(id), null, 'התוכנית לא נטענה'); }
   }
   openCanvas(id){ this.setState({screen:'canvas'}, () => { this.go('canvas'); this.openPlan(id); }); }
@@ -299,9 +318,10 @@ export default class OmerApp extends React.Component {
   async doExportFiles(){
     this.setState({exporting:true, exportError:''});
     try {
-      const elements = this.state.placed.map(p => { const c = meta(p.t) || {}; return {code:c.code, color:c.color, shape:c.shape, dim:c.dim, x:p.x, y:p.y}; });
-      const blob = await api.exports.dxf({elements});
-      const a = Object.assign(document.createElement('a'), {href:URL.createObjectURL(blob), download:EXPORT_NAME});
+      const {scene, apt, placed} = this.state;
+      const elements = scene.id ? null : placed.map(p => { const c = meta(p.t) || {}; return {code:c.code, color:c.color, shape:c.shape, dim:c.dim, x:p.x, y:p.y}; });
+      const blob = scene.id ? await api.exports.plan(scene.id, {elements:toCm(scene, placed.filter(p => apt[p.apt] === 'approved'), meta)}) : await api.exports.dxf({elements});
+      const a = Object.assign(document.createElement('a'), {href:URL.createObjectURL(blob), download:scene.id ? scene.file.replace(/\.dwg$/i, '')+'-OMER.dxf' : EXPORT_NAME});
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       this.setState({exporting:false, exportDone:true});
@@ -540,6 +560,7 @@ export default class OmerApp extends React.Component {
     // ---- the plan on the screen
     const SC = S.scene, KEYS = SC.keys, demo = !SC.id, mark = demo ? 1 : Math.min(SC.m, 1.25/S.zoom), sized = demo ? '' : ';scale:'+mark.toFixed(4); // marks keep their size against the rooms, up to a point
     const nRooms = KEYS.length === 1 ? 'ממ״ד אחד' : KEYS.length+' ממ״דים', allApproved = KEYS.length > 0 && KEYS.every(k => S.apt[k] === 'approved');
+    const notReady = !KEYS.length ? NOT_APPROVED : KEYS.some(k => !['approved','rejected'].includes(S.apt[k])) ? 'יש ממ״דים שההצבה בהם עוד לא אושרה' : KEYS.every(k => S.apt[k] === 'rejected') ? 'כל ההצבות נדחו' : '';
 
     // ---- markers
     const markers = S.placed.map(m => {
@@ -626,7 +647,8 @@ export default class OmerApp extends React.Component {
     ];
     // the same line in both apartments is shown once, marked "3א · 3ב"
     const merged = new Map(general.map(c => [c.title, {...c, apts:KEYS.map(a => SC.short[a])}]));
-    KEYS.forEach(a => checksOf[a].forEach(c => {
+    KEYS.filter(a => demo || S.apt[a] !== 'rejected').forEach(a => checksOf[a].forEach(c => { // a rejected room stays out of the file
+
       const k = c.level+c.title+c.text, apt = SC.short[a], had = merged.get(k);
       if(!had) merged.set(k, {...c, apts:[apt]});
       else if(!had.apts.includes(apt)) had.apts.push(apt);
@@ -871,7 +893,7 @@ export default class OmerApp extends React.Component {
         running:demo ? 'מריץ על 2 גרעיני ממ״ד · נותרו ' : 'מריץ על התוכנית · '+nRooms+' · נותרו ', runningShort:demo ? '2 גרעינים' : nRooms,
         approve:demo ? 'אשר דירה' : 'אשר ממ״ד', approveAll:demo ? 'אשר את כל הדירות' : 'אשר את כל הממ״דים', summary:demo ? 'סיכום ההצבה ואישור דירות ' : 'סיכום ההצבה ואישור ממ״דים '},
       plans:S.plans.length || SC.id ? [{id:'', name:'B2 · תוכנית לדוגמה'}, ...S.plans, ...(SC.id && !S.plans.some(p => p.id === SC.id) ? [{id:SC.id, name:SC.file || 'תוכנית שהועלתה'}] : [])] : [],
-      planId:SC.id || '', openPlan:id => this.openPlan(id || null), planChanged:id => this.planReady(id, false),
+      saved:SC.id ? S.saved : '', planId:SC.id || '', openPlan:id => this.openPlan(id || null), planChanged:id => this.planReady(id, false),
       sheetBox,
       dismissResult:() => this.setState({autoPhase:'idle'}),
 
@@ -881,10 +903,10 @@ export default class OmerApp extends React.Component {
 
       // export
       formats:[
-        {name:'DXF · שכבות OMER', desc:'נפתח ב‑AutoCAD בס״מ, מעל שרטוט האדריכל. לשמירה כ‑DWG: Save As', size:'~5MB', checked:true}
+        {name:'DXF · שכבות OMER', desc:'נפתח ב‑AutoCAD בס״מ, מעל שרטוט האדריכל. לשמירה כ‑DWG: Save As', size:demo ? '~5MB' : '', checked:true}
       ].map(f => ({...f, style:'display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid '+(f.checked ? '#C9D0F7' : '#EDEBE4')+';background:'+(f.checked ? '#F7F8FF' : '#fff')+';margin-bottom:8px;cursor:pointer'})),
       exportLabel:S.exporting ? 'מפיק…' : S.exportDone ? 'הופק · הפק שוב' : 'הפק והורד',
-      exportDone:S.exportDone, exportError:S.exportError, exportName:EXPORT_NAME, doExport:() => S.exporting || (!demo ? this.setState({exportError:'הפקת קובץ על תוכנית שהועלתה עוד לא זמינה'}) : checkCounts.block ? this.setState({exportError:'יש לתקן את הבדיקות החוסמות לפני ההפקה'}) : this.doExportFiles()),
+      exportDone:S.exportDone, exportError:S.exportError, exportName:demo ? EXPORT_NAME : SC.file.replace(/\.dwg$/i, '')+'-OMER.dxf', doExport:() => S.exporting || (!demo && notReady ? this.setState({exportError:notReady}) : checkCounts.block ? this.setState({exportError:'יש לתקן את הבדיקות החוסמות לפני ההפקה'}) : this.doExportFiles()),
 
       // library
       catalog:CAT.map(c => ({...c, num:c.num, dotStyle:dot(c.color, 26, 12), round:c.shape === 'round', rect:c.shape === 'rect'})),
