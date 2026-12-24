@@ -26,44 +26,48 @@ export default function Export({ v }) {
                     {/* the plan at 0.7 scale (700×448), centred in the 30..510 drawing area */}
                     {v.scene.img ? <image href={v.scene.img} {...v.sheetBox} preserveAspectRatio="none" /> : null}
                     <rect x="30" y="30" width="700" height="480" fill="none" stroke="#1A1A17" strokeWidth="1.5" />
-                    {(v.sheetDots || []).map((d, i0) => (
-                      <Fragment key={i0}>
-                        <circle cx={d.cx} cy={d.cy} r={d.r} fill={recolor(d.color)} />
-                      </Fragment>
-                    ))}
+                    <g transform={v.sheetT}>
+                      {(v.sheetMarks || []).map((m) => (
+                        <g key={m.key}>
+                          {m.shapes.map((s, j) => s.circle
+                            ? <circle key={j} cx={s.cx} cy={s.cy} r={s.r} fill="none" stroke={m.stroke} strokeWidth={v.sheetSw} strokeDasharray={s.dash ? `${3 * v.sheetSw} ${2 * v.sheetSw}` : undefined} />
+                            : <path key={j} d={s.d} fill={s.fill === true ? recolor(m.color) : s.fill === 'soft' ? '#fff' : 'none'} stroke={m.stroke} strokeWidth={s.axis ? v.sheetSw * 1.4 : v.sheetSw} strokeDasharray={s.dash ? `${3 * v.sheetSw} ${2 * v.sheetSw}` : undefined} />)}
+                        </g>
+                      ))}
+                    </g>
                     <g stroke="#1A1A17" fill="none" strokeWidth="1.5">
                       <rect x="756" y="30" width="214" height="480" />
                       <line x1="756" y1="70" x2="970" y2="70" />
-                      <line x1="756" y1="300" x2="970" y2="300" />
-                      <line x1="756" y1="430" x2="970" y2="430" />
+                      <line x1="756" y1="290" x2="970" y2="290" />
                     </g>
                     <g fontFamily="Rubik" fill="#1A1A17">
-                      <text x="960" y="56" textAnchor="end" fontSize="16" fontWeight="600">פרטי ממ״ד · התקן עומר</text>
-                      <text x="960" y="94" textAnchor="end" fontSize="12" fill="#6B6A63">רשימת סימונים</text>
+                      <text x="960" y="56" textAnchor="end" fontSize="16" fontWeight="600">מעברים בממ״ד · התקן עומר</text>
+                      <text x="960" y="94" textAnchor="end" fontSize="12" fill="#6B6A63">מקרא</text>
                     </g>
-                    <g fontFamily="IBM Plex Mono" fontSize="13" fill="#1A1A17">
-                      <circle cx="948" cy="124" r="9" fill="#2F6F4E" />
-                      <text x="930" y="129" textAnchor="end">V4-IN</text>
-                      <circle cx="948" cy="154" r="9" fill="#0B7285" />
-                      <text x="930" y="159" textAnchor="end">V4-OUT</text>
-                      <circle cx="948" cy="184" r="9" fill="#2D94CF" />
-                      <text x="930" y="189" textAnchor="end">OMER</text>
-                      <circle cx="948" cy="214" r="9" fill="#6741D9" />
-                      <text x="930" y="219" textAnchor="end">AC-8×2</text>
-                      <circle cx="948" cy="244" r="9" fill="#C2255C" />
-                      <text x="930" y="249" textAnchor="end">SPR</text>
-                      <circle cx="948" cy="274" r="9" fill="#E8590C" />
-                      <text x="930" y="279" textAnchor="end">CBL</text>
+                    {/* the legend: the very symbols of the drawing (src/app/symbols.js), not coloured dots */}
+                    <g fontFamily="Rubik" fontSize="12.5" fill="#1A1A17">
+                      <rect x="936" y="112" width="24" height="8" fill="#fff" stroke="#1A1A17" strokeWidth="1.2" /><line x1="948" y1="108" x2="948" y2="124" stroke="#1A1A17" strokeWidth="1.6" />
+                      <text x="926" y="121" textAnchor="end">שרוול 4״ · כניסה / שחרור אוויר</text>
+                      <rect x="936" y="140" width="24" height="10" fill="#fff" stroke="#1A1A17" strokeWidth="1.2" /><line x1="942" y1="136" x2="942" y2="154" stroke="#1A1A17" strokeWidth="1.6" /><line x1="954" y1="136" x2="954" y2="154" stroke="#1A1A17" strokeWidth="1.6" />
+                      <text x="926" y="150" textAnchor="end">מעבר מיזוג 8״ × 2</text>
+                      <rect x="926" y="170" width="34" height="8" fill={recolor('#2D94CF')} stroke="#1A1A17" strokeWidth="1.2" />
+                      <text x="918" y="179" textAnchor="end">התקן עומר 110 × 20</text>
+                      <rect x="936" y="196" width="24" height="9" fill="#fff" stroke="#1A1A17" strokeWidth="1.2" />
+                      <text x="926" y="205" textAnchor="end">מעבר כבילה</text>
+                      <circle cx="948" cy="228" r="9" fill="none" stroke="#1A1A17" strokeWidth="1.2" strokeDasharray="3 2" />
+                      <text x="926" y="232" textAnchor="end">ספרינקלר</text>
+                      <rect x="936" y="250" width="24" height="9" fill="none" stroke="#E03131" strokeWidth="1.6" />
+                      <text x="926" y="259" textAnchor="end" fill="#C92A2A">רכיב שמפר כלל</text>
                     </g>
-                    {/* the demo project's own details */}
-                    <g fontFamily="IBM Plex Mono" fontSize="13" fill="#6B6A63" display={v.scene.demo ? undefined : 'none'}>
-                      <text x="960" y="326" textAnchor="end">PROJECT HADAR-B / FLOOR 03</text>
-                      <text x="960" y="350" textAnchor="end">SCALE 1:50</text>
-                      <text x="960" y="374" textAnchor="end">REV 04</text>
-                      <text x="960" y="398" textAnchor="end">DATE 09.09.2026</text>
-                      <text x="960" y="422" textAnchor="end">LAYER OMER-DETAILS</text>
-                      <text x="960" y="462" textAnchor="end" fontSize="14">ARCH-STUDIO LTD.</text>
-                      <text x="960" y="486" textAnchor="end" fontSize="14">OMER ORIGINAL STANDARD</text>
+                    {/* the title block: this project's own details */}
+                    <g fontFamily="Rubik" fontSize="12.5">
+                      {(v.sheetTitle || []).map(([k, val], i) => (
+                        <g key={k}>
+                          <line x1="756" y1={290 + 36 * (i + 1)} x2="970" y2={290 + 36 * (i + 1)} stroke="#DEDCD5" />
+                          <text x="960" y={306 + 36 * i} textAnchor="end" fill="#8C8A82" fontSize="10.5">{k}</text>
+                          <text x="960" y={320 + 36 * i} textAnchor="end" fill="#1A1A17">{val.length > 30 ? val.slice(0, 29) + '…' : val}</text>
+                        </g>
+                      ))}
                     </g>
                   </svg>
                   {" "}
@@ -81,7 +85,7 @@ export default function Export({ v }) {
                     {" "}
                     <label style={sx(f.style)}>
                       {" "}
-                      <input type="checkbox" checked={f.checked} style={sx("width:15px;height:15px;accent-color:#4C6EF5;flex:none")} />
+                      <input type="checkbox" checked={f.checked} onChange={f.toggle} style={sx("width:15px;height:15px;accent-color:#4C6EF5;flex:none")} />
                       {" "}
                       <div style={sx("flex:1;min-width:0")}>
                         {" "}
@@ -111,7 +115,7 @@ export default function Export({ v }) {
                     {" "}
                     <div style={sx("margin-top:14px;border:1px solid #EDEBE4;background:#FBFAF8;padding:12px 14px;animation:fadeUp .3s ease both")}>
                       {" "}
-                      <div style={sx("font-size:12.5px;font-weight:500;color:#2F6F4E;margin-bottom:5px")}>הקובץ הופק והורד</div>
+                      <div style={sx("font-size:12.5px;font-weight:500;margin-bottom:5px;color:" + (v.exportStale ? "#D9480F" : "#2F6F4E"))}>{v.exportStale ? 'התכנון השתנה מאז ההורדה האחרונה. כדאי להפיק שוב' : 'הקבצים הופקו והורדו'}</div>
                       {" "}
                       <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6B6A63;line-height:1.7")}>{v.exportName}</div>
                       {" "}

@@ -4,6 +4,7 @@
 import { ROOMS, MAMADS, MARKS } from './catalog.js';
 import { nearest as nearestWall, measure } from './rules.js';
 import { symbol } from './symbols.js';
+import { WALL_NAME } from './plan.js';
 
 export const DEMO = {
   id: null, img: '/plans/b2-floor5.jpg', h: 640, m: 1, keys: ['A', 'B'], rooms: ROOMS, boxes: MAMADS, marks: MARKS,
@@ -52,7 +53,17 @@ export function toCm(scene, placed, meta, ceiling) {
     const draw = symbol(room, p, ceiling).shapes.map((s) => (s.kind === 'circle'
       ? { kind: 'poly', pts: ring(s).map(pt) }
       : { kind: s.kind, pts: s.pts.map(pt), ...(s.fill === true ? { fill: true } : {}) }));
-    return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, turn: n.off <= 10 && (n.wall === 'W' || n.wall === 'E'), ...cm(p), ...m, ...(ref ? { ref: cm(ref), at: cm(at) } : {}), draw };
+    return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, turn: n.off <= 10 && (n.wall === 'W' || n.wall === 'E'), ...cm(p), ...m, ...(ref ? { ref: cm(ref), at: cm(at) } : {}), draw,
+      name: c.name, room: scene.name[p.apt], ...(p.t !== 'sprinkler' && n.off <= 10 ? { wall: WALL_NAME[n.wall] } : {}) };
+  });
+}
+
+/** The rooms as the submission sheet wants them (api/sheet.py): their box in the same units as toCm's elements. */
+export function sheetRooms(scene, keys) {
+  const cm = scene.id ? (x, y) => ({ x: scene.x0 + x * scene.k, y: scene.y0 + y * scene.k }) : (x, y) => ({ x, y });
+  return keys.filter((a) => scene.rooms[a]).map((a) => {
+    const r = scene.rooms[a], p = cm(r.x0, r.y0), q = cm(r.x0 + r.w / r.k, r.y0 + r.d / r.k);
+    return { id: a, name: scene.name[a], short: scene.short[a], x: p.x, y: p.y, w: q.x - p.x, d: q.y - p.y, size: scene.size[a] || Math.round(r.w) + '/' + Math.round(r.d) };
   });
 }
 

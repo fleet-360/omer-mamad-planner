@@ -2,7 +2,7 @@
 import React from 'react';
 import Layout from './Layout.jsx';
 import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
-import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm } from './scene.js';
+import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm, sheetRooms } from './scene.js';
 import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, nearest as nearestWall, productCheck, SOURCE } from './rules.js';
 import { symbol, path } from './symbols.js';
 import { api } from '../services/api.js';
@@ -51,7 +51,7 @@ export default class OmerApp extends React.Component {
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     apt:{A:'idle', B:'idle'},
     scene:DEMO, sceneNote:'', saved:'', plans:JSON.parse(stored('omer-plans') || '[]'), // the plan on the drawing screen; the uploaded plans whose rooms are approved
-    layer:'all', exportDone:false,
+    layer:'all', exportDone:false, formats:{dxf:true, pdf:true}, exportedAs:'', exportRev:0,
     settings:{autoSpr:true, keepLayers:true, mm:true},
     // ---- חיבור לשרת (לא משנה את הנראות)
     loginEmail:'office@arch-studio.co.il', loginPass:'123456789',
@@ -316,16 +316,40 @@ export default class OmerApp extends React.Component {
   }
   removeDrawing(key){ this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key)})); }
 
-  async doExportFiles(){
+  /** What the plan is now, so that the export screen can tell when it has changed since the last download. */
+  planSignature(){
+    const {placed, apt, f, q} = this.state;
+    return JSON.stringify([placed.map(p => [p.t, p.apt, Math.round(p.x*10), Math.round(p.y*10)]), apt, f.ceilBottom, f.floorCeil, f.lowInH, q.lowIn, q.hvac]);
+  }
+  /** The submission sheet's own data (api/sheet.py): project, rooms, and the check rows shown on the review screen. */
+  sheetOf(keys, rows, rev){
+    const {f, scene} = this.state, opts = this.ruleOpts();
+    const d = new Date(), date = [d.getDate(), d.getMonth() + 1, d.getFullYear()].map(n => String(n).padStart(2, '0')).join('.');
+    return {
+      project:{name:f.projName || '', address:f.projAddr || '', office:f.archOffice || '', developer:f.devName || ''},
+      file:scene.id ? scene.file : 'B2 · תוכנית לדוגמה', date, rev:String(rev),
+      ceiling:'גובה תקרת הבטון '+opts.ceilingCm+' ס״מ'+(opts.assumed ? ' (לא הוזן; ברירת מחדל)' : '')+(opts.low ? ' · הנמכה '+opts.low+' ס״מ' : ''),
+      rooms:sheetRooms(scene, keys),
+      rows:rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt}))
+    };
+  }
+  async doExportFiles(rows){
+    const {scene, apt, placed, formats} = this.state, {ceiling} = this.ruleOpts(), rev = this.state.exportRev + 1;
+    const keys = scene.keys.filter(k => scene.id ? apt[k] === 'approved' : true);
+    const chosen = ['dxf', 'pdf'].filter(k => formats[k]);
+    if(!chosen.length) return this.setState({exportError:'יש לבחור לפחות פורמט אחד'});
     this.setState({exporting:true, exportError:''});
     try {
-      const {scene, apt, placed} = this.state, {ceiling} = this.ruleOpts();
       const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
-      const blob = scene.id ? await api.exports.plan(scene.id, {elements}) : await api.exports.dxf({elements});
-      const a = Object.assign(document.createElement('a'), {href:URL.createObjectURL(blob), download:scene.id ? scene.file.replace(/\.dwg$/i, '')+'-OMER.dxf' : EXPORT_NAME});
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      this.setState({exporting:false, exportDone:true});
+      const base = scene.id ? scene.file.replace(/\.dwg$/i, '') + '-OMER' : EXPORT_NAME.replace(/\.dxf$/, '');
+      for(const fmt of chosen){
+        const body = fmt === 'pdf' ? {elements, format:'pdf', sheet:this.sheetOf(keys, rows, rev)} : {elements};
+        const blob = scene.id ? await api.exports.plan(scene.id, body) : await api.exports.dxf(body);
+        const a = Object.assign(document.createElement('a'), {href:URL.createObjectURL(blob), download:base + (rev > 1 ? '-R' + rev : '') + '.' + fmt});
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }
+      this.setState({exporting:false, exportDone:true, exportedAs:this.planSignature(), exportRev:rev});
     } catch(e) {
       this.setState({exporting:false, exportError:e.message || 'ההפקה נכשלה'});
     }
@@ -699,6 +723,7 @@ export default class OmerApp extends React.Component {
     });
     const countOf = l => checkRows.filter(c => c.ok === l).length;
     const checkCounts = {pass:countOf(1), warn:countOf(0), block:countOf(-1)};
+    const exportStale = S.exportDone && S.exportedAs !== this.planSignature();
     const countIn = a => S.placed.filter(p => p.apt === a).length;
     const notesFor = a => [
       ...(S.blocked[a] || []).map(b => ({icon:'×', level:-1, text:b.name+': לא נמצא מיקום תקין · '+b.why})),
@@ -757,7 +782,14 @@ export default class OmerApp extends React.Component {
     const previewDots = S.placed.map(p => ({cx:p.x, cy:p.y, r:Math.max(3, 15*SC.m), color:meta(p.t).color}));
     // The export sheet shows the same plan image, centred in its 700×480 frame (the demo: at 0.7 scale, offset to (30,46)): see Export.jsx.
     const fitK = Math.min(.7, 480/SC.h), sheetBox = {x:30 + (700 - 1000*fitK)/2, y:30 + (480 - SC.h*fitK)/2, width:1000*fitK, height:SC.h*fitK};
-    const sheetDots = S.placed.map(p => ({cx:sheetBox.x + p.x*fitK, cy:sheetBox.y + p.y*fitK, r:Math.max(2.5, 11*SC.m), color:meta(p.t).color}));
+    // the same symbols as on the drawing screen, in the plan's own units under one transform
+    const sheetSw = 1.1/fitK;
+    const sheetMarks = markers.map(m => ({key:m.id, color:m.level < 1 ? m.stroke : m.color, stroke:m.level < 1 ? m.stroke : '#1A1A17', shapes:m.shapes}));
+    const today = new Date(), todayText = [today.getDate(), today.getMonth() + 1, today.getFullYear()].map(n => String(n).padStart(2, '0')).join('.');
+    const sheetTitle = [
+      ['פרויקט', S.f.projName || '—'], ['שרטוט', demo ? 'B2 · תוכנית לדוגמה' : SC.file], ['ממ״דים', String(KEYS.length)],
+      ['תאריך', todayText], ['גרסה', S.exportRev ? 'R'+S.exportRev+(exportStale ? ' · השתנה מאז' : '') : 'טרם הופק'], ['בדיקות', checkCounts.block ? checkCounts.block+' חוסמות' : checkCounts.warn ? checkCounts.warn+' אזהרות' : 'כולן עברו'],
+    ];
 
     return {
       navItems, variantSwitch:vShow, variantLabel:vLabel,
@@ -825,7 +857,7 @@ export default class OmerApp extends React.Component {
         {name:'ניסיון', price:'0 ₪', per:'', sub:'שרטוט בודד, ללא חיוב', cta:'התחל ניסיון', tag:null,
          features:['שרטוט אחד בלבד','כל רכיבי הממ״ד','הצבה אוטומטית','ייצוא PDF עם סימן מים']},
         {name:'אופציה 1 · בסיס', price:'—', per:'לחודש', sub:'עד 10 שרטוטים · משתמש אחד', cta:'בחר חבילה', tag:null,
-         features:['עד 10 שרטוטים בחודש','ייצוא DWG ו‑PDF','תמיכה בדוא״ל']},
+         features:['עד 10 שרטוטים בחודש','ייצוא DXF ו‑PDF להגשה','תמיכה בדוא״ל']},
         {name:'אופציה 2 · מקצועי', price:'—', per:'לחודש', sub:'עד 40 שרטוטים · 3 משתמשים', cta:'בחר חבילה', tag:'נבחר',
          features:['עד 40 שרטוטים בחודש','3 משתמשים במשרד','הגדרות תקן והעדפות משרד','ספריית בלוקים להורדה','תמיכה טלפונית']},
         {name:'אופציה 3 · משרד', price:'—', per:'לחודש', sub:'ללא הגבלה · משתמשים ללא הגבלה', cta:'בחר חבילה', tag:null,
@@ -929,7 +961,7 @@ export default class OmerApp extends React.Component {
       resultApts, approveAll:() => this.setApt(Object.fromEntries(KEYS.map(k => [k, 'approved']))),
       scene:{demo, img:SC.img, h:SC.h, note:S.sceneNote, toRooms:SC.id ? () => this.openRooms(SC.id) : null,
         title:demo ? 'מגדל הדר · קומה 3 · 2 גרעיני ממ״ד' : nRooms+' · \u2068'+SC.file+'\u2069',
-        exportTitle:demo ? 'גרסה 04 · מגדל הדר, קומה 3 · אושרו 2 דירות' : nRooms+' · \u2068'+SC.file+'\u2069',
+        exportTitle:demo ? 'תוכנית לדוגמה · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',
         running:demo ? 'מריץ על 2 גרעיני ממ״ד · נותרו ' : 'מריץ על התוכנית · '+nRooms+' · נותרו ', runningShort:demo ? '2 גרעינים' : nRooms,
         approve:demo ? 'אשר דירה' : 'אשר ממ״ד', approveAll:demo ? 'אשר את כל הדירות' : 'אשר את כל הממ״דים', summary:demo ? 'סיכום ההצבה ואישור דירות ' : 'סיכום ההצבה ואישור ממ״דים '},
       sheets:S.plans.length || SC.id ? [{id:'', name:'B2 · תוכנית לדוגמה'}, ...S.plans, ...(SC.id && !S.plans.some(p => p.id === SC.id) ? [{id:SC.id, name:SC.file || 'תוכנית שהועלתה'}] : [])] : [],
@@ -939,14 +971,17 @@ export default class OmerApp extends React.Component {
 
       // review
       checks:checkRows.map(c => ({...c, mark:'width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:'+(c.ok === 1 ? '#2F6F4E' : c.ok === 0 ? '#E8590C' : '#C2255C')})),
-      checkCounts, legend, previewDots, sheetDots,
+      checkCounts, legend, previewDots, sheetMarks, sheetSw, sheetTitle, sheetT:'translate('+sheetBox.x+' '+sheetBox.y+') scale('+fitK+')',
 
       // export
       formats:[
-        {name:'DXF · שכבות OMER', desc:'נפתח ב‑AutoCAD בס״מ, מעל שרטוט האדריכל. לשמירה כ‑DWG: Save As', size:demo ? '~5MB' : '', checked:true}
-      ].map(f => ({...f, style:'display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid '+(f.checked ? '#C9D0F7' : '#EDEBE4')+';background:'+(f.checked ? '#F7F8FF' : '#fff')+';margin-bottom:8px;cursor:pointer'})),
-      exportLabel:S.exporting ? 'מפיק…' : S.exportDone ? 'הופק · הפק שוב' : 'הפק והורד',
-      exportDone:S.exportDone, exportError:S.exportError, exportName:demo ? EXPORT_NAME : SC.file.replace(/\.dwg$/i, '')+'-OMER.dxf', doExport:() => S.exporting || (!demo && notReady ? this.setState({exportError:notReady}) : checkCounts.block ? this.setState({exportError:'יש לתקן את הבדיקות החוסמות לפני ההפקה'}) : this.doExportFiles()),
+        {k:'dxf', name:'DXF · לשרטוט באוטוקאד', desc:'שרטוט האדריכל עם הרכיבים בשכבות OMER, קווי מידה וגבהים, בס״מ. לשמירה כ‑DWG: Save As', size:''},
+        {k:'pdf', name:'PDF · גיליון הגשה', desc:'ריכוז ודוח תאימות לפי סעיפי התקן, ודף A3 לכל ממ״ד בקנה מידה, עם טבלת הרכיבים', size:''}
+      ].map(f => ({...f, checked:!!S.formats[f.k], toggle:() => this.setState(s => ({formats:{...s.formats, [f.k]:!s.formats[f.k]}, exportError:''})),
+        style:'display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid '+(S.formats[f.k] ? '#C9D0F7' : '#EDEBE4')+';background:'+(S.formats[f.k] ? '#F7F8FF' : '#fff')+';margin-bottom:8px;cursor:pointer'})),
+      exportLabel:S.exporting ? 'מפיק… (עד כדקה לכל קובץ)' : exportStale ? 'התכנון השתנה · הפק מחדש' : S.exportDone ? 'הופק · הפק שוב' : 'הפק והורד',
+      exportStale,
+      exportDone:S.exportDone, exportError:S.exportError, exportName:(demo ? EXPORT_NAME.replace(/\.dxf$/, '') : SC.file.replace(/\.dwg$/i, '')+'-OMER')+(S.exportRev > 1 ? '-R'+S.exportRev : '')+'.'+['dxf', 'pdf'].filter(k => S.formats[k]).join(' + .'), doExport:() => S.exporting || (!demo && notReady ? this.setState({exportError:notReady}) : checkCounts.block ? this.setState({exportError:'יש לתקן את הבדיקות החוסמות לפני ההפקה'}) : this.doExportFiles(checkRows)),
 
       // library
       catalog:CAT.map(c => ({...c, num:c.num, dotStyle:dot(c.color, 26, 12), round:c.shape === 'round', rect:c.shape === 'rect'})),

@@ -197,14 +197,25 @@ def detect(name, scale=1.0):
 
 
 def export(name, scale, elements):
-    """The uploaded drawing with the placed elements, as a gzipped DXF. -> bytes"""
+    """The uploaded drawing with the placed elements, as a gzipped DXF. -> bytes
+    elements may also be {"items": [...], "format": "pdf", "sheet": {...}}: then the submission sheet, as PDF (api/sheet.py)."""
+    pdf = isinstance(elements, dict) and elements.get("format") == "pdf"
+    sheet_data = elements.get("sheet") or {} if pdf else None
+    elements = elements.get("items") if isinstance(elements, dict) else elements
     D.check(elements)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         load(name, tmp / "plan.dwg")
         doc = convert(tmp / "plan.dwg", tmp)
     u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
-    D.draw(doc, elements, lambda e: (D._num(e.get("x"), -1e7, 1e7) / u, -D._num(e.get("y"), -1e7, 1e7) / u), 1 / u)
+    place = lambda e: (D._num(e.get("x"), -1e7, 1e7) / u, -D._num(e.get("y"), -1e7, 1e7) / u)  # noqa: E731
+    D.draw(doc, elements, place, 1 / u)
+    if pdf:
+        import sheet
+        data = sheet.build(doc, place, 1 / u, elements, sheet_data)
+        if len(data) > MAX_ANSWER:
+            raise Refused("קובץ ה-PDF גדול מדי להפקה")
+        return data
     styles = doc.rootdict.get("ACAD_TABLESTYLE")
     if styles is not None and not doc.query("ACAD_TABLE"):  # the converter writes a broken one; AutoCAD makes its own
         for name, style in list(styles.items()):
@@ -246,7 +257,7 @@ class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             n = int(self.headers.get("content-length") or 0)
-            body = json.loads(self.rfile.read(n)) if 0 < n < 300_000 else {}
+            body = json.loads(self.rfile.read(n)) if 0 < n < 1_500_000 else {}  # elements carry their shapes and, for a PDF, the sheet
             ok = signed(body)
         except (ValueError, TypeError, KeyError):
             ok = False

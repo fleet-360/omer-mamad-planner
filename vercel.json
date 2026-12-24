@@ -9,10 +9,11 @@
   ],
   "functions": {
     "api/dxf.py": {
-      "includeFiles": "api/_data/**"
+      "includeFiles": "{api/_data/**,api/sheet.py}",
+      "maxDuration": 120
     },
     "api/detect.py": {
-      "includeFiles": "{engine/rooms.py,api/dxf.py}",
+      "includeFiles": "{engine/rooms.py,api/dxf.py,api/sheet.py,api/_data/fonts/**}",
       "maxDuration": 300
     },
     "api/index.js": {

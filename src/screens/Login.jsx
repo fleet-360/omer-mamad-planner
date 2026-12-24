@@ -95,7 +95,7 @@ export default function Login({ v }) {
                     </div>
                     <div style={sx("display:flex;gap:9px;align-items:flex-start")}>
                       <span style={sx("color:#4C6EF5")}>—</span>
-                      ייצוא DWG ו‑PDF עם טבלת פרטים ורשימת סימונים
+                      ייצוא DXF לאוטוקאד ו‑PDF להגשה, עם טבלת רכיבים ודוח תאימות
                     </div>
                   </div>
                   {" "}

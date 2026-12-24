@@ -1,0 +1,179 @@
+"""The submission sheet: a PDF the architect can hand on, next to the DXF.
+
+Page 1 sums up the project and the full compliance report, each check with its source. Then one A3 page per ממ״ד:
+the architect's own drawing around the room, cut out as vector at a standard scale, with the placed elements exactly
+as in the DXF (they are drawn into the same document first: api/dxf.py draw), the table of elements (wall, distance
+from the corner, height) and the room's own checks, and a title block.
+
+build(doc, place, k, items, sheet) -> PDF bytes. `place` and `k` are the ones api/dxf.py draw was given; `sheet` is
+what the browser knows (src/app/OmerApp.jsx sheetOf): project details, rooms (box in the elements' own units, y down),
+check rows. Hebrew is set in Rubik (SIL Open Font License 1.1, from public/fonts), right to left.
+"""
+import html, math, time
+from pathlib import Path
+
+import fitz
+from ezdxf import bbox
+from ezdxf.addons.drawing import Frontend, RenderContext, layout
+from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration
+from ezdxf.addons.drawing.pymupdf import PyMuPdfBackend
+
+FONTS = fitz.Archive(str(Path(__file__).parent / "_data" / "fonts"))
+CSS = """
+@font-face { font-family: R; src: url(Rubik-400.ttf); }
+@font-face { font-family: R; font-weight: bold; src: url(Rubik-600.ttf); }
+* { font-family: R; font-size: 8pt; color: #1A1A17; line-height: 1.35; }
+h1 { font-size: 15pt; font-weight: bold; margin: 0 0 2pt 0; }
+h2 { font-size: 10pt; font-weight: bold; margin: 8pt 0 3pt 0; }
+p { margin: 0 0 2pt 0; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border: 0.5pt solid #B8B6AE; padding: 2pt 3pt; text-align: right; vertical-align: top; }
+th { background-color: #EFEDE7; font-weight: bold; }
+td.n { text-align: center; }
+.muted { color: #6B6A63; font-size: 7pt; }
+.bad { color: #C92A2A; font-weight: bold; }
+.warn { color: #D9480F; font-weight: bold; }
+.ok { color: #2F6F4E; font-weight: bold; }
+"""
+A3 = fitz.paper_rect("a3-l")  # 1190.55 x 841.89 pt
+M = 24                        # page margin, pt
+SIDE = 340                    # the information column, pt
+SCALES = (20, 25, 50, 75, 100, 200)
+RENDER = 50                   # the drawing is rendered once at 1:50 and cut out per room
+MAX_PAGES = 40
+
+
+def _esc(v):
+    return html.escape(str(v if v is not None else "—"))
+
+
+def _box(page, rect, body, size=None):
+    """Right-to-left HTML into rect; shrinks to fit. -> how much of rect it used (pt)."""
+    spare, _ = page.insert_htmlbox(rect, f'<div dir="rtl">{body}</div>', css=CSS + (f"* {{ font-size: {size}pt; }}" if size else ""), archive=FONTS, scale_low=0.5)
+    return rect.height - spare if spare >= 0 else rect.height
+
+
+def _render(doc):
+    """The whole drawing as one vector PDF page at 1:50, and the mapping drawing units -> its points.
+    Two marks just outside the drawing fix the page's extents, so the mapping is exact."""
+    msp = doc.modelspace()
+    ext = bbox.extents(msp, fast=True)
+    if not ext.has_data:
+        raise ValueError("empty drawing")
+    pad = max(ext.size.x, ext.size.y) * 0.04
+    x0, y0, x1, y1 = ext.extmin.x - pad, ext.extmin.y - pad, ext.extmax.x + pad, ext.extmax.y + pad
+    marks = [msp.add_point((x0, y0), dxfattribs={"color": 7}), msp.add_point((x1, y1), dxfattribs={"color": 7})]
+    marks += [msp.add_line((x0, y0), (x0 + 1e-3, y0), dxfattribs={"color": 7}), msp.add_line((x1, y1), (x1 - 1e-3, y1), dxfattribs={"color": 7})]
+    backend = PyMuPdfBackend()
+    config = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR)
+    Frontend(RenderContext(doc), backend, config=config).draw_layout(msp, finalize=True)
+    for e in marks:
+        msp.delete_entity(e)
+    return backend, (x0, y0, x1, y1)
+
+
+def _plan_pdf(doc, cm_per_unit):
+    backend, (x0, y0, x1, y1) = _render(doc)
+    mm = lambda units: units * cm_per_unit * 10 / RENDER  # noqa: E731
+    page = layout.Page(mm(x1 - x0), mm(y1 - y0), layout.Units.mm, margins=layout.Margins.all(0))
+    src = fitz.open("pdf", backend.get_pdf_bytes(page, settings=layout.Settings(fit_page=True)))
+    s = src[0].rect.width / (x1 - x0)
+    return src, (lambda x, y: (fitz.Point((x - x0) * s, (y1 - y) * s)))
+
+
+def _scale(clip, target):
+    """The largest standard scale at which clip fits target. clip is at 1:RENDER. -> (scale, rect inside target)"""
+    f = min(target.width / clip.width, target.height / clip.height)
+    scale = next((sc for sc in SCALES if RENDER / sc <= f), SCALES[-1])
+    w, h = clip.width * RENDER / scale, clip.height * RENDER / scale
+    c = (target.tl + target.br) / 2
+    return scale, fitz.Rect(c.x - w / 2, c.y - h / 2, c.x + w / 2, c.y + h / 2)
+
+
+def _title(page, sheet, rect, what, scale=None, n=None, of=None):
+    p = sheet.get("project") or {}
+    rows = [("פרויקט", p.get("name")), ("כתובת", p.get("address")), ("משרד אדריכלים", p.get("office")), ("יזם", p.get("developer")),
+            ("שרטוט", sheet.get("file")), ("תוכן הגיליון", what), ("קנה מידה", f"1:{scale}" if scale else "—"),
+            ("תאריך", sheet.get("date")), ("גרסה", sheet.get("rev")), ("גיליון", f"{n} מתוך {of}" if n else "—")]
+    body = "<table>" + "".join(f"<tr><th>{_esc(a)}</th><td>{_esc(b)}</td></tr>" for a, b in rows) + "</table>"
+    body += "<p class='muted'>התקן עומר · תכנון מעברים בממ״ד · אורנים מערכות מיגון</p>"
+    _box(page, rect, body)
+
+
+def _level(lv):
+    return ("<span class='bad'>חוסם</span>" if lv < 0 else "<span class='warn'>אזהרה</span>" if lv == 0 else "<span class='ok'>תקין</span>")
+
+
+def _frame(page):
+    page.draw_rect(A3 + (M - 8, M - 8, -(M - 8), -(M - 8)), color=(0.1, 0.1, 0.09), width=0.8)
+
+
+def _summary(out, sheet, items, pages, rooms):
+    page = out.new_page(width=A3.width, height=A3.height)
+    _frame(page)
+    p = sheet.get("project") or {}
+    rows = sheet.get("rows") or []
+    blocks, warns = sum(1 for r in rows if r.get("level", 1) < 0), sum(1 for r in rows if r.get("level", 1) == 0)
+    head = (f"<h1>תכנון מעברים בממ״ד · {_esc(p.get('name') or sheet.get('file'))}</h1>"
+            f"<p>{len(rooms)} ממ״דים · {len(items)} רכיבים · {blocks} בדיקות חוסמות · {warns} אזהרות</p>"
+            f"<p class='muted'>{_esc(sheet.get('ceiling'))}</p>")
+    used = _box(page, fitz.Rect(M, M, A3.width - M - SIDE - 16, M + 70), head)
+    report = "<h2>דוח תאימות לתקנות פיקוד העורף</h2><table><tr><th>מצב</th><th>בדיקה</th><th>פירוט</th><th>מקור</th><th>ממ״ד</th></tr>"
+    report += "".join(f"<tr><td>{_level(r.get('level', 1))}</td><td>{_esc(r.get('title'))}</td><td>{_esc(r.get('text'))}</td><td class='muted'>{_esc(r.get('source') or '')}</td><td class='n'>{_esc(r.get('apts'))}</td></tr>" for r in rows[:80])
+    report += "</table><p class='muted'>הבדיקה אוטומטית, לפי אוגדן ההנחיות לתכנון אדריכלי למרחבים מוגנים של פיקוד העורף (ספטמבר 2024), הנחיית ענף הנדסה לאוורור וסינון (ספטמבר 2025) ורשימת המוצרים המאושרים (יוני 2026). היא אינה מחליפה את אישור הרשות המוסמכת.</p>"
+    _box(page, fitz.Rect(M, M + used + 6, A3.width - M - SIDE - 16, A3.height - M), report)
+    side = fitz.Rect(A3.width - M - SIDE, M, A3.width - M, A3.height - M)
+    listing = "<h2>הממ״דים בגיליון</h2><table><tr><th>ממ״ד</th><th>מידות (ס״מ)</th><th>רכיבים</th><th>גיליון</th></tr>"
+    listing += "".join(f"<tr><td>{_esc(r.get('name'))}</td><td class='n'>{_esc(r.get('size') or str(round(r['w'])) + '/' + str(round(r['d'])))}</td><td class='n'>{sum(1 for e in items if e.get('room') == r.get('name'))}</td><td class='n'>{pages.get(r.get('id'), '—')}</td></tr>" for r in rooms)
+    listing += "</table>"
+    legend = ("<h2>מקרא</h2><p>שרוול: מלבן לרוחב הקיר, עם ציר הצינור · התקן עומר: מלבן מלא על פני הקיר הפנימיים, 110 × 20 ס״מ · "
+              "קו מידה: מהפינה הקרובה למרכז הרכיב, מפני הבטון · H: גובה המרכז מפני הריצוף; בעומר גם המרחק מתחתית התקרה. "
+              "רכיב באדום מפר כלל, בכתום אזהרה.</p>")
+    used = _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), listing + legend)
+    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "ריכוז ודוח תאימות", n=1, of=1 + len(pages))
+
+
+def _room_page(out, sheet, room, items, src, at, n, of):
+    page = out.new_page(width=A3.width, height=A3.height)
+    _frame(page)
+    area = fitz.Rect(M, M + 22, A3.width - M - SIDE - 16, A3.height - M)
+    pad = max(110.0, 0.35 * max(room["w"], room["d"]))  # cm of the plan around the room
+    a, b = at(room["x0"] - pad, room["y0"] + pad), at(room["x1"] + pad, room["y1"] - pad)
+    clip = fitz.Rect(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y)) & src[0].rect
+    scale, target = _scale(clip, area)
+    page.show_pdf_page(target, src, 0, clip=clip)
+    page.draw_rect(target, color=(0.55, 0.54, 0.51), width=0.4)
+    _box(page, fitz.Rect(M, M, area.x1, M + 20), f"<h1>{_esc(room.get('name'))} · {_esc(room.get('size') or str(round(room['w'])) + '/' + str(round(room['d'])))} ס״מ · קנ״מ 1:{scale}</h1>")
+    side = fitz.Rect(A3.width - M - SIDE, M, A3.width - M, A3.height - M)
+    mine = [e for e in items if e.get("room") == room.get("name")]
+    table = ("<h2>רכיבי הממ״ד</h2><table><tr><th>רכיב</th><th>קוד</th><th>קיר</th><th>מהפינה</th><th>גובה מרכז</th><th>מתחת לתקרה</th></tr>"
+             + "".join(f"<tr><td>{_esc(e.get('name'))}</td><td class='n'>{_esc(e.get('code'))}</td><td>{_esc(e.get('wall') or '—')}</td>"
+                       f"<td class='n'>{_esc(e.get('cm', '—'))}</td><td class='n'>{_esc(e.get('h', '—'))}</td><td class='n'>{_esc(e.get('below', '—'))}</td></tr>" for e in mine)
+             + "</table><p class='muted'>כל המידות בס״מ. המרחק מהפינה נמדד לאורך פני הבטון; הגובה ממפלס הריצוף הגמור.</p>")
+    mine_rows = [r for r in sheet.get("rows") or [] if r.get("level", 1) < 1 and room.get("short") in str(r.get("apts", "")).split(" · ")]
+    checks = "<h2>בדיקות</h2>" + ("<table>" + "".join(f"<tr><td>{_level(r['level'])}</td><td>{_esc(r.get('title'))}: {_esc(r.get('text'))}<br/><span class='muted'>{_esc(r.get('source') or '')}</span></td></tr>" for r in mine_rows) + "</table>"
+                                  if mine_rows else "<p class='ok'>כל הבדיקות עברו.</p>")
+    _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), table + checks)
+    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "פרט ממ״ד · " + str(room.get("name")), scale, n, of)
+
+
+def build(doc, place, k, items, sheet):
+    """-> PDF bytes. k = drawing units per cm."""
+    t = time.time()
+    rooms = []
+    for r in (sheet.get("rooms") or [])[:MAX_PAGES]:
+        (x0, y0), (x1, y1) = place({"x": r["x"], "y": r["y"]}), place({"x": r["x"] + r["w"], "y": r["y"] + r["d"]})
+        # back to cm, y up, for the cut-out: the plan's units are drawing units here
+        cx0, cx1, cy0, cy1 = min(x0, x1) / k, max(x0, x1) / k, max(y0, y1) / k, min(y0, y1) / k
+        rooms.append({**r, "x0": cx0, "x1": cx1, "y0": cy0, "y1": cy1, "w": cx1 - cx0, "d": cy0 - cy1})  # w, d in cm
+    src, at_units = _plan_pdf(doc, 1 / k)
+    at = lambda x, y: at_units(x * k, y * k)  # noqa: E731  cm -> points on the rendered page
+    out = fitz.open()
+    pages = {r.get("id"): i + 2 for i, r in enumerate(rooms)}
+    _summary(out, sheet, items, pages, rooms)
+    for i, r in enumerate(rooms):
+        _room_page(out, sheet, r, items, src, at, i + 2, 1 + len(rooms))
+    out.set_metadata({"title": "תכנון מעברים בממ״ד · " + str((sheet.get("project") or {}).get("name") or sheet.get("file") or ""), "creator": "התקן עומר", "producer": "PyMuPDF"})
+    data = out.tobytes(garbage=3, deflate=True)
+    print(f"[sheet] {len(rooms)} rooms, {len(data) // 1024} KB, {time.time() - t:.1f}s", file=__import__("sys").stderr)
+    return data

@@ -8,6 +8,7 @@ converted once from the architect's PDF by engine/pdf2dwg.py (clip 450,1390,1950
 Runs as a Vercel Python function; `python api/dxf.py < body.json > out.dxf` does the same locally.
 """
 import gzip, io, json, math, re, sys
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent))  # api/sheet.py, also as a Vercel function
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
@@ -39,11 +40,16 @@ def _sizes(dim):
 
 
 def build(body):
+    """-> DXF bytes, or with "format": "pdf" the submission sheet (api/sheet.py), from the same drawing."""
     elements = body.get("elements")
     check(elements)
     with gzip.open(BASE, "rt", encoding="utf-8") as fh:
         doc = ezdxf.read(fh)
-    draw(doc, elements, lambda e: to_cm(_num(e.get("x"), -50, 1050), _num(e.get("y"), -50, 690)))
+    place = lambda e: to_cm(_num(e.get("x"), -50, 1050), _num(e.get("y"), -50, 690))  # noqa: E731
+    draw(doc, elements, place)
+    if body.get("format") == "pdf":
+        import sheet
+        return sheet.build(doc, place, 1.0, elements, body.get("sheet") or {})
     out = io.StringIO()
     doc.write(out)
     return out.getvalue().encode("utf-8")
@@ -106,7 +112,7 @@ def draw(doc, elements, place, k=1.0):
         cx, cy = place(e)
         count, size = _sizes(str(e.get("dim", "")))
         size, turn = [v * k for v in size], e.get("turn") is True
-        attr = {"layer": layer}
+        attr = {"layer": layer, "true_color": colors.rgb2int(rgb)}  # on the entity too: some viewers read only the layer's ACI
         shapes = _shapes(e.get("draw"), place)
         if shapes:  # what the drawing screen showed: sleeves across the wall, the unit on its face (src/app/symbols.js)
             for kind, pts, fill in shapes:
@@ -147,11 +153,14 @@ class handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("content-length") or 0)
             if not 0 < n <= MAX_BODY:
                 raise ValueError("body too large or empty")
-            dxf = gzip.compress(build(json.loads(self.rfile.read(n))), 6)  # ~0.7 MB instead of ~5 MB
+            out = build(json.loads(self.rfile.read(n)))
+            pdf = out[:4] == b"%PDF"
+            dxf = out if pdf else gzip.compress(out, 6)  # ~0.7 MB instead of ~5 MB
             self.send_response(200)
-            self.send_header("Content-Type", "application/dxf")
-            self.send_header("Content-Encoding", "gzip")
-            self.send_header("Content-Disposition", 'attachment; filename="OMER-PLAN.dxf"')
+            self.send_header("Content-Type", "application/pdf" if pdf else "application/dxf")
+            if not pdf:
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Disposition", 'attachment; filename="OMER-PLAN.%s"' % ("pdf" if pdf else "dxf"))
             self.send_header("Content-Length", str(len(dxf)))
             self.end_headers()
             self.wfile.write(dxf)

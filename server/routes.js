@@ -40,7 +40,8 @@ if (!process.env.VERCEL) {
     py.on('close', (code) => {
       if (res.headersSent) return;
       if (code) return bad(res, Buffer.concat(err).toString().trim().split('\n').pop());
-      res.set({ 'Content-Type': 'application/dxf', 'Content-Disposition': 'attachment; filename="OMER-PLAN.dxf"' }).send(Buffer.concat(out));
+      const file = Buffer.concat(out), pdf = file.subarray(0, 4).toString('latin1') === '%PDF';
+      res.set({ 'Content-Type': pdf ? 'application/pdf' : 'application/dxf', 'Content-Disposition': `attachment; filename="OMER-PLAN.${pdf ? 'pdf' : 'dxf'}"` }).send(file);
     });
     py.stdin.end(JSON.stringify(req.body || {}));
   });
@@ -231,10 +232,12 @@ router.post('/uploads/:id/dxf', wrap(async (req, res) => {
   const row = await ownUpload(req);
   if (!row) return bad(res, 'not found', 404);
   if (!row.plan?.done) return bad(res, 'קודם צריך לאשר את הממ״דים בתוכנית', 409);
-  const elements = req.body?.elements;
+  const elements = req.body?.elements, pdf = req.body?.format === 'pdf';
   if (!Array.isArray(elements) || !elements.length || elements.length > 500) return bad(res, 'נתוני ההצבה לא תקינים');
-  const dxf = await exportDxf(row.storedAs, row.detected.scale, elements);
-  res.set({ 'Content-Type': 'application/dxf', 'Content-Encoding': 'gzip', 'Content-Disposition': 'attachment; filename="OMER-PLAN.dxf"' }).send(dxf);
+  const sheet = req.body?.sheet && typeof req.body.sheet === 'object' ? req.body.sheet : {};
+  const out = await exportDxf(row.storedAs, row.detected.scale, pdf ? { items: elements, format: 'pdf', sheet } : elements);
+  if (pdf) return res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="OMER-PLAN.pdf"' }).send(out);
+  res.set({ 'Content-Type': 'application/dxf', 'Content-Encoding': 'gzip', 'Content-Disposition': 'attachment; filename="OMER-PLAN.dxf"' }).send(out);
 }));
 router.get('/uploads/:id/plan.png', wrap(async (req, res) => {
   const row = await ownUpload(req);

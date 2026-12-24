@@ -47,10 +47,12 @@ const failed = (text) => (e) => {
   throw e.expose ? e : fail(text, 500);
 };
 
-/** The drawing itself with the placed elements on it -> a gzipped DXF. elements: see api/detect.py */
+/** The drawing itself with the placed elements on it -> a gzipped DXF, or with {items, format: 'pdf', sheet} the
+ * submission sheet as PDF. elements: see api/detect.py */
 export async function exportDxf(stored, scale, elements) {
   const out = await run(stored, scale, JSON.stringify(elements)).catch(failed('ההפקה נכשלה'));
   if (out[0] === 0x1f && out[1] === 0x8b) return out;
+  if (out.subarray(0, 4).toString('latin1') === '%PDF') return out;
   let error;
   try { ({ error } = JSON.parse(out.toString('utf8'))); } catch { /* not ours: a timeout page, or nothing */ }
   throw fail(error || 'ההפקה נכשלה', error ? 422 : 500);
