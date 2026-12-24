@@ -277,6 +277,27 @@ def test_hatching_does_not_depend_on_the_last_digit():
     assert got[0].any() and all(np.array_equal(got[0], g) for g in got[1:])
 
 
+def test_converter_runs_only_the_expected_build(tmp_path, monkeypatch):
+    import hashlib
+    import sys
+    from pathlib import Path
+    import pytest
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "api"))
+    import detect
+    monkeypatch.delenv("DWG2DXF", raising=False)
+    monkeypatch.setattr(detect, "TOKEN", "vercel_blob_rw_store_x")
+    monkeypatch.setattr(detect.tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(detect, "TOOL_SHA256", hashlib.sha256(b"good").hexdigest())
+    calls, content = [], [b"other"]
+    monkeypatch.setattr(detect, "fetch", lambda name, to: (calls.append(name), Path(to).write_bytes(content[0])))
+    with pytest.raises(RuntimeError):
+        detect.converter()
+    content[0] = b"good"
+    assert detect.converter() == detect.converter() and len(calls) == 2  # fetched again after the bad one, then kept
+    detect.converter().write_bytes(b"changed")
+    assert detect.converter().read_bytes() == b"good"
+
+
 def test_plan_picture_matches_the_rooms():
     """The picture and the rooms share one coordinate system; white fills stay white, colour 7 is ink."""
     import io

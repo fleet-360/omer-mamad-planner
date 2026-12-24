@@ -3,7 +3,8 @@
 Body: {"path": "<stored name>", "exp": <ms>, "sig": "..."}, signed by server/services/detect.js: only our own API may call it.
 Answer: {"rooms": [...], "image": {"x", "y", "w", "h", "px"}, "png": "<base64>", "seconds": {...}}
 Rooms are what engine/rooms.py returns, in cm, y down. The picture covers x..x+w, y..y+h in the same cm, px pixels per cm.
-DWG -> DXF is LibreDWG's dwg2dxf (GPLv3), run as a separate program: $DWG2DXF, or api/_bin/dwg2dxf (not in the repo).
+DWG -> DXF is LibreDWG's dwg2dxf (GPLv3), run as a separate program and not kept in the repo: $DWG2DXF locally;
+on Vercel it is fetched from the private Blob store (TOOL) and run only if its SHA-256 is the one written here.
 Locally `echo '{"path": "<name>"}' | python api/detect.py` does the same, on the uploads folder.
 """
 import base64, hashlib, hmac, io, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
@@ -23,6 +24,8 @@ import rooms as R  # noqa: E402
 
 TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "")
 STORED = re.compile(r"drawings/[A-Za-z0-9_-]+\.dwg" if TOKEN else r"\d+-[0-9a-f]{12}\.dwg")
+TOOL = "dwg2dxf-0.15"  # built for Linux from libredwg-0.15.tar.xz, static; a new build needs a new name and hash
+TOOL_SHA256 = "8da9bf96ca2b322835e0fbcb605ec27899aa06f2e898a1ceed1a6f63cd9db56c"
 MAX_DXF = 300 * 1024 * 1024  # Vercel's /tmp holds 512 MB, the DWG included
 MAX_PX = 4000
 
@@ -38,19 +41,38 @@ def load(name, to):
     if not TOKEN:
         shutil.copyfile(ROOT / os.environ.get("UPLOAD_DIR", "uploads") / name, to)
         return
+    fetch(name, to)
+
+
+def fetch(name, to):
+    """One file of the private Blob store, copied to `to`."""
     url = f"https://{TOKEN.split('_')[3]}.private.blob.vercel-storage.com/{name}"
     with urllib.request.urlopen(urllib.request.Request(url, headers={"authorization": "Bearer " + TOKEN}), timeout=60) as r, open(to, "wb") as fh:
         shutil.copyfileobj(r, fh)
 
 
+def converter():
+    """Path of dwg2dxf. From the Blob store it is fetched once per running server, and checked before every use."""
+    if os.environ.get("DWG2DXF"):
+        return Path(os.environ["DWG2DXF"])
+    if not TOKEN:
+        raise RuntimeError("dwg2dxf is missing: set DWG2DXF")
+    tool = Path(tempfile.gettempdir()) / f"{TOOL}-{TOOL_SHA256[:12]}"
+    good = lambda p: p.exists() and hashlib.sha256(p.read_bytes()).hexdigest() == TOOL_SHA256
+    if not good(tool):
+        fresh = Path(tempfile.mkdtemp()) / TOOL
+        fetch(TOOL, fresh)
+        if not good(fresh):
+            fresh.unlink()
+            raise RuntimeError(f"{TOOL} in the Blob store is not the build this code expects")
+        fresh.chmod(0o755)
+        fresh.replace(tool)  # in one step: another request may be running it
+    return tool
+
+
 def convert(dwg, tmp):
     """DWG -> DXF document. The converter reads a stranger's file, so it gets its own process, folder and time limit."""
-    tool = Path(os.environ.get("DWG2DXF") or ROOT / "api" / "_bin" / "dwg2dxf")
-    if not tool.exists():
-        raise RuntimeError("dwg2dxf is missing")
-    if os.name != "nt" and not os.access(tool, os.X_OK):
-        tool = Path(shutil.copy(tool, tmp / "dwg2dxf"))
-        tool.chmod(0o755)
+    tool = converter()
     dxf = tmp / "plan.dxf"
     try:  # its exit code also counts objects it skipped; what matters is whether the DXF can be read
         subprocess.run([str(tool), "-y", "-o", str(dxf), str(dwg)], cwd=tmp, timeout=90, env={k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT")},

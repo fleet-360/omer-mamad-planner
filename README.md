@@ -63,7 +63,7 @@ python -X utf8 engine.py <תיקיית תוכניות> out        # OREN_*.pdf +
 
 אחרי ההעלאה הדפדפן קורא ל‑`POST /api/uploads/:id/detect`, והשרת מפעיל את `api/detect.py`: המרת DWG ל‑DXF, זיהוי (`engine/rooms.py`) ותמונה של התוכנית (`GET /api/uploads/:id/plan.png`).
 
-ההמרה היא `dwg2dxf` של LibreDWG 0.15 (GPLv3), שרץ כתוכנה נפרדת ו**לא נמצא בריפו**. מצביעים עליו ב‑`DWG2DXF`, או שמים אותו ב‑`api/_bin/dwg2dxf`. בלעדיו ההעלאה עובדת והזיהוי מחזיר שגיאה.
+ההמרה היא `dwg2dxf` של LibreDWG 0.15 (GPLv3), שרץ כתוכנה נפרדת ו**לא נמצא בריפו**. מקומית מצביעים עליו ב‑`DWG2DXF`. ב‑Vercel הוא נטען מה‑Blob הפרטי, בשם `dwg2dxf-0.15`, ורץ רק אם ה‑SHA‑256 שלו תואם ל‑`TOOL_SHA256` שב‑`api/detect.py`. בלעדיו ההעלאה עובדת והזיהוי מחזיר שגיאה.
 
 ## חיבור סליקה
 

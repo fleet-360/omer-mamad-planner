@@ -12,7 +12,7 @@
       "includeFiles": "api/_data/**"
     },
     "api/detect.py": {
-      "includeFiles": "{engine/rooms.py,api/_bin/**}",
+      "includeFiles": "engine/rooms.py",
       "maxDuration": 300
     },
     "api/index.js": {
