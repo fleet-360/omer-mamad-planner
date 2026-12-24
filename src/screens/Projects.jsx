@@ -28,7 +28,7 @@ export default function Projects({ v }) {
               <tr className="hv-4" onClick={() => v.go('canvas')} style={sx("cursor:pointer")}>
                 <td style={sx(TD + ";color:#1A1A17;font-weight:600")}>{p.name}</td>
                 <td style={sx(TD)}>{p.addr}</td>
-                <td style={sx(TD)}>קומה 3</td>
+                <td style={sx(TD)}>{p.drawing}</td>
                 <td style={sx(TD + ";text-align:end;font-variant-numeric:tabular-nums")}>{p.mamads}</td>
                 <td style={sx(TD)}>
                   <span style={sx("display:inline-flex;align-items:center;gap:6px")}>

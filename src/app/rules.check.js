@@ -80,6 +80,25 @@ assert.ok(check({ ...A, area: 12 }, [at('vent_in', 'N', 40), at('vent_out', 'W',
 const s = snap(A, { t: 'cable', x: 830, y: 262 });
 assert.ok(Math.abs(s.y - (A.y0 + A.d / A.k)) < 0.01);
 assert.deepEqual(mirror(mirror(A)).walls.S.openings, A.walls.S.openings);
+// an L-shaped room: the north-west corner is missing, 100 wide and 80 deep
+{
+  const L = { x0: 0, y0: 0, k: 1, w: 360, d: 400, area: 13.6, notch: { corner: 'NW', w: 100, d: 80 }, walls: {
+    N: { ext: [] }, E: { ext: [[0, 400]], openings: [{ type: 'window', from: 150, to: 250, top: 210 }] },
+    S: { ext: [[0, 360]] }, W: { ext: [], openings: [{ type: 'door', from: 300, to: 380, top: 200 }] } } };
+  const xy = (wall, s) => { const { x, y } = toPlan(L, { wall, s }); return [x, y]; };
+  assert.deepEqual([xy('N', 50), xy('N', 200), xy('W', 40), xy('W', 200), xy('S', 50)], [[50, 80], [200, 0], [100, 40], [0, 200], [50, 400]]);
+  const bad = (t, wall, s) => check(L, [at(t, wall, s, L)], only).filter(c => c.level < 0).map(c => c.rule);
+  assert.deepEqual([bad('vent_in', 'N', 150), bad('vent_in', 'N', 110), bad('vent_in', 'N', 230)], [[], ['corner'], ['corner']]); // from the notch's own wall
+  assert.deepEqual([bad('cable', 'N', 90), bad('cable', 'N', 50)], [['corner'], []]); // too near the tip of the missing corner
+  assert.deepEqual(bad('ac8', 'N', 100), ['corner']); // two pipes cannot straddle it
+  assert.deepEqual(check(L, [{ t: 'cable', x: 50, y: 2 }], only).filter(c => c.level < 0).map(c => c.rule), ['wall']); // there is no wall there
+  for (const room of [L, mirror(L)]) for (const hvac of ['מיני מרכזי', 'מיני מרכזי + עילי בממ״ד', 'מזגן בודד']) {
+    const needs = required({ hvac }), o = needs.includes('omer') ? proposeOmer(room) : [], fixed = o.slice(0, 1).map(c => ({ t: 'omer', x: c.x, y: c.y })), p = propose(room, { needs, fixed });
+    assert.equal(o.length > 0, needs.includes('omer'));
+    assert.deepEqual([p.blocked, check(room, [...fixed, ...p.placed], { needs }).filter(c => c.level < 0)], [[], []]);
+  }
+  assert.deepEqual(mirror(mirror(L)).notch, L.notch);
+}
 // the ceiling, from the questionnaire
 assert.deepEqual([ceilingOf({}), ceilingOf({ ceilBottom: '260', floorCeil: '12' }).cm, ceilingOf({ ceilBottom: '272', floorCeil: '260' }).cm], [{ cm: 250, assumed: true }, 248, 260]);
 console.log('rules ok');

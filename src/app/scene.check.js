@@ -1,0 +1,26 @@
+// node src/app/scene.check.js
+import assert from 'node:assert/strict';
+import { DEMO, fromPlan, nearestRoom, focusOn } from './scene.js';
+import { check, propose, proposeOmer, required, snap } from './rules.js';
+
+const W = (o = {}) => ({ thick: 25, ext: [], openings: [], holes: [], behind: [], ...o });
+const walls = { N: W({ ext: [[0, 350]] }), E: W({ ext: [[0, 300]], openings: [{ type: 'window', from: 100, to: 200, top: null }] }), S: W({ openings: [{ type: 'door', from: 20, to: 100, top: null }] }), W: W() };
+const room = (id, x, y, over) => ({ id, by: id[0] === 'm' ? 'manual' : 'auto', status: 'ok', x, y, w: 350, d: 300, walls, check: [], ...over });
+const image = { x: -500, y: 200, w: 8000, h: 6000 };
+const s = fromPlan('u1', 'plan.dwg', image, { rooms: [room('r1', 500, 1200), room('r2', 5000, 4000, { status: 'no' }), room('m1', 5000, 1200, { notch: { corner: 'NW', w: 100, d: 60 } })] }, 'blob:x');
+assert.deepEqual([s.keys, s.h, s.short.m1, s.size.r1], [['r1', 'm1'], 750, '+1', '350/300']); // a rejected room is left out
+assert.deepEqual(s.boxes.r1, { x: 125, y: 125, w: 43.75, h: 37.5 });
+assert.deepEqual([nearestRoom(s, 130, 130), nearestRoom(s, 600, 300), nearestRoom(DEMO, 100, 200), nearestRoom(DEMO, 900, 600)], ['r1', 'm1', 'B', 'A']);
+// proposals on an uploaded plan are legal, land on the walls, and survive a drop
+for (const k of s.keys) for (const hvac of ['מיני מרכזי', 'מיני מרכזי + עילי בממ״ד', 'מזגן בודד']) {
+  const needs = required({ hvac }), omer = needs.includes('omer') ? proposeOmer(s.rooms[k]).slice(0, 1) : [];
+  const fixed = omer.map((c) => ({ t: 'omer', x: c.x, y: c.y })), p = propose(s.rooms[k], { needs, fixed });
+  assert.deepEqual([p.blocked, check(s.rooms[k], [...fixed, ...p.placed], { needs }).filter((c) => c.level < 0)], [[], []]);
+  for (const e of p.placed) { const d = snap(s.rooms[k], e); assert.ok(Math.hypot(d.x - e.x, d.y - e.y) < 0.01); assert.equal(nearestRoom(s, e.x, e.y), k); }
+}
+// focusing: the room's middle comes to the middle of the free part of the view
+const view = { W: 900, H: 700, sheetW: 800, left: 340 }, f = focusOn(s, ['r1'], view);
+const px = (x) => 450 + f.pan.x + (x - 500) * 0.8 * f.zoom, py = (y) => 350 + f.pan.y + (y - s.h / 2) * 0.8 * f.zoom;
+assert.ok(Math.abs(px(125 + 43.75 / 2) - (340 + 560 / 2)) < 0.01 && Math.abs(py(125 + 37.5 / 2) - 350) < 0.01);
+assert.ok(px(125) > 340 && px(168.75) < 900 && py(125) > 0 && py(162.5) < 700);
+console.log('scene ok');

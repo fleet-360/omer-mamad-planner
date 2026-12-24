@@ -9,10 +9,14 @@ import { WheelDiv } from '../ui/WheelDiv.jsx';
 export default function Canvas({ v }) {
   return (
     <>
-      <div style={sx("flex:1;display:flex;flex-direction:column;height:calc(100vh - 52px);overflow:hidden;position:relative")}>
+      <div style={sx("flex:1;display:flex;flex-direction:column;height:calc(100vh - 52px);max-height:calc(100vh - 52px);overflow:hidden;position:relative")}>
         <div style={sx("height:46px;flex:none;background:#fff;border-bottom:1px solid #DEDCD5;display:flex;align-items:center;gap:14px;padding:0 16px;overflow-x:auto")}>
           <div style={sx("display:flex;align-items:center;gap:9px;min-width:0")}>
-            <span style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8C8A82;white-space:nowrap")}>1:50 · DWG</span>
+            {v.plans.length ? (
+              <select aria-label="תוכנית" value={v.planId} onChange={e => v.openPlan(e.target.value)} style={sx("height:28px;max-width:220px;padding:0 6px;border:1px solid #DEDCD5;background:#fff;font-size:12px;font-family:inherit")}>
+                {v.plans.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            ) : <span style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8C8A82;white-space:nowrap")}>1:50 · DWG</span>}
           </div>
           <div style={sx("width:1px;height:22px;background:#EDEBE4")} />
           <div style={sx("display:flex;gap:6px;align-items:center")}>
@@ -57,9 +61,9 @@ export default function Canvas({ v }) {
             {" "}
             <div ref={v.sheetRef} style={sx(v.sheetStyle)}>
               {" "}
-              <svg viewBox="0 0 1000 640" style={sx("position:absolute;inset:0;width:100%;height:100%;display:block")}>
+              <svg viewBox={`0 0 1000 ${v.scene.h}`} style={sx("position:absolute;inset:0;width:100%;height:100%;display:block")}>
                 {/* Real plan: B2, floor 5 (lot 115), 1:50, cropped to the two lower apartments. See OmerApp.jsx PLAN. */}
-                <image href="/plans/b2-floor5.jpg" x="0" y="0" width="1000" height="640" preserveAspectRatio="none" />
+                {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" /> : null}
               </svg>
               {" "}
               {(v.markers || []).map((m, i1) => (
@@ -84,12 +88,12 @@ export default function Canvas({ v }) {
               {" "}
               {/* The other places proposed for the Omer: a dashed circle, click to move it there */}
               {(v.omerSpots || []).length ? (
-                <svg viewBox="0 0 1000 640" preserveAspectRatio="none" style={sx("position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:9")}>
-                  {v.omerSpots.map((o, i) => <line key={i} {...o.line} stroke={o.color} strokeWidth="2" />)}
+                <svg viewBox={`0 0 1000 ${v.scene.h}`} preserveAspectRatio="none" style={sx("position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:9")}>
+                  {v.omerSpots.map((o, i) => <line key={i} {...o.line} stroke={o.color} />)}
                 </svg>
               ) : null}
               {(v.omerSpots || []).map((o, i) => (
-                <button key={i} onPointerDown={e => e.stopPropagation()} onClick={o.pick} title={tx(o.title)} aria-label={tx(o.title)} style={sx(o.style)}>{o.num}</button>
+                <button key={i} onPointerDown={e => e.stopPropagation()} onClick={o.pick} title={o.title} aria-label={o.title} style={sx(o.style)}>{o.num}</button>
               ))}
               {" "}
               {v.autoRunning ? (
@@ -256,7 +260,7 @@ export default function Canvas({ v }) {
                     <Fragment key={i6}>
                       {" "}
                       <div style={sx("display:flex;align-items:center;justify-content:space-between;padding:7px 0;font-size:12.5px;border-top:1px solid #F4F2ED")}>
-                        <span>{tx(a.name)}</span>
+                        {a.go ? <button onClick={a.go} title="הצגה על התוכנית" style={sx("border:0;background:none;padding:0;font-size:12.5px;font-family:inherit;color:#4C6EF5;cursor:pointer")}>{tx(a.name)}</button> : <span>{tx(a.name)}</span>}
                         <span style={sx(a.style)}>{tx(a.label)}</span>
                       </div>
                       {" "}
@@ -300,7 +304,7 @@ export default function Canvas({ v }) {
                   <Fragment key={i8}>
                     {" "}
                     <div style={sx("display:flex;align-items:center;justify-content:space-between;padding:6px 0;font-size:12.5px;border-top:1px solid #F4F2ED")}>
-                      <span>{tx(a.name)}</span>
+                      {a.go ? <button onClick={a.go} title="הצגה על התוכנית" style={sx("border:0;background:none;padding:0;font-size:12.5px;font-family:inherit;color:#4C6EF5;cursor:pointer")}>{tx(a.name)}</button> : <span>{tx(a.name)}</span>}
                       <span style={sx(a.style)}>{tx(a.label)}</span>
                     </div>
                     {" "}
@@ -309,6 +313,12 @@ export default function Canvas({ v }) {
                 {" "}
               </div>
             </>
+          ) : null}
+          {v.scene.note ? (
+            <div style={sx("position:absolute;inset:0;z-index:45;background:rgba(244,242,237,.9);display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;font-size:15px;font-weight:500")}>
+              <span data-scene-note>{v.scene.note}</span>
+              {v.scene.note.startsWith('קודם') ? <button className="hv-1" onClick={v.scene.toRooms} style={sx("height:36px;padding:0 16px;background:#4C6EF5;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer;font-family:inherit")}>בדיקת הממ״דים</button> : null}
+            </div>
           ) : null}
           {/* הצבה אוטומטית: גרסה א — שכבת ריצה מרכזית */}
           {v.autoOverlayA ? (
@@ -329,7 +339,7 @@ export default function Canvas({ v }) {
                       <div style={sx("font-size:16px;font-weight:600;letter-spacing:-.01em")}>תכנון ממ״דים אוטומטי</div>
                       {" "}
                       <div style={sx("font-size:12.5px;color:#8C8A82")}>
-                        {"מריץ על 2 גרעיני ממ״ד · נותרו "}
+                        {tx(v.scene.running)}
                         {tx(v.autoLeft)}
                         {" שניות"}
                       </div>
@@ -375,7 +385,8 @@ export default function Canvas({ v }) {
                     <div style={sx("font-size:13px;font-weight:500")}>הצבה אוטומטית פועלת</div>
                     <div style={sx("font-size:11px;color:#8C8A82;font-family:'IBM Plex Mono',monospace")}>
                       {tx(v.autoLeft)}
-                      s · 2 גרעינים
+                      {"s · "}
+                      {tx(v.scene.runningShort)}
                     </div>
                   </div>
                 </div>
@@ -425,7 +436,9 @@ export default function Canvas({ v }) {
                           <div style={sx(a.badgeStyle)}>{tx(a.badge)}</div>
                           <div style={sx("flex:1;min-width:0")}>
                             {" "}
-                            <div style={sx("font-size:13.5px;font-weight:500")}>{tx(a.name)}</div>
+                            {a.go
+                              ? <button onClick={a.go} title="הצגה על התוכנית" style={sx("border:0;background:none;padding:0;font-size:13.5px;font-weight:500;font-family:inherit;color:#4C6EF5;cursor:pointer")}>{tx(a.name)}</button>
+                              : <div style={sx("font-size:13.5px;font-weight:500")}>{tx(a.name)}</div>}
                             {" "}
                             <div style={sx("font-size:11.5px;color:#8C8A82;font-family:'IBM Plex Mono',monospace")}>{tx(a.meta)}</div>
                             {" "}
@@ -433,13 +446,13 @@ export default function Canvas({ v }) {
                         </div>
                         {" "}
                         {a.omer ? (
-                          <div role="group" aria-label={tx("מיקום העומר")} style={sx("display:flex;flex-direction:column;gap:5px;margin-bottom:11px")}>
+                          <div role="group" aria-label="מיקום העומר" style={sx("display:flex;flex-direction:column;gap:5px;margin-bottom:11px")}>
                             <div style={sx("display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600")}>
                               <span>{tx("מיקום העומר")}</span>
                               {a.omer.manual ? <span style={sx("font-weight:500;color:#6B6A63")}>{tx("מיקום ידני")}</span> : null}
                             </div>
                             {a.omer.list.map(o => (
-                              <button key={o.num} className="hv-5" onClick={o.pick} aria-pressed={o.on} title={tx(o.title)} style={sx(o.style)}>
+                              <button key={o.num} className="hv-5" onClick={o.pick} aria-pressed={o.on} title={o.title} style={sx(o.style)}>
                                 <span style={sx(o.numStyle)}>{o.num}</span>
                                 <span style={sx("flex:1")}>{tx(o.label)}</span>
                                 {o.warn ? <span style={sx("color:#B84300;font-weight:500")}>{tx("עם אזהרה")}</span> : null}
@@ -465,7 +478,7 @@ export default function Canvas({ v }) {
                             {" "}
                             <div style={sx("display:flex;gap:6px")}>
                               <button className="hv-1" onClick={a.approve} style={sx("flex:1;height:32px;background:#4C6EF5;color:#fff;border:0;font-size:12.5px;font-weight:500;cursor:pointer")}>
-                                אשר דירה
+                                {tx(v.scene.approve)}
                               </button>
                               <button className="hv-5" onClick={a.retry} style={sx("height:32px;padding:0 12px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer")}>
                                 נסה שוב
@@ -493,7 +506,7 @@ export default function Canvas({ v }) {
                 {" "}
                 <div style={sx("padding:12px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:flex;gap:8px")}>
                   <button className="hv-2" onClick={v.approveAll} style={sx("flex:1;height:36px;background:#1A1A17;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>
-                    אשר את כל הדירות
+                    {tx(v.scene.approveAll)}
                   </button>
                   <button className="hv-5" onClick={v.dismissResult} style={sx("height:36px;padding:0 14px;background:#fff;border:1px solid #DEDCD5;font-size:13px;cursor:pointer")}>
                     ערוך ידנית
@@ -509,7 +522,7 @@ export default function Canvas({ v }) {
                 {" "}
                 <button className="hv-2" onClick={v.showResult} style={sx("height:34px;padding:0 14px;background:#1A1A17;color:#fff;border:0;font-size:12.5px;font-weight:500;cursor:pointer;box-shadow:0 10px 28px rgba(26,26,23,.2);display:flex;align-items:center;gap:8px")}>
                   <span style={sx("width:7px;height:7px;border-radius:50%;background:#E8590C")} />
-                  {"סיכום ההצבה ואישור דירות "}
+                  {tx(v.scene.summary)}
                 </button>
                 {" "}
               </div>

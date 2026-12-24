@@ -1,0 +1,49 @@
+// What the drawing screen works on: a plan and its ממ״דים. The demo is plan B2 (catalog.js); any other scene is
+// an uploaded drawing with the rooms the architect approved (src/app/plan.js). Pure functions, no React.
+// The sheet is always 1000 units wide and `h` high. Self-check: node src/app/scene.check.js
+import { ROOMS, MAMADS, MARKS } from './catalog.js';
+
+export const DEMO = {
+  id: null, img: '/plans/b2-floor5.jpg', h: 640, m: 1, keys: ['A', 'B'], rooms: ROOMS, boxes: MAMADS, marks: MARKS,
+  name: { A: 'דירה 3א', B: 'דירה 3ב' }, short: { A: '3א', B: '3ב' }, size: { A: '369/285', B: '369/285' },
+};
+/** A plan that cannot be worked on yet (loading, or its rooms are not approved). */
+export const blank = (id, file = '') => ({ id, file, img: '', h: 640, m: 1, keys: [], rooms: {}, boxes: {}, marks: [], name: {}, short: {}, size: {} });
+
+const DEMO_K = 2.65; // cm per unit on plan B2: the marks are drawn for this scale
+
+export function fromPlan(id, file, image, plan, img) {
+  const k = image.w / 1000, ok = plan.rooms.filter((r) => r.status === 'ok');
+  const by = (f) => Object.fromEntries(ok.map((r) => [r.id, f(r)]));
+  const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : 'ממ״ד ') + r.id.slice(1);
+  const box = (r) => ({ x: (r.x - image.x) / k, y: (r.y - image.y) / k, w: r.w / k, h: r.d / k });
+  return {
+    id, file, img, h: image.h / k, m: DEMO_K / k, keys: ok.map((r) => r.id), boxes: by(box), name: by(name),
+    short: by((r) => (r.by === 'manual' ? '+' : '') + r.id.slice(1)), size: by((r) => Math.round(r.w) + '/' + Math.round(r.d)),
+    // concrete face to concrete face: a little more than the net area, so the rule for 12 m² applies slightly early
+    rooms: by((r) => ({ x0: box(r).x, y0: box(r).y, k, w: r.w, d: r.d, area: (r.w * r.d - (r.notch ? r.notch.w * r.notch.d : 0)) / 1e4, walls: r.walls, ...(r.notch ? { notch: r.notch } : {}) })),
+    marks: ok.map((r) => ({ t: 'sprinkler', apt: r.id, ...middle(r, box(r)) })), // illustration only, as in the demo
+  };
+}
+/** The middle of the room, or of its wider part when a corner is missing. */
+function middle(r, b) {
+  const n = r.notch;
+  if (!n) return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const cut = (n.d / r.d) * b.h, top = n.corner[0] === 'N';
+  return { x: b.x + b.w / 2, y: top ? b.y + (cut + b.h) / 2 : b.y + (b.h - cut) / 2 };
+}
+
+/** The room an element dropped at (x, y) belongs to: the nearest one. */
+export function nearestRoom(scene, x, y) {
+  const far = (b) => Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+  return scene.keys.map((k) => [k, far(scene.boxes[k])]).sort((a, b) => a[1] - b[1])[0]?.[0];
+}
+
+/** The zoom and pan that bring `keys` to the middle of a view of W × H pixels. sheetW = the sheet's width at zoom 1. */
+export function focusOn(scene, keys, { W, H, sheetW, left = 0 }) {
+  const b = keys.map((k) => scene.boxes[k]), u = sheetW / 1000;
+  const x0 = Math.min(...b.map((r) => r.x)), y0 = Math.min(...b.map((r) => r.y)), x1 = Math.max(...b.map((r) => r.x + r.w)), y1 = Math.max(...b.map((r) => r.y + r.h));
+  const air = 130 * scene.m, z = Math.min((W - left) / ((x1 - x0 + 2 * air) * u), H / ((y1 - y0 + 2 * air) * u));
+  const zoom = Math.max(0.5, Math.min(3 / scene.m, z));
+  return { zoom, pan: { x: left / 2 - ((x0 + x1) / 2 - 500) * u * zoom, y: -((y0 + y1) / 2 - scene.h / 2) * u * zoom } };
+}

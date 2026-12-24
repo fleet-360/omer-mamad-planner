@@ -34,7 +34,22 @@ const PASS = {
 };
 
 const wallLen = (room, wall) => (wall === 'N' || wall === 'S' ? room.w : room.d);
-const point = (room, { wall, s }) => (wall === 'N' ? [s, 0] : wall === 'S' ? [s, room.d] : wall === 'W' ? [0, s] : [room.w, s]);
+// An L-shaped room (room.notch = the missing corner: {corner: 'NW'…, w, d}) has two walls facing the same side.
+// Each part: from a to b along the wall, `deep` cm inside the bounding rectangle. An end is `real` when a wall
+// stands there across it; at the tip of the missing corner the wall just ends.
+function parts(room, wall) {
+  const len = wallLen(room, wall), n = room.notch;
+  if (!n || !n.corner.includes(wall)) return [{ a: 0, b: len, deep: 0, real: [true, true] }];
+  const flat = wall === 'N' || wall === 'S', along = flat ? n.w : n.d, deep = flat ? n.d : n.w;
+  return n.corner.includes(flat ? 'W' : 'N')
+    ? [{ a: 0, b: along, deep, real: [true, false] }, { a: along, b: len, deep: 0, real: [true, true] }]
+    : [{ a: 0, b: len - along, deep: 0, real: [true, true] }, { a: len - along, b: len, deep, real: [false, true] }];
+}
+const partAt = (room, wall, s) => { const p = parts(room, wall); return p.find(x => s < x.b) || p[p.length - 1]; };
+const point = (room, { wall, s }) => {
+  const { deep } = partAt(room, wall, s);
+  return wall === 'N' ? [s, deep] : wall === 'S' ? [s, room.d - deep] : wall === 'W' ? [deep, s] : [room.w - deep, s];
+};
 const isExt = (room, wall, s) => (room.walls[wall].ext || []).some(([a, b]) => s >= a && s <= b);
 const extShare = (room, wall) => (room.walls[wall].ext || []).reduce((n, [a, b]) => n + b - a, 0) / wallLen(room, wall);
 const r = Math.round;
@@ -44,7 +59,8 @@ export function mirror(room, over) {
   const flip = ([a, b]) => [room.w - b, room.w - a];
   const h = w => ({ ...w, ext: (w.ext || []).map(flip), openings: (w.openings || []).map(o => { const [from, to] = flip([o.from, o.to]); return { ...o, from, to }; }),
     leaf: w.leaf && flip(w.leaf), behind: w.behind && w.behind.map(flip) });
-  return { ...room, ...over, walls: { N: h(room.walls.N), S: h(room.walls.S), W: room.walls.E, E: room.walls.W } };
+  const n = room.notch, notch = n && { ...n, corner: n.corner[0] + (n.corner[1] === 'W' ? 'E' : 'W') };
+  return { ...room, ...(n ? { notch } : {}), ...over, walls: { N: h(room.walls.N), S: h(room.walls.S), W: room.walls.E, E: room.walls.W } };
 }
 
 // ---- plan coordinates (the 1000x640 viewBox) <-> wall positions
@@ -54,8 +70,9 @@ export function toPlan(room, pos) {
 }
 function nearest(room, x, y) {
   const px = (x - room.x0) * room.k, py = (y - room.y0) * room.k;
-  return WALLS.map(wall => {
-    const s = Math.max(0, Math.min(wallLen(room, wall), wall === 'N' || wall === 'S' ? px : py));
+  return WALLS.flatMap(wall => parts(room, wall).map(p => [wall, p])).map(([wall, p]) => {
+    const end = p.b < wallLen(room, wall) ? p.b - 0.01 : p.b; // still on this part, not on the next one
+    const s = Math.max(p.a, Math.min(end, wall === 'N' || wall === 'S' ? px : py));
     const [wx, wy] = point(room, { wall, s });
     return { wall, s, off: Math.hypot(px - wx, py - wy) };
   }).sort((a, b) => a.off - b.off)[0];
@@ -75,15 +92,16 @@ const pipes = el => (el.t === 'ac8' ? [el.s - RULES.between8 / 2, el.s + RULES.b
 
 /** Everything wrong with one placed element: [{rule, level: -1 blocks | 0 warns, text}]. */
 function problems(room, el, others, ceiling) {
-  const out = [], len = wallLen(room, el.wall), w = room.walls[el.wall], h = heightOf(el.t, ceiling), name = NAME[el.t];
+  const out = [], part = partAt(room, el.wall, el.s), w = room.walls[el.wall], h = heightOf(el.t, ceiling), name = NAME[el.t];
   const add = (rule, level, text) => out.push({ rule, level, text });
 
   if (h < (RULES.minHeight[el.t] || 0)) add('height', -1, `${name}: גובה ${r(h)} ס״מ, נדרש לפחות ${RULES.minHeight[el.t]}`);
   if (el.t === 'vent_in' && h > RULES.ventInMaxHeight) add('height', -1, `${name}: גובה ${r(h)} ס״מ, מותר עד ${RULES.ventInMaxHeight}`);
 
-  const [min, max] = RULES.corner[el.t], gap = Math.min(...pipes(el).map(s => Math.min(s, len - s)));
+  const [min, max] = RULES.corner[el.t], gap = Math.min(...pipes(el).map(s => Math.min(s - part.a, part.b - s)));
+  const far = Math.min(...pipes(el).flatMap(s => [part.real[0] ? s - part.a : Infinity, part.real[1] ? part.b - s : Infinity]));
   if (gap < min - 0.5) add('corner', el.t === 'omer' && gap >= RULES.omerWarn ? 0 : -1, `${name}: ${r(gap)} ס״מ, נדרש לפחות ${min}`);
-  else if (gap > max + 0.5) add('corner', -1, `${name}: ${r(gap)} ס״מ, מותר עד ${max}`);
+  else if (far > max + 0.5) add('corner', -1, `${name}: ${r(far)} ס״מ, מותר עד ${max}`);
 
   for (const o of w.openings || []) {
     const need = RULES.opening[o.type];
@@ -96,7 +114,7 @@ function problems(room, el, others, ceiling) {
 
   for (const o of others) {
     if (o.wall !== el.wall) continue;
-    const dh = h - heightOf(o.t, ceiling);
+    const dh = Math.hypot(h - heightOf(o.t, ceiling), part.deep - partAt(room, o.wall, o.s).deep);
     const d = Math.min(...pipes(el).flatMap(a => pipes(o).map(b => Math.hypot(a - b, dh))));
     if (d < RULES.between - 0.5) add('between', -1, `${name} · ${NAME[o.t]}: ${r(d)} ס״מ, נדרש לפחות ${RULES.between}`);
   }
@@ -109,7 +127,7 @@ function problems(room, el, others, ceiling) {
 
 function pairProblems(room, a, b) {
   const [ax, ay] = point(room, a), [bx, by] = point(room, b), d = Math.hypot(ax - bx, ay - by), out = [];
-  if (a.wall === b.wall) out.push({ rule: 'inout', level: -1, text: 'שני הצינורות על אותו קיר' });
+  if (a.wall === b.wall && partAt(room, a.wall, a.s).a === partAt(room, b.wall, b.s).a) out.push({ rule: 'inout', level: -1, text: 'שני הצינורות על אותו קיר' });
   if (d < RULES.inOut - 0.5) out.push({ rule: 'inout', level: -1, text: `המרחק בין הצינורות ${r(d)} ס״מ, נדרש לפחות ${RULES.inOut}` });
   if (room.area >= RULES.diagonalFrom && ((ax < room.w / 2) === (bx < room.w / 2) || (ay < room.d / 2) === (by < room.d / 2)))
     out.push({ rule: 'inout', level: -1, text: 'מ‑12 מ״ר ומעלה נדרש מיקום באלכסון' });
@@ -215,19 +233,21 @@ export function proposeOmer(room, { fixed = [], ceiling = DEFAULT_CEILING, count
   const taken = fixed.filter(e => e.t !== 'sprinkler' && e.t !== 'omer').map(e => ({ t: e.t, ...nearest(room, e.x, e.y) }));
   const all = [], gap = RULES.opening.door, corner = RULES.corner.omer[0];
   for (const wall of WALLS) {
-    const w = room.walls[wall], len = wallLen(room, wall), open = w.openings || [];
+    const w = room.walls[wall], open = w.openings || [];
     if (open.some(o => o.type === 'window')) continue;
     const doors = open.filter(o => o.type === 'door'); // Oren stays on the door's wall on 14 of 20 plans
     const add = (kind, s) => {
-      const c = { t: 'omer', wall, s: r(s) }, bad = s > 0 && s < len ? problems(room, c, taken, ceiling) : [{ level: -1 }];
+      const c = { t: 'omer', wall, s: r(s) }, { a, b } = partAt(room, wall, s), len = b - a, bad = s > a && s < b ? problems(room, c, taken, ceiling) : [{ level: -1 }];
       if (bad.some(b => b.level < 0)) return;
-      const mid = Math.abs(s - len / 2) / len; // between equals: the one further from the corners
+      const mid = Math.abs(s - a - len / 2) / len; // between equals: the one further from the corners
       all.push({ wall, s: c.s, kind, why: OMER_WHY[kind], warns: bad.map(b => b.text), out: isExt(room, wall, s), rank: order.indexOf(kind) + mid + (doors.length || kind === 'block' ? 0 : 10) });
     };
     for (const [a, b] of w.behind || []) add('block', (a + b) / 2);
     for (const o of doors) { add('beside', o.from - gap); add('beside', o.to + gap); add('edge', o.from); add('edge', o.to); }
-    add('body', RULES.omerBody); add('body', len - RULES.omerBody);
-    add('corner', corner); add('corner', len - corner);
+    for (const p of parts(room, wall)) {
+      if (p.b - p.a > RULES.omerBody) { add('body', p.a + RULES.omerBody); add('body', p.b - RULES.omerBody); }
+      if (p.b - p.a > corner) { add('corner', p.a + corner); add('corner', p.b - corner); }
+    }
   }
   all.sort((a, b) => a.out - b.out || a.rank - b.rank);
   const out = [], take = (list, n) => {

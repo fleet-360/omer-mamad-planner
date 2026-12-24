@@ -1,7 +1,8 @@
 // הלוגיקה של הממשק — הועברה מהעיצוב כמו שהיא, ומחוברת לשכבת ה-API (src/services/api.js).
 import React from 'react';
 import Layout from './Layout.jsx';
-import { CAT, ROOMS, MARKS, STEP_OF, MAMADS, STEPS, meta } from './catalog.js';
+import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
+import { DEMO, blank, fromPlan, nearestRoom, focusOn } from './scene.js';
 import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf } from './rules.js';
 import { api } from '../services/api.js';
 import { t } from './i18n.js';
@@ -21,6 +22,9 @@ const reviewKey = (() => {
   } catch(e) { return null; }
 })();
 const NOTE_DELAY_MS = 2000; // auto-save once typing has stopped for 2 s
+const stored = k => { try { return sessionStorage.getItem(k); } catch(e) { return null; } };
+const store = (k,v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch(e) {} };
+const NOT_APPROVED = 'קודם צריך לאשר את הממ״דים בתוכנית';
 const fmtSize = b => b >= 1048576 ? (b/1048576).toFixed(1)+'MB' : Math.max(1, Math.round(b/1024))+'KB';
 const validateDrawing = file => {
   if(!/\.dwg$/i.test(file.name)) return 'ניתן להעלות קובץ DWG בלבד';
@@ -45,13 +49,14 @@ export default class OmerApp extends React.Component {
     drag:null, dragXY:null,
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     apt:{A:'idle', B:'idle'},
+    scene:DEMO, sceneNote:'', plans:JSON.parse(stored('omer-plans') || '[]'), // the plan on the drawing screen; the uploaded plans whose rooms are approved
     layer:'all', exportDone:false,
     settings:{autoSpr:true, keepLayers:true, mm:true},
     // ---- חיבור לשרת (לא משנה את הנראות)
     loginEmail:'office@arch-studio.co.il', loginPass:'123456789',
     uploads:[{key:'u0', name:'HADAR-B-FLOOR-03.dwg', meta:'4.2MB · 1:50 · 14 שכבות · זוהו 2 גרעיני ממ״ד', status:'ok', pct:100, id:null}], uploadError:'',
     orderId:'OM-261103-0417', busy:false, sendError:'', invoices:null,
-    roomsId:(() => { try { return sessionStorage.getItem('omer-rooms'); } catch(e) { return null; } })(),
+    roomsId:stored('omer-rooms'),
     notes:{}, noteOpen:{}, noteState:{}, notesError:''
   };
 
@@ -64,6 +69,7 @@ export default class OmerApp extends React.Component {
     window.addEventListener('hashchange', this._hash);
     const initial = screenFromHash();
     if(initial) this.setState({screen:initial});
+    if(stored('omer-plan')) this.openPlan(stored('omer-plan'));
     this.handlePaymentReturn();
     if(reviewKey) api.notes.list(reviewKey).then(r => this.setState({notes:Object.fromEntries(r.notes.map(n => [n.id, n.text || '']))})).catch(e => this.setState({notesError:e.message}));
     api.billing.invoices().then(r => r && r.invoices && this.setState({invoices:r.invoices})).catch(() => {});
@@ -220,14 +226,73 @@ export default class OmerApp extends React.Component {
     }).catch(e => patch({finding:false, found:e.message || 'הזיהוי לא הצליח'}));
   }
   openRooms(id){
-    try { sessionStorage.setItem('omer-rooms', id); } catch(e) {}
+    store('omer-rooms', id);
     this.setState({roomsId:id}, () => this.go('rooms'));
   }
   /** The rooms screen found again (another scale) or approved: the upload list says so. */
   roomsFound(id, detected, plan){
     const n = plan && plan.done ? plan.rooms.filter(r => r.status === 'ok').length : 0, hits = detected.rooms.filter(r => r.found).length;
     const found = n === 1 ? 'אושר ממ״ד אחד' : n ? 'אושרו '+n+' ממ״דים' : hits === 0 ? 'לא זוהה ממ״ד' : hits === 1 ? 'זוהה ממ״ד אחד' : 'זוהו '+hits+' ממ״דים';
-    this.setState(s => ({uploads:s.uploads.map(u => u.id === id ? {...u, detected, found} : u)}));
+    this.setState(s => ({uploads:s.uploads.map(u => u.id === id ? {...u, detected, found, planned:n > 0} : u)}));
+    this.planReady(id, n > 0);
+  }
+  /** The rooms of a drawing were approved, or are being changed again: what was placed on the old ones no longer holds. */
+  planReady(id, ready){
+    if(this.state.plans.some(p => p.id === id) === ready) return; // just looked at: any change takes it off the list first
+    if(this._work) delete this._work[id];
+    this.setState(s => {
+      const file = (s.uploads.find(u => u.id === id) || {}).name || (s.scene.id === id && s.scene.file) || 'תוכנית שהועלתה';
+      const plans = [...s.plans.filter(p => p.id !== id), ...(ready ? [{id, name:file}] : [])];
+      store('omer-plans', JSON.stringify(plans));
+      return {plans, uploads:s.uploads.map(u => u.id === id ? {...u, planned:ready} : u)};
+    }, () => {
+      const {scene} = this.state;
+      if(scene.id !== id) return;
+      if(ready) { this.openPlan(id); return; }
+      this._turn = (this._turn || 0) + 1; clearInterval(this._t); clearInterval(this._c);
+      this.setState({scene:blank(id, scene.file), sceneNote:NOT_APPROVED, placed:[], blocked:{}, apt:{}, autoPhase:'idle'});
+    });
+  }
+  /** Another plan on the drawing screen: null = the demo. What was placed on the plan that is left waits for its return. */
+  async openPlan(id){
+    const S = this.state, turn = this._turn = (this._turn || 0) + 1;
+    this._work = this._work || {};
+    clearInterval(this._t); clearInterval(this._c); clearTimeout(this._nx);
+    if(S.scene.keys.length && S.autoPhase !== 'running' && !(S.scene.id && !S.plans.some(p => p.id === S.scene.id)))
+      this._work[S.scene.id] = {scene:S.scene, placed:S.placed, blocked:S.blocked, apt:S.apt, autoPhase:S.autoPhase, resultHidden:S.resultHidden};
+    store('omer-plan', id);
+    const show = (scene, work, note = '') => turn === this._turn && this.setState({
+      scene, sceneNote:note, placed:[], blocked:{}, autoPhase:'idle', autoStep:0, resultHidden:false, hover:null, drag:null, exportDone:false, exportError:'',
+      apt:Object.fromEntries(scene.keys.map(k => [k, 'idle'])), zoom:1, pan:{x:0,y:0}, ...work
+    }, () => { if(scene.id && scene.keys.length) this.focusRooms(scene.keys); });
+    if(!id || this._work[id]) { const w = this._work[id] || {}; show(w.scene || DEMO, w); return; }
+    show(blank(id), null, 'טוען את התוכנית…');
+    try {
+      const row = await api.uploads.get(id);
+      if(!row.plan || !row.plan.done) { show(blank(id, row.name), null, NOT_APPROVED); return; }
+      const img = await api.uploads.picture(id, row.detected.scale);
+      this.setState(s => { // also after the page was reloaded
+        const plans = [...s.plans.filter(p => p.id !== id), {id, name:row.name}];
+        store('omer-plans', JSON.stringify(plans));
+        return {plans};
+      });
+      show(fromPlan(id, row.name, row.detected.image, row.plan, img));
+    } catch(e) { show(blank(id), null, 'התוכנית לא נטענה'); }
+  }
+  openCanvas(id){ this.setState({screen:'canvas'}, () => { this.go('canvas'); this.openPlan(id); }); }
+  /** Zoom to these rooms, in the part of the screen the summary panel leaves free. */
+  focusRooms(keys){
+    const el = this._sheet && this._sheet.current, S = this.state;
+    if(!el || !keys.length) return;
+    const wrap = el.parentElement, W = wrap.clientWidth, left = S.autoPhase === 'result' && !S.resultHidden && W > 700 ? 350 : 0;
+    this.setState({...focusOn(S.scene, keys, {W, H:wrap.clientHeight, sheetW:el.offsetWidth, left}), hover:null});
+  }
+  /** Zoom by a factor around a point given from the middle of the view: what is under it stays under it. */
+  zoomBy(f, mx = 0, my = 0){
+    this.setState(s => {
+      const zoom = Math.max(.5, Math.min(3/Math.min(1, s.scene.m), s.zoom*f)), k = zoom/s.zoom;
+      return {zoom, pan:{x:mx - (mx - s.pan.x)*k, y:my - (my - s.pan.y)*k}};
+    });
   }
   removeDrawing(key){ this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key)})); }
 
@@ -249,7 +314,7 @@ export default class OmerApp extends React.Component {
     const el = this._sheet && this._sheet.current;
     if(!el) return null;
     const r = el.getBoundingClientRect();
-    return {x:(cx - r.left)/r.width*1000, y:(cy - r.top)/r.height*640};
+    return {x:(cx - r.left)/r.width*1000, y:(cy - r.top)/r.height*this.state.scene.h};
   }
 
   onMove(e){
@@ -259,7 +324,8 @@ export default class OmerApp extends React.Component {
     if(d.kind === 'marker'){
       const p = this.toSvg(e.clientX, e.clientY);
       if(!p) return;
-      this.setState(s => ({placed:s.placed.map(m => m.id === d.id ? {...m, x:Math.max(20,Math.min(980,p.x + d.ox)), y:Math.max(20,Math.min(620,p.y + d.oy))} : m)}));
+      const edge = 20*Math.min(1, this.state.scene.m), h = this.state.scene.h;
+      this.setState(s => ({placed:s.placed.map(m => m.id === d.id ? {...m, x:Math.max(edge,Math.min(1000 - edge,p.x + d.ox)), y:Math.max(edge,Math.min(h - edge,p.y + d.oy))} : m)}));
       return;
     }
     if(d.kind === 'pan'){
@@ -270,7 +336,7 @@ export default class OmerApp extends React.Component {
     const d = this.state.drag;
     if(d && d.kind === 'palette'){
       const p = this.toSvg(e.clientX, e.clientY);
-      if(p && p.x > 8 && p.x < 992 && p.y > 8 && p.y < 632){
+      if(p && this.state.scene.keys.length && p.x > 8 && p.x < 992 && p.y > 8 && p.y < this.state.scene.h - 8){
         this.setState(s => ({placed:[...s.placed, this.land({id:'m'+s.nextId, t:d.t, x:p.x, y:p.y, manual:true})], nextId:s.nextId+1}));
       }
     }
@@ -288,13 +354,13 @@ export default class OmerApp extends React.Component {
   /** Up to 3 places for the Omer, best first; none when this AC method has no Omer. */
   omerPlaces(a, hand){
     const o = this.ruleOpts();
-    return o.needs.includes('omer') ? proposeOmer(ROOMS[a], {fixed:hand, ceiling:o.ceiling}) : [];
+    return o.needs.includes('omer') ? proposeOmer(this.state.scene.rooms[a], {fixed:hand, ceiling:o.ceiling}) : [];
   }
   /** One apartment: the Omer (the given place, or the first proposal), then the pipes and cable passage around it. */
   autoApt(a, hand = [], omer = this.omerPlaces(a, hand)[0]){
     const o = this.ruleOpts(), byHand = t => hand.some(h => h.t === t);
-    const fixed = [...(omer ? [{t:'omer', x:omer.x, y:omer.y}] : []), ...MARKS.filter(m => m.apt === a && m.t !== 'omer' && o.needs.includes(m.t) && !byHand(m.t))];
-    const p = propose(ROOMS[a], {fixed:[...hand, ...fixed], ...o});
+    const fixed = [...(omer ? [{t:'omer', x:omer.x, y:omer.y}] : []), ...this.state.scene.marks.filter(m => m.apt === a && m.t !== 'omer' && o.needs.includes(m.t) && !byHand(m.t))];
+    const p = propose(this.state.scene.rooms[a], {fixed:[...hand, ...fixed], ...o});
     const missing = o.needs.includes('omer') && !omer ? [{t:'omer', name:'התקן עומר', why:'מיקום על קיר הממ״ד'}] : [];
     return {placed:[...fixed, ...p.placed].map(({t, x, y}) => ({t, x, y, apt:a, step:STEP_OF[t]})), blocked:[...missing, ...p.blocked]};
   }
@@ -307,19 +373,21 @@ export default class OmerApp extends React.Component {
     }));
   }
   /** On drop: the element belongs to the nearer apartment, and lands on its wall when it is close to one. */
-  land(m){ const apt = m.x > 500 ? 'A' : 'B'; return snap(ROOMS[apt], {...m, apt}); }
+  land(m){ const {scene} = this.state, apt = nearestRoom(scene, m.x, m.y); return snap(scene.rooms[apt], {...m, apt}); }
 
   startAuto(){
+    const {keys} = this.state.scene, each = v => Object.fromEntries(keys.map(k => [k, v]));
+    if(!keys.length) return;
     clearInterval(this._t); clearInterval(this._c);
-    this.setState({autoPhase:'running', autoStep:0, autoLeft:5, placed:[], apt:{A:'idle',B:'idle'}, hover:null, resultHidden:false});
+    this.setState({autoPhase:'running', autoStep:0, autoLeft:5, placed:[], apt:each('idle'), hover:null, resultHidden:false});
     let n = 0;
-    const A = this.autoApt('A'), B = this.autoApt('B'), all = [...A.placed, ...B.placed], blocked = {A:A.blocked, B:B.blocked};
+    const made = keys.map(k => [k, this.autoApt(k)]), all = made.flatMap(([, r]) => r.placed), blocked = Object.fromEntries(made.map(([k, r]) => [k, r.blocked]));
     this._t = setInterval(() => {
       n++;
       const placed = all.filter(p => p.step <= n).map((p,i) => ({id:'a'+i, ...p}));
       if(n >= 6){
         clearInterval(this._t); clearInterval(this._c);
-        this.setState({autoStep:6, placed, blocked, autoPhase:'result', apt:{A:'pending',B:'pending'}});
+        this.setState({autoStep:6, placed, blocked, autoPhase:'result', apt:each('pending')}, () => { if(this.state.scene.id) this.focusRooms(keys); });
       } else {
         this.setState({autoStep:n, placed});
       }
@@ -336,8 +404,8 @@ export default class OmerApp extends React.Component {
   }
   retryApt(a){
     this.setState(s => ({apt:{...s.apt, [a]:'running'}, placed:s.placed.filter(p => p.apt !== a)}));
-    const r = this.autoApt(a);
-    setTimeout(() => this.setState(s => ({
+    const r = this.autoApt(a), {scene} = this.state;
+    setTimeout(() => this.setState(s => s.scene !== scene ? null : ({
       apt:{...s.apt, [a]:'pending'}, blocked:{...s.blocked, [a]:r.blocked},
       placed:[...s.placed, ...r.placed.map((p,i) => ({id:'r'+a+i+Date.now(), ...p}))]
     })), 1300);
@@ -469,12 +537,16 @@ export default class OmerApp extends React.Component {
     };
     const sumOf = k => SUM[k] || rows(flow.summarize(rawBlocks(k) || [], S.f));
 
+    // ---- the plan on the screen
+    const SC = S.scene, KEYS = SC.keys, demo = !SC.id, mark = demo ? 1 : Math.min(SC.m, 1.25/S.zoom), sized = demo ? '' : ';scale:'+mark.toFixed(4); // marks keep their size against the rooms, up to a point
+    const nRooms = KEYS.length === 1 ? 'ממ״ד אחד' : KEYS.length+' ממ״דים', allApproved = KEYS.length > 0 && KEYS.every(k => S.apt[k] === 'approved');
+
     // ---- markers
     const markers = S.placed.map(m => {
-      const c = meta(m.t), lx = m.x/1000*100, ty = m.y/640*100, hovered = S.hover === m.id;
+      const c = meta(m.t), lx = m.x/1000*100, ty = m.y/SC.h*100, hovered = S.hover === m.id;
       return {
-        num:c.num, short:c.short, showLabel:hovered || S.zoom > 1.4,
-        style:'position:absolute;left:'+lx+'%;top:'+ty+'%;margin-left:-19px;margin-top:-19px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;cursor:grab;z-index:'+(hovered?12:10)+';touch-action:none;animation:fadeIn .28s ease both',
+        num:c.num, short:c.short, showLabel:hovered || S.zoom*SC.m > 1.4 + (demo ? 0 : .6),
+        style:'position:absolute;left:'+lx+'%;top:'+ty+'%;margin-left:-19px;margin-top:-19px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;cursor:grab;z-index:'+(hovered?12:10)+';touch-action:none;animation:fadeIn .28s ease both'+sized,
         dotStyle:dot(c.color, 24, 11)+';box-shadow:0 0 0 '+(hovered?'4px rgba(76,110,245,.22)':'2px #fff')+';transition:box-shadow .15s',
         labelStyle:'position:absolute;top:32px;left:50%;transform:translateX(-50%);background:#1A1A17;color:#fff;padding:2px 6px;font-family:IBM Plex Mono,monospace;font-size:9px;white-space:nowrap;pointer-events:none',
         down:e => { e.stopPropagation(); const p = this.toSvg(e.clientX, e.clientY); this.setState({drag:{kind:'marker', id:m.id, ox:m.x - p.x, oy:m.y - p.y, x0:m.x, y0:m.y}, hover:null}); },
@@ -496,7 +568,7 @@ export default class OmerApp extends React.Component {
     const hc = hm && meta(hm.t);
     const hv = hc ? {
       num:hc.num, name:hc.name, code:hc.code, color:hc.color, dim:hc.dim, specs:hc.specs,
-      apt:'דירה 3'+(hm.apt === 'A' ? 'א' : 'ב'),
+      apt:SC.name[hm.apt],
       round:hc.shape === 'round', rect:hc.shape === 'rect',
       dotStyle:dot(hc.color, 26, 12)
     } : {specs:[]};
@@ -523,10 +595,11 @@ export default class OmerApp extends React.Component {
       down:e => { e.preventDefault(); this.setState({drag:{kind:'palette', t:c.t}, dragXY:{x:e.clientX, y:e.clientY}}); }
     }));
 
-    const aptName = a => 'דירה 3' + (a === 'A' ? 'א' : 'ב');
+    const aptName = a => SC.name[a];
     const stLabel = {idle:'ממתין', running:'מריץ…', pending:'לאישור', approved:'אושר', rejected:'נדחה'};
     const stColor = {idle:'#A8A69C', running:acc, pending:'#E8590C', approved:'#2F6F4E', rejected:'#C2255C'};
-    const aptStatusList = ['A','B'].map(a => ({
+    const aptStatusList = KEYS.map(a => ({
+      go:demo ? null : () => this.focusRooms([a]),
       name:aptName(a), label:stLabel[S.apt[a]],
       style:'font-size:11.5px;font-weight:500;color:'+stColor[S.apt[a]]
     }));
@@ -546,15 +619,15 @@ export default class OmerApp extends React.Component {
 
     // ---- the rules (src/app/rules.js), run on what is placed right now
     const opts = this.ruleOpts();
-    const checksOf = {A:check(ROOMS.A, S.placed.filter(p => p.apt === 'A'), opts), B:check(ROOMS.B, S.placed.filter(p => p.apt === 'B'), opts)};
+    const checksOf = Object.fromEntries(KEYS.map(a => [a, check(SC.rooms[a], S.placed.filter(p => p.apt === a), opts)]));
     const general = [
       ...(opts.assumed ? [{level:0, title:'גובה התקרה לא הוזן', text:'החישוב לפי '+opts.ceiling+' ס״מ מפני הריצוף. יש להשלים בשלב המיזוג.'}] : []),
       ...(S.q.lowIn === 'כן' ? [{level:0, title:'הנמכת תקרה בממ״ד', text:'ההנמכה אינה נכללת בבדיקה.'}] : [])
     ];
     // the same line in both apartments is shown once, marked "3א · 3ב"
-    const merged = new Map(general.map(c => [c.title, {...c, apts:['3א','3ב']}]));
-    ['A','B'].forEach(a => checksOf[a].forEach(c => {
-      const k = c.level+c.title+c.text, apt = a === 'A' ? '3א' : '3ב', had = merged.get(k);
+    const merged = new Map(general.map(c => [c.title, {...c, apts:KEYS.map(a => SC.short[a])}]));
+    KEYS.forEach(a => checksOf[a].forEach(c => {
+      const k = c.level+c.title+c.text, apt = SC.short[a], had = merged.get(k);
       if(!had) merged.set(k, {...c, apts:[apt]});
       else if(!had.apts.includes(apt)) had.apts.push(apt);
     }));
@@ -570,37 +643,37 @@ export default class OmerApp extends React.Component {
 
     // ---- the Omer: up to 3 proposed places per apartment, the chosen one marked
     const INTO = {N:[0,1], S:[0,-1], W:[1,0], E:[-1,0]};
-    const omerOf = {A:null, B:null};
-    if(S.autoPhase === 'result') ['A','B'].forEach(a => {
+    const omerOf = {};
+    if(S.autoPhase === 'result') KEYS.forEach(a => {
       const places = S.apt[a] === 'running' ? [] : this.omerPlaces(a, this.byHand(a)), now = S.placed.filter(p => p.apt === a && p.t === 'omer');
       if(!places.length) return;
-      const list = places.map((p,i) => ({...p, num:i+1, on:now.some(m => Math.hypot(m.x - p.x, m.y - p.y) < 1.5), pick:() => this.pickOmer(a, p)}));
+      const list = places.map((p,i) => ({...p, num:i+1, on:now.some(m => Math.hypot(m.x - p.x, m.y - p.y) < 1.5*SC.m), pick:() => this.pickOmer(a, p)}));
       omerOf[a] = {list, manual:now.length > 0 && !list.some(p => p.on)};
     });
     const omerColor = meta('omer').color;
     const taken = S.placed.map(m => ({x:m.x, y:m.y})); // where a circle already stands
-    const omerSpots = ['A','B'].flatMap(a => (omerOf[a] && S.apt[a] === 'pending' ? omerOf[a].list : []).filter(p => !p.on).map(p => {
+    const omerSpots = KEYS.flatMap(a => (omerOf[a] && S.apt[a] === 'pending' ? omerOf[a].list : []).filter(p => !p.on).map(p => {
       // the circle stands off the wall, at the first distance that is clear of the others
-      const [dx,dy] = INTO[p.wall], at = d => ({x:p.x + dx*d, y:p.y + dy*d});
-      const {x, y} = at([30, 45, 60, 75, 90, 15].find(d => taken.every(o => Math.hypot(o.x - at(d).x, o.y - at(d).y) >= 27)) || 30);
+      const [dx,dy] = INTO[p.wall], at = d => ({x:p.x + dx*d*SC.m, y:p.y + dy*d*SC.m});
+      const {x, y} = at([30, 45, 60, 75, 90, 15].find(d => taken.every(o => Math.hypot(o.x - at(d).x, o.y - at(d).y) >= 27*SC.m)) || 30);
       taken.push({x, y});
-      return {num:p.num, pick:p.pick, title:'הצעה '+p.num+' לעומר: '+OMER_LABEL[p.kind], line:{x1:p.x, y1:p.y, x2:x, y2:y}, color:omerColor,
-        style:'position:absolute;left:'+(x/10)+'%;top:'+(y/6.4)+'%;margin-left:-11px;margin-top:-11px;width:22px;height:22px;padding:0;border-radius:50%;border:2px dashed '+omerColor+';background:#fff;color:#1A1A17;font-size:11px;font-weight:600;line-height:1;cursor:pointer;z-index:11;touch-action:none'};
+      return {num:p.num, pick:p.pick, title:'הצעה '+p.num+' לעומר: '+OMER_LABEL[p.kind], line:{x1:p.x, y1:p.y, x2:x, y2:y, strokeWidth:2*mark}, color:omerColor,
+        style:'position:absolute;left:'+(x/10)+'%;top:'+(y/SC.h*100)+'%;margin-left:-11px;margin-top:-11px;width:22px;height:22px;padding:0;border-radius:50%;border:2px dashed '+omerColor+';background:#fff;color:#1A1A17;font-size:11px;font-weight:600;line-height:1;cursor:pointer;z-index:11;touch-action:none'+sized};
     }));
 
-    const resultApts = ['A','B'].map(a => {
+    const resultApts = KEYS.map(a => {
       const st = S.apt[a], omer = omerOf[a];
       return {
         omer:omer && {manual:omer.manual, list:omer.list.map(p => ({num:p.num, label:OMER_LABEL[p.kind], warn:p.warns.length > 0, on:p.on, pick:p.pick, title:[p.why, ...p.warns].join(' · '),
           style:'display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:4px 9px;text-align:start;font-size:12px;cursor:pointer;color:#1A1A17;background:'+(p.on ? '#F7F8FF' : '#fff')+';border:1px solid '+(p.on ? acc : '#DEDCD5'),
           numStyle:dot(p.on ? omerColor : '#8C8A82', 18, 10)})), why:omer.list.filter(p => p.on).map(p => p.why)[0]},
-        name:aptName(a), badge:a === 'A' ? '3א' : '3ב', meta:countIn(a)+' אלמנטים · ממ״ד 369/285',
+        name:aptName(a), badge:SC.short[a], go:demo ? null : () => this.focusRooms([a]), meta:countIn(a)+' אלמנטים · '+(demo ? 'ממ״ד ' : '')+SC.size[a],
         cardStyle:'border:1px solid '+(st === 'approved' ? '#CFE3D6' : st === 'rejected' ? '#F0D3DE' : '#DEDCD5')+';background:'+(st === 'approved' ? '#FAFDFB' : '#fff')+';padding:13px 14px',
         badgeStyle:dot(st === 'approved' ? '#2F6F4E' : st === 'rejected' ? '#C2255C' : acc, 26, 11),
         notes:notesFor(a).map(n => ({icon:st === 'running' ? '·' : n.icon, text:st === 'running' ? 'מריץ מחדש את ההצבה…' : n.text,
           mark:'flex:none;font-weight:600;color:'+(n.level > 0 ? '#2F6F4E' : n.level === 0 ? '#E8590C' : '#C2255C')})),
         pending:st === 'pending', done:st === 'approved' || st === 'rejected',
-        doneLabel:st === 'approved' ? 'הדירה אושרה' : 'הדירה נדחתה — נדרש תכנון מחדש',
+        doneLabel:st === 'approved' ? (demo ? 'הדירה אושרה' : 'הממ״ד אושר') : demo ? 'הדירה נדחתה — נדרש תכנון מחדש' : 'הממ״ד נדחה — נדרש תכנון מחדש',
         doneStyle:'height:32px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:500;background:'+(st === 'approved' ? '#EEF6F1' : '#FCEFF3')+';color:'+(st === 'approved' ? '#2F6F4E' : '#C2255C'),
         approve:() => this.setApt({[a]:'approved'}),
         reject:() => this.setApt({[a]:'rejected'}),
@@ -608,20 +681,21 @@ export default class OmerApp extends React.Component {
       };
     });
 
-    const pct = z => 'left:'+(z.x/10)+'%;top:'+(z.y/6.4)+'%';
-    const scanZones = [MAMADS.A, MAMADS.B].map(z => ({
-      style:'position:absolute;'+pct(z)+';width:'+(z.w/10)+'%;height:'+(z.h/6.4)+'%;border:1.5px solid '+acc+';background:rgba(76,110,245,.07)'
+    const pct = z => 'left:'+(z.x/10)+'%;top:'+(z.y/SC.h*100)+'%';
+    const scanZones = KEYS.map(k => SC.boxes[k]).map(z => ({
+      style:'position:absolute;'+pct(z)+';width:'+(z.w/10)+'%;height:'+(z.h/SC.h*100)+'%;border:'+1.5*Math.min(1, SC.m)+'px solid '+acc+';background:rgba(76,110,245,.07)'
     }));
-    const aptBadges = S.autoPhase === 'result' ? ['A','B'].map(a => ({
+    const aptBadges = S.autoPhase === 'result' ? KEYS.map(a => ({
       text:aptName(a) + ' · ' + stLabel[S.apt[a]],
-      style:'position:absolute;'+pct(MAMADS[a])+';margin-top:-6px;transform:translateY(-100%);background:#fff;border:1px solid '+stColor[S.apt[a]]+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap',
+      style:'position:absolute;'+pct(SC.boxes[a])+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:#fff;border:1px solid '+stColor[S.apt[a]]+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap'+(demo ? '' : ';transform-origin:0 0'+sized),
       dotStyle:'width:7px;height:7px;border-radius:50%;background:'+stColor[S.apt[a]]
     })) : [];
 
     const legend = CAT.map(c => ({num:c.num, name:c.name, count:counts[c.t] || 0, dotStyle:dot(c.color, 20, 10)}));
-    const previewDots = S.placed.map(p => ({cx:p.x, cy:p.y, color:meta(p.t).color}));
-    // The export sheet shows the same plan image at 0.7 scale, offset to (30,46): see Export.jsx.
-    const sheetDots = S.placed.map(p => ({cx:30 + p.x*0.7, cy:46 + p.y*0.7, color:meta(p.t).color}));
+    const previewDots = S.placed.map(p => ({cx:p.x, cy:p.y, r:Math.max(3, 15*SC.m), color:meta(p.t).color}));
+    // The export sheet shows the same plan image, centred in its 700×480 frame (the demo: at 0.7 scale, offset to (30,46)): see Export.jsx.
+    const fitK = Math.min(.7, 480/SC.h), sheetBox = {x:30 + (700 - 1000*fitK)/2, y:30 + (480 - SC.h*fitK)/2, width:1000*fitK, height:SC.h*fitK};
+    const sheetDots = S.placed.map(p => ({cx:sheetBox.x + p.x*fitK, cy:sheetBox.y + p.y*fitK, r:Math.max(2.5, 11*SC.m), color:meta(p.t).color}));
 
     return {
       navItems, variantSwitch:vShow, variantLabel:vLabel,
@@ -634,9 +708,9 @@ export default class OmerApp extends React.Component {
       isBilling:S.screen === 'billing', isSettings:S.screen === 'settings', isProjects:S.screen === 'projects',
       // System shell (sidebar, header, projects list)
       screen:S.screen, go:k => this.go(k),
-      project:{name:S.f.projName, addr:S.f.projAddr, drawing:'קומה 3', mamads:2,
-        status:S.apt.A === 'approved' && S.apt.B === 'approved' ? 'אושר' : S.autoPhase === 'result' ? 'לאישור' : 'בתכנון',
-        statusColor:S.apt.A === 'approved' && S.apt.B === 'approved' ? '#2F6F4E' : S.autoPhase === 'result' ? '#E8590C' : '#8C8A82'},
+      project:{name:S.f.projName, addr:S.f.projAddr, drawing:demo ? 'קומה 3' : SC.file, mamads:KEYS.length,
+        status:allApproved ? 'אושר' : S.autoPhase === 'result' ? 'לאישור' : 'בתכנון',
+        statusColor:allApproved ? '#2F6F4E' : S.autoPhase === 'result' ? '#E8590C' : '#8C8A82'},
       brandA:S.vBrand === 'a', brandB:S.vBrand === 'b',
       goSignup:e => { if(e) e.preventDefault(); this.go('signup'); },
       goWizard:() => this.go('wizard'), goPlans:() => this.go('plans'),
@@ -743,7 +817,7 @@ export default class OmerApp extends React.Component {
       onDrawingDragOver:e => e.preventDefault(),
       onDrawingDrop:e => { e.preventDefault(); this.onDrawingFiles(e.dataTransfer.files); },
       roomsId:S.roomsId, roomsFound:(...a) => this.roomsFound(...a),
-      uploads:S.uploads.map(u => ({...u, openRooms:u.id && u.detected ? () => this.openRooms(u.id) : null, statusText:u.status === 'uploading' ? 'מעלה…' : u.found || 'נקרא בהצלחה',
+      uploads:S.uploads.map(u => ({...u, openRooms:u.id && u.detected ? () => this.openRooms(u.id) : null, openCanvas:u.planned ? () => this.openCanvas(u.id) : null, statusText:u.status === 'uploading' ? 'מעלה…' : u.found || 'נקרא בהצלחה',
         statusStyle:'font-size:12px;font-weight:500;color:'+(u.status === 'uploading' || u.finding ? acc : !u.found || (u.detected && u.detected.rooms.some(x => x.found)) ? '#2F6F4E' : '#C2255C'), remove:() => this.removeDrawing(u.key)})),
       uploadCount:S.uploads.length+' מתוך '+plansNeeded+' שרטוטים',
       hasUploadError:!!S.uploadError, uploadError:S.uploadError,
@@ -751,18 +825,15 @@ export default class OmerApp extends React.Component {
       // canvas
       sheetRef:(this._sheet = this._sheet || React.createRef()),
       canvasWrapStyle:'flex:1;position:relative;overflow:hidden;background:#F4F2ED;cursor:'+(S.drag && S.drag.kind === 'pan' ? 'grabbing' : 'default')+';touch-action:none',
-      sheetStyle:'position:absolute;left:50%;top:50%;width:min(92%,1120px);aspect-ratio:1000/640;background:#fff;border:1px solid #DEDCD5;box-shadow:0 6px 26px rgba(26,26,23,.09);transform:translate(calc(-50% + '+S.pan.x+'px),calc(-50% + '+S.pan.y+'px)) scale('+S.zoom+');transform-origin:center',
+      sheetStyle:'position:absolute;left:50%;top:50%;width:min(92%,1120px'+(demo ? '' : ',calc((100vh - 170px)*'+(1000/SC.h).toFixed(4)+')')+');aspect-ratio:1000/'+SC.h+';background:#fff;border:1px solid #DEDCD5;box-shadow:0 6px 26px rgba(26,26,23,.09);transform:translate(calc(-50% + '+S.pan.x+'px),calc(-50% + '+S.pan.y+'px)) scale('+S.zoom+');transform-origin:center',
       onCanvasDown:e => this.setState({drag:{kind:'pan', sx:e.clientX, sy:e.clientY, px:S.pan.x, py:S.pan.y}, hover:null}),
       // Zoom around the mouse: the point of the plan under the cursor stays under it (the sheet scales from its centre).
       onWheel:e => {
-        const r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left - r.width/2, my = e.clientY - r.top - r.height/2, dy = e.deltaY;
-        this.setState(s => {
-          const zoom = Math.max(.5, Math.min(3, +(s.zoom - dy*0.0016).toFixed(3))), k = zoom/s.zoom;
-          return {zoom, pan:{x:mx - (mx - s.pan.x)*k, y:my - (my - s.pan.y)*k}};
-        });
+        const r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left - r.width/2, my = e.clientY - r.top - r.height/2;
+        this.zoomBy(Math.exp(-e.deltaY*0.0016), mx, my);
       },
-      zoomPct:Math.round(S.zoom*100), zoomIn:() => this.setState(s => ({zoom:Math.min(3, +(s.zoom + .15).toFixed(2))})),
-      zoomOut:() => this.setState(s => ({zoom:Math.max(.5, +(s.zoom - .15).toFixed(2))})),
+      zoomPct:Math.round(S.zoom*100), zoomIn:() => this.zoomBy(1.15),
+      zoomOut:() => this.zoomBy(1/1.15),
       resetView:() => this.setState({zoom:1, pan:{x:0,y:0}}),
       layers:[['all','כל השכבות'],['arch','אדריכלות'],['omer','פרטי ממ״ד']].map(([k,label]) => ({
         label, style:'height:28px;padding:0 10px;border:1px solid '+(S.layer === k ? acc : '#DEDCD5')+';background:'+(S.layer === k ? '#F2F4FF' : '#fff')+';font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap',
@@ -792,8 +863,16 @@ export default class OmerApp extends React.Component {
       autoBarStyle:'height:100%;width:'+Math.round(S.autoStep/6*100)+'%;background:'+acc+';transition:width .4s ease',
       startAuto:() => this.startAuto(),
       resultPanelStyle:'position:absolute;top:14px;left:'+(S.vDraw === 'a' ? '296px' : '14px')+';z-index:40;width:326px;max-height:calc(100% - 28px);overflow:auto;background:#fff;border:1px solid #DEDCD5;box-shadow:0 16px 44px rgba(26,26,23,.16);animation:fadeUp .3s ease both',
-      resultSummary:S.placed.length+' אלמנטים ב‑2 גרעיני ממ״ד · '+checkCounts.block+' חוסמות · '+checkCounts.warn+' אזהרות · אשר כל דירה בנפרד',
-      resultApts, approveAll:() => this.setApt({A:'approved', B:'approved'}),
+      resultSummary:S.placed.length+(demo ? ' אלמנטים ב‑2 גרעיני ממ״ד · ' : ' אלמנטים · '+nRooms+' · ')+checkCounts.block+' חוסמות · '+checkCounts.warn+' אזהרות · '+(demo ? 'אשר כל דירה בנפרד' : 'אשר כל ממ״ד בנפרד'),
+      resultApts, approveAll:() => this.setApt(Object.fromEntries(KEYS.map(k => [k, 'approved']))),
+      scene:{demo, img:SC.img, h:SC.h, note:S.sceneNote, toRooms:SC.id ? () => this.openRooms(SC.id) : null,
+        title:demo ? 'מגדל הדר · קומה 3 · 2 גרעיני ממ״ד' : nRooms+' · \u2068'+SC.file+'\u2069',
+        exportTitle:demo ? 'גרסה 04 · מגדל הדר, קומה 3 · אושרו 2 דירות' : nRooms+' · \u2068'+SC.file+'\u2069',
+        running:demo ? 'מריץ על 2 גרעיני ממ״ד · נותרו ' : 'מריץ על התוכנית · '+nRooms+' · נותרו ', runningShort:demo ? '2 גרעינים' : nRooms,
+        approve:demo ? 'אשר דירה' : 'אשר ממ״ד', approveAll:demo ? 'אשר את כל הדירות' : 'אשר את כל הממ״דים', summary:demo ? 'סיכום ההצבה ואישור דירות ' : 'סיכום ההצבה ואישור ממ״דים '},
+      plans:S.plans.length || SC.id ? [{id:'', name:'B2 · תוכנית לדוגמה'}, ...S.plans, ...(SC.id && !S.plans.some(p => p.id === SC.id) ? [{id:SC.id, name:SC.file || 'תוכנית שהועלתה'}] : [])] : [],
+      planId:SC.id || '', openPlan:id => this.openPlan(id || null), planChanged:id => this.planReady(id, false),
+      sheetBox,
       dismissResult:() => this.setState({autoPhase:'idle'}),
 
       // review
@@ -805,7 +884,7 @@ export default class OmerApp extends React.Component {
         {name:'DXF · שכבות OMER', desc:'נפתח ב‑AutoCAD בס״מ, מעל שרטוט האדריכל. לשמירה כ‑DWG: Save As', size:'~5MB', checked:true}
       ].map(f => ({...f, style:'display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid '+(f.checked ? '#C9D0F7' : '#EDEBE4')+';background:'+(f.checked ? '#F7F8FF' : '#fff')+';margin-bottom:8px;cursor:pointer'})),
       exportLabel:S.exporting ? 'מפיק…' : S.exportDone ? 'הופק · הפק שוב' : 'הפק והורד',
-      exportDone:S.exportDone, exportError:S.exportError, exportName:EXPORT_NAME, doExport:() => S.exporting || (checkCounts.block ? this.setState({exportError:'יש לתקן את הבדיקות החוסמות לפני ההפקה'}) : this.doExportFiles()),
+      exportDone:S.exportDone, exportError:S.exportError, exportName:EXPORT_NAME, doExport:() => S.exporting || (!demo ? this.setState({exportError:'הפקת קובץ על תוכנית שהועלתה עוד לא זמינה'}) : checkCounts.block ? this.setState({exportError:'יש לתקן את הבדיקות החוסמות לפני ההפקה'}) : this.doExportFiles()),
 
       // library
       catalog:CAT.map(c => ({...c, num:c.num, dotStyle:dot(c.color, 26, 12), round:c.shape === 'round', rect:c.shape === 'rect'})),

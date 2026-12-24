@@ -16,7 +16,7 @@ export default function Review({ v }) {
               {" "}
               <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 4px")}>בדיקה ואישור לפני הפקה</h1>
               {" "}
-              <p style={sx("font-size:13.5px;color:#6B6A63;margin:0")}>מגדל הדר · קומה 3 · 2 גרעיני ממ״ד</p>
+              <p style={sx("font-size:13.5px;color:#6B6A63;margin:0")}>{v.scene.title}</p>
               {" "}
             </div>
             <div style={sx("display:flex;gap:8px")}>
@@ -77,11 +77,11 @@ export default function Review({ v }) {
                 {" "}
                 <div style={sx("border:1px solid #EDEBE4;background:#fff;padding:8px")}>
                   {" "}
-                  <svg viewBox="0 0 1000 640" style={sx("width:100%;display:block")}>
-                    <image href="/plans/b2-floor5.jpg" x="0" y="0" width="1000" height="640" preserveAspectRatio="none" />
+                  <svg viewBox={`0 0 1000 ${v.scene.h}`} style={sx("width:100%;display:block")}>
+                    {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" /> : null}
                     {(v.previewDots || []).map((d, i1) => (
                       <Fragment key={i1}>
-                        <circle cx={d.cx} cy={d.cy} r="15" fill={recolor(d.color)} />
+                        <circle cx={d.cx} cy={d.cy} r={d.r} fill={recolor(d.color)} />
                       </Fragment>
                     ))}
                   </svg>

@@ -13,7 +13,7 @@ export default function Export({ v }) {
           {" "}
           <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 4px")}>הפקת הקובץ</h1>
           {" "}
-          <p style={sx("font-size:13.5px;color:#6B6A63;margin:0 0 24px")}>גרסה 04 · מגדל הדר, קומה 3 · אושרו 2 דירות</p>
+          <p style={sx("font-size:13.5px;color:#6B6A63;margin:0 0 24px")}>{v.scene.exportTitle}</p>
           {" "}
           <div style={sx("display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start")}>
             <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:16px")}>
@@ -24,11 +24,11 @@ export default function Export({ v }) {
                   {/* direction:ltr: the sheet uses fixed coordinates; under the RTL page, textAnchor="end" would flip to the left edge */}
                   <svg viewBox="0 0 1000 560" style={sx("width:100%;display:block;direction:ltr")}>
                     {/* the plan at 0.7 scale (700×448), centred in the 30..510 drawing area */}
-                    <image href="/plans/b2-floor5.jpg" x="30" y="46" width="700" height="448" preserveAspectRatio="none" />
+                    {v.scene.img ? <image href={v.scene.img} {...v.sheetBox} preserveAspectRatio="none" /> : null}
                     <rect x="30" y="30" width="700" height="480" fill="none" stroke="#1A1A17" strokeWidth="1.5" />
                     {(v.sheetDots || []).map((d, i0) => (
                       <Fragment key={i0}>
-                        <circle cx={d.cx} cy={d.cy} r="11" fill={recolor(d.color)} />
+                        <circle cx={d.cx} cy={d.cy} r={d.r} fill={recolor(d.color)} />
                       </Fragment>
                     ))}
                     <g stroke="#1A1A17" fill="none" strokeWidth="1.5">
@@ -55,7 +55,8 @@ export default function Export({ v }) {
                       <circle cx="948" cy="274" r="9" fill="#E8590C" />
                       <text x="930" y="279" textAnchor="end">CBL</text>
                     </g>
-                    <g fontFamily="IBM Plex Mono" fontSize="13" fill="#6B6A63">
+                    {/* the demo project's own details */}
+                    <g fontFamily="IBM Plex Mono" fontSize="13" fill="#6B6A63" display={v.scene.demo ? undefined : 'none'}>
                       <text x="960" y="326" textAnchor="end">PROJECT HADAR-B / FLOOR 03</text>
                       <text x="960" y="350" textAnchor="end">SCALE 1:50</text>
                       <text x="960" y="374" textAnchor="end">REV 04</text>

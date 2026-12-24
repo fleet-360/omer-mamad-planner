@@ -89,6 +89,7 @@ export default function Rooms({ v }) {
   }
   function keep(nextRooms, ok = scaleOk) {
     setRooms(nextRooms); setScaleOk(ok); setError('');
+    v.planChanged(id); // what stands on the drawing screen belongs to the rooms as they were
     last.current = { scale: found.scale, scaleOk: ok, rooms: nextRooms, done: false };
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 600);
