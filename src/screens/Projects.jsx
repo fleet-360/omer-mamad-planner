@@ -32,7 +32,11 @@ export default function Projects({ v }) {
                 <td style={sx(TD + ";text-align:end;font-variant-numeric:tabular-nums")}>{p.mamads}</td>
                 <td style={sx(TD)}>
                   <span style={sx("display:inline-flex;align-items:center;gap:6px")}>
-                    <span style={sx("width:7px;height:7px;border-radius:50%;background:" + p.statusColor)} />{p.status}
+                    <span style={sx("width:7px;height:7px;border-radius:50%;background:" + p.statusColor)} />
+                  <select data-status value={p.statusKey} onClick={e => e.stopPropagation()} onChange={e => p.setStatus(e.target.value)} title="סטטוס השרטוט"
+                    style={sx("height:28px;padding:0 6px;border:1px solid #DEDCD5;background:#fff;font-size:12.5px;font-family:inherit;color:" + p.statusColor)}>
+                    {p.statusOptions.map(o => <option key={o.k} value={o.k}>{o.label}</option>)}
+                  </select>
                   </span>
                 </td>
               </tr>

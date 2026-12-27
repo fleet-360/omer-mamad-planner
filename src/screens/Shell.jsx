@@ -109,6 +109,15 @@ export function Header({ v }) {
           </Fragment>
         ))}
       </div>
+      {v.flow ? (
+        <span style={sx("display:inline-flex;align-items:center;gap:6px;flex:none")}>
+          <span style={sx("width:7px;height:7px;border-radius:50%;background:" + v.project.statusColor)} />
+          <select data-status value={v.project.statusKey} onChange={e => v.project.setStatus(e.target.value)} title="סטטוס השרטוט: טיוטה ← אושר ← נשלח לאורנים ← הוגש"
+            style={sx("height:28px;padding:0 4px;border:1px solid #DEDCD5;background:#fff;font-size:12px;font-family:inherit;color:" + v.project.statusColor)}>
+            {v.project.statusOptions.map(o => <option key={o.k} value={o.k}>{o.label}</option>)}
+          </select>
+        </span>
+      ) : null}
       {v.flow ? <Flow flow={v.flow} /> : null}
       {IN_PROJECT.includes(s) && !v.flow ? (
         <span style={sx("display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#4A4943")}>

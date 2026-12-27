@@ -61,6 +61,8 @@ export default class OmerApp extends React.Component {
     placed:[], blocked:{}, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null, sel:null, selMsg:'', moveHelp:!stored('omer-move-help'),
     acks:JSON.parse(stored('omer-acks') || '{}'), fixMsg:{}, // warnings the architect checked and approved, by row; why a fix found no place
     drag:null, dragXY:null, measure:null, mHover:null,
+    // where each drawing stands in the architect's own process: set by hand (draft and approved also follow the checks)
+    status:(() => { try { return JSON.parse(localStorage.getItem('omer-status') || '{}'); } catch(e) { return {}; } })(),
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     side:'rooms', passOpen:false, issueKey:null, // the panel beside the drawing: approving the rooms, or the checks; the issue shown
     apt:{A:'idle', B:'idle'},
@@ -1241,8 +1243,13 @@ export default class OmerApp extends React.Component {
       // System shell (sidebar, header, projects list)
       screen:S.screen, go:k => this.go(k),
       project:{name:S.f.projName, addr:S.f.projAddr, drawing:demo ? 'קומה 3' : SC.file, mamads:KEYS.length,
-        status:allApproved ? 'אושר' : S.autoPhase === 'result' ? 'לאישור' : 'בתכנון',
-        statusColor:allApproved ? '#2F6F4E' : S.autoPhase === 'result' ? '#E8590C' : '#8C8A82'},
+        ...(() => {
+          const STAT = {draft:['טיוטה', '#8C8A82'], ok:['אושר', '#2F6F4E'], sent:['נשלח לאורנים', '#4C6EF5'], filed:['הוגש', '#1A1A17']};
+          const key = SC.id || 'demo', k = S.status[key] || (allApproved ? 'ok' : 'draft');
+          return {statusKey:k, status:STAT[k][0], statusColor:STAT[k][1], statusAuto:!S.status[key],
+            statusOptions:Object.entries(STAT).map(([k2, [label]]) => ({k:k2, label})),
+            setStatus:k2 => this.setState(s => { const status = {...s.status, [key]:k2}; try { localStorage.setItem('omer-status', JSON.stringify(status)); } catch(e) {} return {status}; })};
+        })()},
       brandA:S.vBrand === 'a', brandB:S.vBrand === 'b',
       goSignup:e => { if(e) e.preventDefault(); this.go('signup'); },
       goWizard:() => this.go('wizard'), goPlans:() => this.go('plans'),
