@@ -23,7 +23,7 @@ export default function Export({ v }) {
                   <div style={sx("margin-top:8px;display:flex;flex-direction:column;gap:4px")}>
                     {v.exportSummary.acked.map((a) => (
                       <div key={a.key} data-acked style={sx("font-size:12px;color:#4A4943;line-height:1.45")}>
-                        <span style={sx("color:#2F6F4E;font-weight:600")}>✓ אושרה אזהרה · </span>{a.title}{a.apt ? ' (' + a.apt + ')' : ''}: {a.text}
+                        <span style={sx("color:#2F6F4E;font-weight:600")}>✓ נבדק ואושר · </span>{a.title}{a.apt ? ' (' + a.apt + ')' : ''}: {a.text}
                         {a.by ? <span style={sx("color:#8C8A82")}>{' · אושר ' + a.by}</span> : null}
                       </div>
                     ))}

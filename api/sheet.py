@@ -175,8 +175,8 @@ def _title(page, sheet, rect, what, scale=None, n=None, of=None):
 
 def _level(lv, acked=False):
     if lv == 0 and acked:  # a warning the architect checked and approved on the review screen
-        return "<span class='warn'>אזהרה</span><br/><span class='muted'>אושר על ידי האדריכל</span>"
-    return ("<span class='bad'>חוסם</span>" if lv < 0 else "<span class='warn'>אזהרה</span>" if lv == 0 else "<span class='ok'>תקין</span>")
+        return "<span class='warn'>לבדיקה</span><br/><span class='muted'>אושר על ידי האדריכל</span>"
+    return ("<span class='bad'>חוסם</span>" if lv < 0 else "<span class='warn'>לבדיקה</span>" if lv == 0 else "<span class='ok'>תקין</span>")
 
 
 def _frame(page):
@@ -213,7 +213,7 @@ def _summary(out, sheet, items, pages, rooms, src=None, at=None):
     rows = sheet.get("rows") or []
     blocks, warns = sum(1 for r in rows if r.get("level", 1) < 0), sum(1 for r in rows if r.get("level", 1) == 0)
     head = (f"<h1>תכנון מעברים בממ״ד · {_esc(p.get('name') or sheet.get('file'))}</h1>"
-            f"<p>{len(rooms)} ממ״דים · {len(items)} רכיבים · {blocks} בדיקות חוסמות · {warns} אזהרות</p>"
+            f"<p>{len(rooms)} ממ״דים · {len(items)} רכיבים · {blocks} בדיקות חוסמות · {warns} לבדיקה</p>"
             f"<p class='muted'>{_esc(sheet.get('ceiling'))}</p>")
     used = _box(page, fitz.Rect(M, M, A3.width - M - SIDE - 16, M + 70), head)
     report = "<h2>דוח תאימות לתקנות פיקוד העורף</h2><table><tr><th>מצב</th><th>בדיקה</th><th>פירוט</th><th>מקור</th><th>ממ״ד</th></tr>"
@@ -229,7 +229,7 @@ def _summary(out, sheet, items, pages, rooms, src=None, at=None):
     listing += "</table>"
     legend = ("<h2>מקרא</h2><p>שרוול: מלבן לרוחב הקיר, עם ציר הצינור · התקן עומר: מלבן מלא על פני הקיר הפנימיים, 110 × 20 ס״מ · "
               "קו מידה: מהפינה הקרובה למרכז הרכיב, מפני הבטון · H: גובה המרכז מפני הריצוף; בעומר גם המרחק מתחתית התקרה. "
-              "רכיב באדום מפר כלל, בכתום אזהרה.</p>")
+              "רכיב באדום מפר כלל, בכתום לבדיקה.</p>")
     used = _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), listing + legend + _revs(sheet))
     _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "ריכוז ודוח תאימות", n=1, of=max(pages.values(), default=1) + (1 if sheet.get("elev") else 0))
 

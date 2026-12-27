@@ -82,7 +82,7 @@ export default function Canvas({ v }) {
               <div key={v.issueCallout.key} data-issue-callout onPointerDown={e => e.stopPropagation()}
                 style={sx("position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:31;max-width:560px;background:#fff;border:1px solid " + (v.issueCallout.block ? "#C2255C" : "#E8590C") + ";border-right:5px solid " + (v.issueCallout.block ? "#C2255C" : "#E8590C") + ";box-shadow:0 6px 20px rgba(0,0,0,.14);padding:9px 12px;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .25s ease-out")}>
                 <div style={sx("flex:1;min-width:0")}>
-                  <div style={sx("font-size:11px;font-weight:600;color:" + (v.issueCallout.block ? "#C2255C" : "#E8590C"))}>{(v.issueCallout.block ? 'חוסם' : 'אזהרה') + (v.issueCallout.n ? ' · בעיה ' + v.issueCallout.n : '') + (v.issueCallout.apt ? ' · ' + v.issueCallout.apt : '')}</div>
+                  <div style={sx("font-size:11px;font-weight:600;color:" + (v.issueCallout.block ? "#C2255C" : "#E8590C"))}>{(v.issueCallout.block ? 'חוסם' : 'לבדיקה') + (v.issueCallout.n ? ' · בעיה ' + v.issueCallout.n : '') + (v.issueCallout.apt ? ' · ' + v.issueCallout.apt : '')}</div>
                   <div style={sx("font-size:13.5px;font-weight:600;margin-top:2px")}>{v.issueCallout.title}</div>
                   <div style={sx("font-size:12px;color:#4A4943;margin-top:2px;line-height:1.45")}>{v.issueCallout.text}</div>
                   <div style={sx("font-size:11px;color:#8C8A82;margin-top:3px")}>{v.issueCallout.where}</div>
@@ -249,7 +249,7 @@ export default function Canvas({ v }) {
             {v.moveHelp ? (
               <div data-move-help onPointerDown={e => e.stopPropagation()} style={sx("position:absolute;z-index:40;bottom:14px;right:12px;max-width:520px;background:#1A1A17;color:#fff;padding:12px 14px;display:flex;gap:14px;align-items:center;box-shadow:0 12px 30px rgba(26,26,23,.25);animation:fadeIn .2s ease both")}>
                 <div style={sx("font-size:12.5px;line-height:1.55")}>
-                  <b>אפשר להזיז כל רכיב.</b> גוררים אותו בעכבר, והקירות מראים איפה מותר: ירוק מותר, כתום אזהרה, אדום אסור. לחיצה על רכיב פותחת כרטיס להקלדת מרחק, למחיקה או לחזרה להצעה.
+                  <b>אפשר להזיז כל רכיב.</b> גוררים אותו בעכבר, והקירות מראים איפה מותר: ירוק מותר, כתום לבדיקה, אדום אסור. לחיצה על רכיב פותחת כרטיס להקלדת מרחק, למחיקה או לחזרה להצעה.
                 </div>
                 <button onClick={v.closeMoveHelp} style={sx("height:30px;padding:0 14px;background:#fff;color:#1A1A17;border:0;cursor:pointer;font-size:12.5px;font-weight:500;flex:none;font-family:inherit")}>הבנתי</button>
               </div>
@@ -557,7 +557,7 @@ export default function Canvas({ v }) {
                               <button key={o.num} className="hv-5" onClick={o.pick} aria-pressed={o.on} title={o.title} style={sx(o.style)}>
                                 <span style={sx(o.numStyle)}>{o.num}</span>
                                 <span style={sx("flex:1")}>{tx(o.label)}</span>
-                                {o.warn ? <span style={sx("color:#B84300;font-weight:500")}>{tx("עם אזהרה")}</span> : null}
+                                {o.warn ? <span style={sx("color:#B84300;font-weight:500")}>{tx("לבדיקה")}</span> : null}
                               </button>
                             ))}
                             {a.omer.why ? <div style={sx("font-size:11.5px;color:#6B6A63;line-height:1.45")}>{tx(a.omer.why)}</div> : null}
@@ -629,7 +629,7 @@ export default function Canvas({ v }) {
                     <div data-checks style={sx("padding:10px 14px;border-bottom:1px solid #EDEBE4;display:flex;flex-direction:column;gap:7px")}>
                       <div style={sx("display:flex;gap:12px;font-size:11.5px;flex-wrap:wrap")}>
                         <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#2F6F4E")} />{v.checkCounts.pass} עברו</span>
-                        <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#E8590C")} />{v.checkCounts.warn} אזהרות{v.checkCounts.open ? ' · ' + v.checkCounts.open + ' בעיות לטיפול' : ''}</span>
+                        <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#E8590C")} />{v.checkCounts.warn} לבדיקה{v.checkCounts.open ? ' · ' + v.checkCounts.open + ' בעיות לטיפול' : ''}</span>
                         <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#C2255C")} />{v.checkCounts.block} חוסמות</span>
                       </div>
                       {v.exportWhy

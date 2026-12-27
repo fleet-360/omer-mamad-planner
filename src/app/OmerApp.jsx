@@ -1218,7 +1218,7 @@ export default class OmerApp extends React.Component {
     const openIn = a => openRows.filter(c => own(c) && c.rooms.includes(a)).length, blockIn = a => openRows.filter(c => c.ok < 0 && own(c) && c.rooms.includes(a)).length;
     const countOf = l => checkRows.filter(c => c.ok === l).length;
     const checkCounts = {pass:countOf(1), warn:countOf(0), block:countOf(-1), open:checkRows.filter(c => c.warn && !c.acked).length};
-    const exportWhy = checkCounts.block ? 'יש לתקן את הבדיקות החוסמות לפני ההפקה' : checkCounts.open ? 'יש לטפל בכל אזהרה לפני ההפקה: לתקן, או לסמן "בדקתי ואני מאשר"' : '';
+    const exportWhy = checkCounts.block ? 'יש לתקן את הבדיקות החוסמות לפני ההפקה' : checkCounts.open ? 'יש לטפל בכל נושא לבדיקה לפני ההפקה: לתקן, או לסמן "בדקתי ואני מאשר"' : '';
     const exportStale = S.exportDone && S.exportedAs !== this.planSignature();
     const countIn = a => S.placed.filter(p => p.apt === a).length;
     const notesFor = a => [
@@ -1302,7 +1302,7 @@ export default class OmerApp extends React.Component {
       });
       const sum = rows => {
         const b = rows.filter(c => c.ok < 0).length, w = rows.filter(c => c.ok === 0).length, o = rows.filter(c => c.warn && !c.acked).length;
-        return {summary:b ? b + ' חוסמות' + (w ? ' · ' + w + ' אזהרות' : '') : w ? w + ' אזהרות' + (o ? ' · ' + o + ' בעיות לטיפול' : ' · כולן אושרו') : 'אין הערות: הממ״ד עומד בכללים',
+        return {summary:b ? b + ' חוסמות' + (w ? ' · ' + w + ' לבדיקה' : '') : w ? w + ' לבדיקה' + (o ? ' · ' + o + ' בעיות לטיפול' : ' · כולן אושרו') : 'אין הערות: הממ״ד עומד בכללים',
           color:b ? '#C2255C' : o ? '#E8590C' : '#2F6F4E'};
       };
       const aptOf = Object.fromEntries(S.placed.map(p => [p.id, p.apt])), groups = [];
@@ -1320,7 +1320,7 @@ export default class OmerApp extends React.Component {
     const today = new Date(), todayText = [today.getDate(), today.getMonth() + 1, today.getFullYear()].map(n => String(n).padStart(2, '0')).join('.');
     const sheetTitle = [
       ['פרויקט', S.f.projName || '—'], ['שרטוט', demo ? 'B2 · תוכנית לדוגמה' : SC.file], ['ממ״דים', String(KEYS.length)],
-      ['תאריך', todayText], ['גרסה', Math.max(S.exportRev, this.revOf()) ? 'R'+Math.max(S.exportRev, this.revOf())+(exportStale ? ' · השתנה מאז' : '') : 'טרם הופק'], ['בדיקות', checkCounts.block ? checkCounts.block+' חוסמות' : checkCounts.warn ? checkCounts.warn+' אזהרות' : 'כולן עברו'],
+      ['תאריך', todayText], ['גרסה', Math.max(S.exportRev, this.revOf()) ? 'R'+Math.max(S.exportRev, this.revOf())+(exportStale ? ' · השתנה מאז' : '') : 'טרם הופק'], ['בדיקות', checkCounts.block ? checkCounts.block+' חוסמות' : checkCounts.warn ? checkCounts.warn+' לבדיקה' : 'כולן עברו'],
     ];
 
     return {
@@ -1465,7 +1465,7 @@ export default class OmerApp extends React.Component {
       tour:S.tourDone || !SC.id ? null : [
         {sel:'[data-flow]', title:'איפה אני בתהליך', text:'ארבעת השלבים של העבודה. הכפתור הכחול שלידם אומר מה עוד חסר, ומוביל לשלב הבא כשהכול מוכן.'},
         {sel:'[data-auto]', title:'תכנון אוטומטי', text:'מציב את כל המעברים בכל הממ״דים בשרטוט שלך, לפי התקן ולפי מה שענית בשאלון.'},
-        {sel:'[data-sheet]', title:'הזזה בגרירה', text:'כל רכיב אפשר לגרור. בזמן הגרירה הקירות נצבעים: ירוק מותר, כתום אזהרה, אדום אסור. M מודד בין שתי נקודות, Z ואז E מתאים למסך.'},
+        {sel:'[data-sheet]', title:'הזזה בגרירה', text:'כל רכיב אפשר לגרור. בזמן הגרירה הקירות נצבעים: ירוק מותר, כתום לבדיקה, אדום אסור. M מודד בין שתי נקודות, Z ואז E מתאים למסך.'},
         {sel:'[data-issues]', title:'בדיקות', text:'כל בעיה מופיעה כאן. "לבעיה הבאה" מוביל אליה בשרטוט, ושם מתקנים או מסמנים "בדקתי ואני מאשר". אחרי זה ממשיכים להגשה.'},
       ],
       endTour:() => { try { localStorage.setItem('omer-tour', '1'); } catch(e) {} store('omer-move-help', '1'); this.setState({tourDone:true, moveHelp:false}); }, // the tour said it already
@@ -1504,7 +1504,7 @@ export default class OmerApp extends React.Component {
       paletteDocked:S.vDraw === 'a', paletteFloating:S.vDraw === 'b',
       placedCount:S.placed.length,
       dragging:!!dragging, dragTip, sheetImgOpacity:S.layer === 'omer' ? .2 : dragging ? .35 : SC.keys.some(a => roomPx(a) > 380) ? .6 : 1, // close in on a room: the plan steps back
-      statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = אזהרה · אדום = אסור, והסיבה ליד הרכיב') : (S.sel ? 'חצים = הזזה ב-5 ס״מ לאורך הקיר · Delete = מחיקה · Esc = סגירה' : 'גרירת רכיב מזיזה אותו · לחיצה על רכיב פותחת את הפרטים שלו · גרירה מהסרגל מוסיפה רכיב · גלגלת לזום'),
+      statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = לבדיקה · אדום = אסור, והסיבה ליד הרכיב') : (S.sel ? 'חצים = הזזה ב-5 ס״מ לאורך הקיר · Delete = מחיקה · Esc = סגירה' : 'גרירת רכיב מזיזה אותו · לחיצה על רכיב פותחת את הפרטים שלו · גרירה מהסרגל מוסיפה רכיב · גלגלת לזום'),
       hoverCard:!dragging && !!hm && hm.id !== S.sel, hv, selCard:dragging ? null : selCard,
       moveHelp:(() => { const on = S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging && (S.tourDone || !SC.id) && !S.placed.some(p => p.manual);
         if(S.moveHelp && S.placed.some(p => p.manual)) setTimeout(() => this.state.moveHelp && (store('omer-move-help', '1'), this.setState({moveHelp:false})), 0);
@@ -1531,7 +1531,7 @@ export default class OmerApp extends React.Component {
       palSlim:S.placed.length > 0 && !S.palOpen, palToggle:() => this.setState(s => ({palOpen:!s.palOpen})), palCanFold:S.placed.length > 0,
       startAuto:() => this.startAuto(), autoLabel:S.placed.length ? 'תכנן מחדש אוטומטית' : 'תכנון ממ״דים אוטומטי',
       resultPanelStyle:'position:relative;order:1;flex:none;width:350px;align-self:stretch;overflow:auto;background:#fff;border-left:1px solid #DEDCD5;border-right:1px solid #DEDCD5;animation:fadeIn .2s ease both', // beside the drawing, never over it
-      resultSummary:S.placed.length+(demo ? ' אלמנטים ב‑2 גרעיני ממ״ד · ' : ' אלמנטים · '+nRooms+' · ')+checkCounts.block+' חוסמות · '+checkCounts.warn+' אזהרות · '+(demo ? 'אשר כל דירה בנפרד' : 'אשר כל ממ״ד בנפרד'),
+      resultSummary:S.placed.length+(demo ? ' אלמנטים ב‑2 גרעיני ממ״ד · ' : ' אלמנטים · '+nRooms+' · ')+checkCounts.block+' חוסמות · '+checkCounts.warn+' לבדיקה · '+(demo ? 'אשר כל דירה בנפרד' : 'אשר כל ממ״ד בנפרד'),
       resultApts, approveAll:() => this.setApt(Object.fromEntries(KEYS.map(k => [k, 'approved']))),
       scene:{demo, img:SC.img, h:SC.h, note:S.sceneNote, toRooms:SC.id ? () => this.openRooms(SC.id) : null,
         title:demo ? 'B2 · תוכנית לדוגמה · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',
@@ -1587,7 +1587,7 @@ export default class OmerApp extends React.Component {
         const acked = checkRows.filter(c => c.warn && c.acked);
         return {
           lines:[(demo ? KEYS.length + ' דירות' : ok.length + ' מתוך ' + KEYS.length + ' ממ״דים אושרו') + ' · ' + n + ' רכיבים',
-            'בדיקות: ' + checkCounts.pass + ' עברו · ' + checkCounts.warn + ' אזהרות' + (checkCounts.warn ? ' (' + acked.length + ' אושרו)' : '') + ' · ' + checkCounts.block + ' חוסמות'],
+            'בדיקות: ' + checkCounts.pass + ' עברו · ' + checkCounts.warn + ' לבדיקה' + (checkCounts.warn ? ' (' + acked.length + ' אושרו)' : '') + ' · ' + checkCounts.block + ' חוסמות'],
           acked:acked.map(c => ({key:c.key, title:c.title, text:c.desc, apt:c.apt, by:c.ackedBy})),
           fixed:fixedRows.map(x => ({key:x.id, title:x.title, text:x.text, apt:x.apt, by:x.when})),
           inner:KEYS.flatMap(k => (S.inner[k] || []).map(m => SC.name[k] + ': ' + WALL_NAME[m.wall] + ' (' + Math.round(m.a) + '–' + Math.round(m.b) + ' ס״מ) סומן כקיר פנימי')),
@@ -1660,7 +1660,7 @@ export default class OmerApp extends React.Component {
           ['גובה צינור כניסת אוויר 4״', 'מרכז 150 ס״מ לפחות ועד 250 ס״מ מפני הריצוף', SOURCE.height],
           ['גובה צינור שחרור אוויר 4״', 'מרכז 190 ס״מ לפחות מפני הריצוף', SOURCE.height],
           ['מרחק מתחתית התקרה', 'כל צינור ומעבר: 25 ס״מ לפחות מתחתית תקרת הבטון למרכז', SOURCE.height],
-          ['מרחק מקיר ניצב', 'כניסת אוויר 40–100 · שחרור אוויר 25–100 · מיזוג וכבילה 25 לפחות · עומר: 25 לפי האוגדן, 20–24 אזהרה (תקנה 214(א)(5): 15 מדופן השרוול), מתחת ל‑20 אסור', SOURCE.corner],
+          ['מרחק מקיר ניצב', 'כניסת אוויר 40–100 · שחרור אוויר 25–100 · מיזוג וכבילה 25 לפחות · עומר: 25 לפי האוגדן, 20–24 לבדיקה (תקנה 214(א)(5): 15 מדופן השרוול), מתחת ל‑20 אסור', SOURCE.corner],
           ['מרחק מדלת ומחלון', '25 ס״מ מדלת ומכיס חלון, 35 ס״מ מפתח חלון, לצד הפתח ומעליו · כניסת אוויר אינה עומדת מעל חלון', SOURCE.opening],
           ['מרחק בין רכיבים', '40 ס״מ בין מרכזים · 60 ס״מ בין שני צינורות 8״', SOURCE.between],
           ['כניסת אוויר מול שחרור אוויר', 'קירות נפרדים, 2 מ׳ לפחות ביניהם, ומ‑12 מ״ר באלכסון · לא כניסה בקיר פנימי עם שחרור בקיר חיצוני', SOURCE.inout],
