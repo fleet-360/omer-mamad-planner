@@ -5,7 +5,7 @@
 The architect's PDF is flat (no layers), so the drawing lands on PLAN / PLAN-FILL / PLAN-TEXT.
 Writes <name>.dxf with ezdxf, then converts it to DWG (AutoCAD 2018) with ODA File Converter.
 """
-import argparse, math, re, shutil, subprocess, sys, tempfile, textwrap
+import argparse, math, os, re, shutil, subprocess, sys, tempfile, textwrap
 from pathlib import Path
 
 import ezdxf
@@ -184,7 +184,12 @@ def convert(pdf, out_dir, oda=ODA, page_no=0, clip=None, marks=True, dxf_only=Fa
     # ODA converts a whole folder, so stage the DXF alone
     with tempfile.TemporaryDirectory() as src, tempfile.TemporaryDirectory() as dst:
         shutil.copy(dxf_path, Path(src) / "plan.dxf")
-        subprocess.run([oda, src, dst, "ACAD2018", "DWG", "0", "1", "*.DXF"], check=True, capture_output=True)
+        hide = None
+        if os.name == "nt":  # ODA opens a window of its own: keep it off the user's screen
+            hide = subprocess.STARTUPINFO()
+            hide.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            hide.wShowWindow = 0  # SW_HIDE
+        subprocess.run([oda, src, dst, "ACAD2018", "DWG", "0", "1", "*.DXF"], check=True, capture_output=True, startupinfo=hide)
         made = Path(dst) / "plan.dwg"
         if not made.exists():
             sys.exit("ODA did not produce a DWG")

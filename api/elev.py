@@ -16,6 +16,14 @@ def _num(v, lo=-1e5, hi=1e5):
     return v
 
 
+def note(room):
+    """What the sheet says about the unit height and the sill: from the questionnaire, or assumed."""
+    g = room.get("guessed") or []
+    body = "גוף התקן העומר: %d ס״מ גובה%s." % (round(room.get("bodyH", 30)), " (הנחה: לא הוזן בשאלון)" if "body" in g else " (מהשאלון)")
+    sill = "אדן החלון: %d ס״מ%s." % (round(room.get("sill", SILL)), " (הנחה: לא הוזן בשאלון)" if "sill" in g else " (מהשאלון)")
+    return body + " " + sill
+
+
 def clean(rooms):
     """Only the fields drawn, as numbers and short strings; anything else is dropped. -> list"""
     out = []
@@ -41,6 +49,8 @@ def clean(rooms):
             walls.append({"name": str(w.get("name") or "")[:20], "len": L, "openings": ops, "els": els})
         if walls:
             out.append({"room": str(r.get("room") or "")[:40], "ceiling": _num(r.get("ceiling") or 260, 100, 1000),
+                        "bodyH": _num(r.get("bodyH") or 30, 5, 200), "sill": _num(r["sill"] if isinstance(r.get("sill"), (int, float)) else SILL, 0, 300),
+                        "guessed": [g for g in (r.get("guessed") or []) if g in ("body", "sill")],
                         "low": _num(r["low"], 50, 1000) if isinstance(r.get("low"), (int, float)) else None, "walls": walls})
     return out
 
@@ -74,7 +84,7 @@ def shapes(room, x0, y0, x1, y1, txt):
             out.append(("text", "הנמכה %d" % round(room["low"]), (X(L) + txt * 0.5, Y(room["low"])), txt * 0.8, "l", "grey"))
         for o in w["openings"]:
             a, b, top = max(0, o["a"]), min(L, o["b"]), min(H, o["top"])
-            bottom = 0 if o["type"] == "door" else SILL
+            bottom = 0 if o["type"] == "door" else room.get("sill", SILL)
             kind = "open"
             out += [("line", (X(a), Y(bottom)), (X(a), Y(top)), kind), ("line", (X(b), Y(bottom)), (X(b), Y(top)), kind),
                     ("line", (X(a), Y(top)), (X(b), Y(top)), kind), ("line", (X(a), Y(bottom)), (X(b), Y(bottom)), "dash" if bottom else kind)]
@@ -84,10 +94,10 @@ def shapes(room, x0, y0, x1, y1, txt):
         for j, e in enumerate(w["els"]):
             if e.get("body"):
                 b0, b1 = max(0, e["body"][0]), min(L, e["body"][1])
-                hb = 15
+                hb = room.get("bodyH", 30) / 2
                 out += [("line", (X(b0), Y(e["h"] - hb)), (X(b1), Y(e["h"] - hb)), "omer"), ("line", (X(b0), Y(e["h"] + hb)), (X(b1), Y(e["h"] + hb)), "omer"),
                         ("line", (X(b0), Y(e["h"] - hb)), (X(b0), Y(e["h"] + hb)), "omer"), ("line", (X(b1), Y(e["h"] - hb)), (X(b1), Y(e["h"] + hb)), "omer")]
-                out.append(("text", "גוף התקן העומר 110", (X((b0 + b1) / 2), Y(e["h"] - hb) - txt * 0.9), txt * 0.75, "c", "omer"))
+                out.append(("text", "גוף התקן העומר 110×%d" % round(hb * 2), (X((b0 + b1) / 2), Y(e["h"] - hb) - txt * 0.9), txt * 0.75, "c", "omer"))
             for p in e["pipes"]:
                 r = max(e["d"] / 2 * k, 0.6)
                 out.append(("circle", (X(p), Y(e["h"])), r, "el"))

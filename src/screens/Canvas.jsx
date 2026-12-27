@@ -613,7 +613,7 @@ export default function Canvas({ v }) {
                     <div data-checks style={sx("padding:10px 14px;border-bottom:1px solid #EDEBE4;display:flex;flex-direction:column;gap:7px")}>
                       <div style={sx("display:flex;gap:12px;font-size:11.5px;flex-wrap:wrap")}>
                         <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#2F6F4E")} />{v.checkCounts.pass} עברו</span>
-                        <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#E8590C")} />{v.checkCounts.warn} אזהרות{v.checkCounts.open ? ' · ' + v.checkCounts.open + ' לטיפול' : ''}</span>
+                        <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#E8590C")} />{v.checkCounts.warn} אזהרות{v.checkCounts.open ? ' · ' + v.checkCounts.open + ' בעיות לטיפול' : ''}</span>
                         <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#C2255C")} />{v.checkCounts.block} חוסמות</span>
                       </div>
                       {v.exportWhy

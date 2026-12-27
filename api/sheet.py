@@ -316,7 +316,7 @@ def _elev_page(out, sheet, room, n, of):
     side = fitz.Rect(A3.width - M - SIDE, M, A3.width - M, A3.height - M)
     legend = ("<h2>פריסות</h2><p>כל קיר כפי שהוא נראה מתוך הממ״ד. עיגול: צינור בקוטרו, עם הקוד והגובה של מרכזו מפני הריצוף. "
               "המספר מתחת לרצפה: המרחק מקצה הקיר השמאלי, בס״מ. מלבן מקווקו: גוף התקן העומר.</p>"
-              f"<p class='warn'>{_esc('לבדיקה: גיליון הפריסות נוסף לנוחות האדריכל, ועוד לא אומת מול דרישות ההגשה. גובה אדן החלון אינו נקרא מהשרטוט ומסומן בקו מקווקו (90 ס״מ).')}</p>")
+              f"<p class='warn'>{_esc('לבדיקה: גיליון הפריסות נוסף לנוחות האדריכל, ועוד לא אומת מול דרישות ההגשה. ' + elev.note(room))}</p>")
     _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), legend + _revs(sheet))
     _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "פריסות קירות · " + str(room.get("room")), scale, n, of)
 

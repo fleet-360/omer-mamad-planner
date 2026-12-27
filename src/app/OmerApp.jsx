@@ -403,7 +403,10 @@ export default class OmerApp extends React.Component {
       ceiling:'גובה תקרת הבטון '+opts.ceilingCm+' ס״מ'+(opts.assumed ? ' (לא הוזן; ברירת מחדל)' : '')+(opts.low ? ' · הנמכה '+opts.low+' ס״מ' : ''),
       rooms:sheetRooms(scene, keys),
       // the walls of each room seen from inside (api/elev.py): only for a drawing the architect uploaded
-      elev:scene.id ? elevations(scene, keys, this.state.placed.filter(p => keys.includes(p.apt)), t => meta(t), opts.ceiling) : [],
+      // the questionnaire's unit height and window sill; empty = the usual values, said on the sheet as assumed
+      elev:scene.id ? elevations(scene, keys, this.state.placed.filter(p => keys.includes(p.apt)), t => meta(t), opts.ceiling).map(r => ({...r,
+        bodyH:Number(f.omerH) > 0 ? Number(f.omerH) : 30, sill:Number(f.sill) >= 0 && f.sill !== '' && f.sill != null ? Number(f.sill) : 90,
+        guessed:[!(Number(f.omerH) > 0) && 'body', (f.sill === '' || f.sill == null) && 'sill'].filter(Boolean)})) : [],
       rows:[...this.fixRowsForSheet(),
         ...rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt, acked:!!r.acked})),
         ...keys.flatMap(k => (this.state.inner[k] || []).map(m => ({level:1, title:'סוג קיר', text:'קיר '+WALL_NAME[m.wall]+' ('+Math.round(m.a)+'–'+Math.round(m.b)+' ס״מ מהפינה) סומן כקיר פנימי על ידי האדריכל. הזיהוי האוטומטי סימן אותו כקיר חוץ.', source:'', apts:scene.short[k], acked:true})))]
@@ -1278,7 +1281,7 @@ export default class OmerApp extends React.Component {
     }));
     const badgeColor = a => blockIn(a) ? '#C2255C' : openIn(a) ? '#E8590C' : stColor[S.apt[a]];
     const aptBadges = (S.autoPhase === 'result' || S.placed.length) && S.autoPhase !== 'running' && !dragging ? KEYS.filter(a => SC.boxes && SC.boxes[a]).map(a => ({
-      text:aptName(a) + ' · ' + stLabel[S.apt[a]] + (openIn(a) ? ' · ' + openIn(a) + ' לטיפול' : ''),
+      text:aptName(a) + ' · ' + stLabel[S.apt[a]] + (openIn(a) ? ' · ' + openIn(a) + ' בעיות לטיפול' : ''),
       style:'position:absolute;'+pct(SC.boxes[a])+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:#fff;border:1px solid '+badgeColor(a)+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;pointer-events:none'+';transform-origin:0 0'+sized,
       dotStyle:'width:7px;height:7px;border-radius:50%;background:'+badgeColor(a)
     })) : [];
@@ -1299,7 +1302,7 @@ export default class OmerApp extends React.Component {
       });
       const sum = rows => {
         const b = rows.filter(c => c.ok < 0).length, w = rows.filter(c => c.ok === 0).length, o = rows.filter(c => c.warn && !c.acked).length;
-        return {summary:b ? b + ' חוסמות' + (w ? ' · ' + w + ' אזהרות' : '') : w ? w + ' אזהרות' + (o ? ' · ' + o + ' לטיפול' : ' · כולן אושרו') : 'אין הערות: הממ״ד עומד בכללים',
+        return {summary:b ? b + ' חוסמות' + (w ? ' · ' + w + ' אזהרות' : '') : w ? w + ' אזהרות' + (o ? ' · ' + o + ' בעיות לטיפול' : ' · כולן אושרו') : 'אין הערות: הממ״ד עומד בכללים',
           color:b ? '#C2255C' : o ? '#E8590C' : '#2F6F4E'};
       };
       const aptOf = Object.fromEntries(S.placed.map(p => [p.id, p.apt])), groups = [];
@@ -1548,11 +1551,11 @@ export default class OmerApp extends React.Component {
       checkGroups:reviewGroups.filter(g => g.rows.length || g.key !== 'all').map(g => ({...g, open:!g.fold || S.passOpen,
         toggle:g.fold ? () => this.setState(s => ({passOpen:!s.passOpen})) : null})),
       issues:{open:openRows.length, block:checkCounts.block, next:nextIssue, at:atIssue >= 0 ? atIssue + 1 : 0,
-        text:checkCounts.block ? checkCounts.block + ' חוסמות' + (checkCounts.open ? ' · ' + checkCounts.open + ' לטיפול' : '') : checkCounts.open ? checkCounts.open + ' אזהרות לטיפול' : S.placed.length ? 'כל הבדיקות עברו' : 'אין עדיין רכיבים',
+        text:checkCounts.block ? checkCounts.block + ' חוסמות' + (checkCounts.open ? ' · ' + checkCounts.open + ' בעיות לטיפול' : '') : checkCounts.open ? checkCounts.open + ' בעיות לטיפול' : S.placed.length ? 'כל הבדיקות עברו' : 'אין עדיין רכיבים',
         color:checkCounts.block ? '#C2255C' : checkCounts.open ? '#E8590C' : '#2F6F4E',
         toggle:() => { const at = openRows.find(r => r.key === this.state.issueKey) || openRows.find(r => r.ok < 0) || openRows[0];
           at ? at.show() : this.setState({side:'checks', resultHidden:false}); }},
-      panelChip:'לוח הבדיקה' + (openRows.length ? ' · ' + openRows.length + ' לטיפול' : notReady && !demo ? ' · ממ״דים לאישור' : ''),
+      panelChip:'לוח הבדיקה' + (openRows.length ? ' · ' + openRows.length + ' בעיות לטיפול' : notReady && !demo ? ' · ממ״דים לאישור' : ''),
       exporting:!!S.exporting,
       // the steps of the work, at the top of the screen, and the one button that leads to the next one
       flow:['rooms', 'canvas', 'export'].includes(S.screen) ? (() => {
@@ -1568,7 +1571,7 @@ export default class OmerApp extends React.Component {
           : !S.placed.length ? {tone:'warn', label:'להתחלה: תכנון ממ״דים אוטומטי', go:() => this.startAuto()}
           : undecided && !demo ? {tone:'warn', label:'עוד ' + undecided + ' ממ״דים לאישור ההצבה', go:() => this.setState({side:'rooms', resultHidden:false})}
           : checkCounts.block ? {tone:'block', label:'עוד ' + checkCounts.block + ' חוסמות לתיקון', go:nextIssue}
-          : checkCounts.open ? {tone:'warn', label:'עוד ' + checkCounts.open + ' אזהרות לטיפול', go:nextIssue}
+          : checkCounts.open ? {tone:'warn', label:'עוד ' + checkCounts.open + ' בעיות לטיפול', go:nextIssue}
           : {tone:'go', label:'המשך להפקה', go:() => this.go('export')};
         return {steps, cta};
       })() : null,
