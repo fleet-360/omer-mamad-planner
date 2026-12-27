@@ -709,8 +709,11 @@ export default class OmerApp extends React.Component {
       S.placed.filter(p => p.apt === a && p.t !== 'sprinkler').forEach(p => { const n = nearestWall(room, p.x, p.y); (byWall[n.wall] = byWall[n.wall] || []).push({id:p.id, s:n.s}); });
       Object.values(byWall).forEach(list => list.sort((x, y) => x.s - y.s).forEach((e, i) => { dimAt[e.id] = 18 + 13*i; }));
     });
-    const FS = 12.5*upx, notes = []; // notes already placed, as boxes, so that the next one stands clear of them
-    const clear = (x, y, w, h) => !notes.some(b => Math.abs(b.x - x) < (b.w + w)/2 && Math.abs(b.y - y) < (b.h + h)/2);
+    // notes already placed, as boxes, so that the next one stands clear of them; the elements themselves are in the way too
+    const FS = 12.5*upx, notes = S.placed.filter(m => SC.rooms[m.apt]).map(m => { const r = 40/SC.rooms[m.apt].k; return {x:m.x, y:m.y, w:r, h:r}; });
+    const overlap = (x, y, w, h) => notes.reduce((a, b) => a + Math.max(0, (b.w + w)/2 - Math.abs(b.x - x)) * Math.max(0, (b.h + h)/2 - Math.abs(b.y - y)), 0);
+    // where a note may stand, in cm from its element: into the room first, then to either side along the wall
+    const SPOTS = [[0, 62], [0, 100], [55, 80], [-55, 80], [0, 140], [110, 100], [-110, 100], [0, 185], [110, 150], [-110, 150], [0, 230], [170, 120], [-170, 120], [0, 280]];
     const markers = S.placed.filter(m => SC.rooms[m.apt]).map(m => {
       const c = meta(m.t), hovered = S.hover === m.id, issues = issuesOf[m.id] || [];
       const level = issues.some(i => i.level < 0) ? -1 : issues.length ? 0 : 1, color = level < 0 ? RED : level === 0 ? ORANGE : c.color;
@@ -718,11 +721,15 @@ export default class OmerApp extends React.Component {
       const at0 = {dimAt:dimAt[m.id] || 22};
       let sym = symbol(SC.rooms[m.apt], m, ceilingNow, at0);
       const lines = [...sym.note.lines, ...(level < 1 ? [issues[0].text] : [])];
-      const w = Math.max(...lines.map(l => l.length))*FS*0.56, h = lines.length*FS*1.25;
-      for(const at of [62, 100, 140, 180, 220, 260]) {
-        const s2 = at === 62 ? sym : symbol(SC.rooms[m.apt], m, ceilingNow, {...at0, noteAt:at});
-        if(clear(s2.note.x, s2.note.y + h/2 - FS, w, h)) { sym = s2; break; }
+      const w = Math.max(...lines.map(l => l.length))*FS*0.62 + FS, h = lines.length*FS*1.3;
+      let best = null; // the first spot that is clear, or else the one that overlaps least
+      for(const [u, at] of SPOTS) {
+        const s2 = u === 0 && at === 62 ? sym : symbol(SC.rooms[m.apt], m, ceilingNow, {...at0, noteAt:at, noteU:u});
+        const o = overlap(s2.note.x, s2.note.y + h/2 - FS, w, h);
+        if(!best || o < best.o) best = {s2, o};
+        if(o === 0) break;
       }
+      sym = best.s2;
       if(focus || level < 1 || near > 230) notes.push({x:sym.note.x, y:sym.note.y + h/2 - FS, w, h});
       return {
         id:m.id, color:c.color, stroke:color, level, focus, selected:S.sel === m.id,

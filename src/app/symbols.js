@@ -26,7 +26,7 @@ export function heightNote(m) {
  *     dim: {x1, y1, x2, y2, tx, ty, text, ext: [[x, y, x, y], ...]} | null, hit: [[x, y], ...]}
  * Shapes are in sheet units; `fill: true` = filled with the element's colour.
  */
-export function symbol(room, el, ceiling, { noteAt = 62, dimAt = 22 } = {}) {
+export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 } = {}) {
   const k = room.k, n = nearest(room, el.x, el.y), onWall = n.off <= RULES.onWall || el.t === 'sprinkler';
   const base = el.t !== 'sprinkler' && onWall ? toPlan(room, n) : { x: el.x, y: el.y };
   const [U, V] = AXES[n.wall], thick = (room.walls[n.wall] && room.walls[n.wall].thick) || 25;
@@ -63,7 +63,8 @@ export function symbol(room, el, ceiling, { noteAt = 62, dimAt = 22 } = {}) {
   }
 
   // the note: off the wall into the room, its leader from the element
-  const [lx, ly] = el.t === 'sprinkler' ? [base.x + 26 / k, base.y - (26 + noteAt - 62) / k] : P(0, noteAt);
+  // noteU moves it along the wall, so that notes of elements close to one another stand clear of each other
+  const [lx, ly] = el.t === 'sprinkler' ? [base.x + (26 + noteU) / k, base.y - (26 + noteAt - 62) / k] : P(noteU, noteAt);
   const lines = [NOTE[el.t], heightNote(m)].filter(Boolean);
   // a dimension from the corner, drawn inside the room
   let dim = null;
