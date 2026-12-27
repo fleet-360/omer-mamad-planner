@@ -36,8 +36,13 @@ export default function Canvas({ v }) {
             <button className="hv-5" onClick={v.zoomIn} style={sx("width:28px;height:28px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;font-size:15px;line-height:1")}>
               +
             </button>
-            <button className="hv-5" onClick={v.resetView} style={sx("height:28px;padding:0 10px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;font-size:12px;white-space:nowrap;flex:none")}>
+            <button className="hv-5" onClick={v.resetView} title="מקלדת: Z ואז E, כמו Zoom Extents" style={sx("height:28px;padding:0 10px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;font-size:12px;white-space:nowrap;flex:none")}>
               התאם למסך
+            </button>
+            <button data-measure={v.measureOn ? 'on' : 'off'} onClick={v.toggleMeasure} title="מדידה בין שתי נקודות (M)"
+              style={sx("height:28px;padding:0 10px;border:1px solid " + (v.measureOn ? '#4C6EF5' : '#DEDCD5') + ";background:" + (v.measureOn ? '#F2F4FF' : '#fff') + ";color:" + (v.measureOn ? '#4C6EF5' : 'inherit') + ";cursor:pointer;font-size:12px;white-space:nowrap;flex:none;display:flex;align-items:center;gap:5px")}>
+              <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 10L10 1l3 3-9 9z M4 7l1.5 1.5 M6 5l1.5 1.5 M8 3l1.5 1.5" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>
+              מדידה
             </button>
           </div>
           <div style={sx("width:1px;height:22px;background:#EDEBE4")} />
@@ -71,6 +76,7 @@ export default function Canvas({ v }) {
         </div>
         <div style={sx("flex:1;display:flex;min-height:0;position:relative")}>
           <WheelDiv onPointerDown={v.onCanvasDown} style={sx(v.canvasWrapStyle)} onWheelNP={v.onWheel}>
+            {v.measureHint ? <div data-measure-hint style={sx("position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:30;background:#1A1A17;color:#fff;font-size:12px;padding:6px 12px;pointer-events:none;white-space:nowrap")}>{v.measureHint}</div> : null}
             {" "}
             <div style={sx("position:absolute;inset:0;background-image:linear-gradient(#EAE8E1 1px,transparent 1px),linear-gradient(90deg,#EAE8E1 1px,transparent 1px);background-size:24px 24px;opacity:.55")} />
             {" "}
@@ -130,6 +136,13 @@ export default function Canvas({ v }) {
                     ) : null}
                   </g>
                 ))}
+                {v.measureLine ? (
+                  <g data-measure-line pointerEvents="none">
+                    <line x1={v.measureLine.x1} y1={v.measureLine.y1} x2={v.measureLine.x2} y2={v.measureLine.y2} stroke="#4C6EF5" strokeWidth={v.measureLine.sw} strokeDasharray={v.measureLine.done ? undefined : `${4 * v.measureLine.sw} ${3 * v.measureLine.sw}`} />
+                    {[[v.measureLine.x1, v.measureLine.y1], [v.measureLine.x2, v.measureLine.y2]].map(([x, y], j) => <circle key={j} cx={x} cy={y} r={v.measureLine.r} fill="#fff" stroke="#4C6EF5" strokeWidth={v.measureLine.sw} />)}
+                    {v.measureLine.label ? <text x={v.measureLine.lx} y={v.measureLine.ly} fontSize={v.measureLine.fs} textAnchor="middle" fill="#4C6EF5" fontWeight="700" stroke="#fff" strokeWidth={v.measureLine.sw * 3} paintOrder="stroke" fontFamily="IBM Plex Mono" direction="rtl">{v.measureLine.label}</text> : null}
+                  </g>
+                ) : null}
               </svg>
               {" "}
               {v.autoRunning ? (

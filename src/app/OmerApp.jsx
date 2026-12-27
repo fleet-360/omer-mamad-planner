@@ -60,7 +60,7 @@ export default class OmerApp extends React.Component {
     parties:{exec:true, pm:false},
     placed:[], blocked:{}, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null, sel:null, selMsg:'', moveHelp:!stored('omer-move-help'),
     acks:JSON.parse(stored('omer-acks') || '{}'), fixMsg:{}, // warnings the architect checked and approved, by row; why a fix found no place
-    drag:null, dragXY:null,
+    drag:null, dragXY:null, measure:null, mHover:null,
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     side:'rooms', passOpen:false, issueKey:null, // the panel beside the drawing: approving the rooms, or the checks; the issue shown
     apt:{A:'idle', B:'idle'},
@@ -93,6 +93,12 @@ export default class OmerApp extends React.Component {
     this._key = e => {
       if((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z' || e.code === 'KeyZ') && this.state.screen === 'canvas' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){
         e.preventDefault(); this.undo(); return;
+      }
+      if(this.state.screen === 'canvas' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey && !e.altKey){
+        if(e.code === 'KeyM'){ e.preventDefault(); this.toggleMeasure(); return; }
+        if(e.key === 'Escape' && this.state.measure){ this.setState({measure:null, mHover:null}); return; }
+        if(e.code === 'KeyZ'){ this._zAt = Date.now(); return; }
+        if((e.code === 'KeyE' && Date.now() - (this._zAt || 0) < 1500) || e.code === 'KeyF'){ e.preventDefault(); this._zAt = 0; this.setState({zoom:1, pan:{x:0, y:0}}); return; }
       }
       // the selected element: Delete removes it, the arrows move it 5 cm along its wall, Esc lets it go
       if(this.state.screen !== 'canvas' || !this.state.sel || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
@@ -557,7 +563,16 @@ export default class OmerApp extends React.Component {
     return {x:(cx - r.left)/r.width*1000, y:(cy - r.top)/r.height*this.state.scene.h};
   }
 
+  /** The point of the drawing (sheet units) under the pointer. */
+  scenePoint(e){
+    const el = this._sheet && this._sheet.current;
+    if(!el) return null;
+    const b = el.getBoundingClientRect();
+    return {x:(e.clientX - b.left)/b.width*1000, y:(e.clientY - b.top)/b.height*this.state.scene.h};
+  }
+  toggleMeasure(){ this.setState(s => ({measure:s.measure ? null : {pts:[]}, mHover:null, sel:null, hover:null})); }
   onMove(e){
+    if(this.state.measure && this.state.measure.pts.length === 1){ const p = this.scenePoint(e); if(p) this.setState({mHover:p}); }
     const d = this.state.drag;
     if(!d) return;
     if(d.kind === 'palette'){ this.setState({dragXY:{x:e.clientX, y:e.clientY}}); return; }
@@ -764,6 +779,7 @@ export default class OmerApp extends React.Component {
   renderVals(){
     const S = this.state, acc = this.props.accent || '#4C6EF5';
     const V = k => S['v'+k];
+    const upxM = () => { const el = this._sheet && this._sheet.current; return 1000/((el ? el.offsetWidth : 1000)*S.zoom); };
 
     const NAV = [
       ['login','התחברות'],['signup','הרשמה'],['plans','חבילות'],['wizard','פתיחת פרויקט'],
@@ -1293,7 +1309,7 @@ export default class OmerApp extends React.Component {
       // wizard
       wizSteps:SECS.map((k, idx) => {
         const n = idx + 1;
-        return {num:S.wizStep > n || (S.submitted && n === SECS.length) ? '✓' : String(n), label:secName(k),
+    return {num:S.wizStep > n || (S.submitted && n === SECS.length) ? '✓' : String(n), label:secName(k),
           style:'display:flex;align-items:center;gap:10px;padding:10px;border:0;background:'+(wStep === n ? '#F7F8FF' : 'transparent')+';cursor:pointer;font-size:12.5px;font-family:inherit;text-align:right;color:'+(wStep === n ? '#26398F' : '#4A4943'),
           numStyle:dot(S.wizStep > n ? '#2F6F4E' : wStep === n ? acc : '#DEDCD5', 22, 10),
           go:() => this.setStep(n)};
@@ -1339,9 +1355,22 @@ export default class OmerApp extends React.Component {
 
       // canvas
       sheetRef:(this._sheet = this._sheet || React.createRef()),
-      canvasWrapStyle:'flex:1;position:relative;overflow:hidden;background:#F4F2ED;user-select:none;-webkit-user-select:none;cursor:'+(S.drag && S.drag.kind === 'pan' ? 'grabbing' : 'default')+';touch-action:none',
+      canvasWrapStyle:'flex:1;position:relative;overflow:hidden;background:#F4F2ED;user-select:none;-webkit-user-select:none;cursor:'+(S.measure ? 'crosshair' : S.drag && S.drag.kind === 'pan' ? 'grabbing' : 'default')+';touch-action:none',
       sheetStyle:'position:absolute;left:50%;top:50%;width:min(92%,1120px'+(demo ? '' : ',calc((100vh - 170px)*'+(1000/SC.h).toFixed(4)+')')+');aspect-ratio:1000/'+SC.h+';background:#fff;border:1px solid #DEDCD5;box-shadow:0 6px 26px rgba(26,26,23,.09);transform:translate(calc(-50% + '+S.pan.x+'px),calc(-50% + '+S.pan.y+'px)) scale('+S.zoom+');transform-origin:center',
-      onCanvasDown:e => this.setState({drag:{kind:'pan', sx:e.clientX, sy:e.clientY, px:S.pan.x, py:S.pan.y}, hover:null}),
+      onCanvasDown:e => {
+        if(S.measure){ const p = this.scenePoint(e); if(p) this.setState(s => ({measure:{pts:s.measure.pts.length === 1 ? [s.measure.pts[0], p] : [p]}, mHover:null})); return; }
+        this.setState({drag:{kind:'pan', sx:e.clientX, sy:e.clientY, px:S.pan.x, py:S.pan.y}, hover:null});
+      },
+      measureOn:!!S.measure, toggleMeasure:() => this.toggleMeasure(),
+      measureLine:(() => {
+        if(!S.measure || !S.measure.pts.length) return null;
+        const [a, b0] = S.measure.pts, b = b0 || S.mHover;
+        if(!b) return {x1:a.x, y1:a.y, x2:a.x, y2:a.y, label:'', sw:1.6*upxM(), r:3*upxM(), fs:13*upxM(), lx:a.x, ly:a.y};
+        const room = Object.values(S.scene.rooms || {})[0], k = room ? room.k : 0, d = Math.hypot(b.x - a.x, b.y - a.y);
+        const label = k ? Math.round(d*k) + ' ס״מ' : '';
+        return {x1:a.x, y1:a.y, x2:b.x, y2:b.y, label, done:!!b0, sw:1.6*upxM(), r:3*upxM(), fs:13*upxM(), lx:(a.x + b.x)/2, ly:(a.y + b.y)/2 - 9*upxM()};
+      })(),
+      measureHint:S.measure ? (S.measure.pts.length === 1 ? 'מדידה: לחצו על הנקודה השנייה' : S.measure.pts.length === 2 ? 'לחיצה נוספת מתחילה מדידה חדשה · Esc או M ליציאה' : 'מדידה: לחצו על הנקודה הראשונה · Esc או M ליציאה') : '',
       // Zoom around the mouse: the point of the plan under the cursor stays under it (the sheet scales from its centre).
       onWheel:e => {
         const r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left - r.width/2, my = e.clientY - r.top - r.height/2;
