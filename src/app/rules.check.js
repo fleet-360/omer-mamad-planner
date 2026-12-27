@@ -36,9 +36,19 @@ assert.deepEqual(fails([at('vent_in', 'N', 40), at('vent_out', 'W', 100)], only)
 assert.deepEqual(fails([at('vent_in', 'N', 40), at('vent_out', 'N', 350)], only), ['inout']);
 assert.deepEqual(fails([{ t: 'cable', x: 860, y: 210 }], only), ['wall']);
 assert.deepEqual(fails([], { needs: ['cable'] }), ['missing']);
-// Omer between 15 and 25 warns, under 15 blocks (open question with Oren); on an outside wall it warns
+// Omer 20-24 cm from a corner warns (regulation 214(a)(5): 15 from the sleeve's edge; the guide: 25), under 20 blocks; on an outside wall it warns
 assert.deepEqual([fails([at('omer', 'S', 360)], only), warns([at('omer', 'S', 360)], only)], [[], ['corner']]);
 assert.deepEqual(fails([at('omer', 'S', 370)], only), ['corner']);
+assert.deepEqual(fails([at('omer', 'S', 363)], only), ['corner']);
+assert.ok(warns([at('omer', 'S', 357)], only).includes('corner'));
+assert.ok(check(A, [at('omer', 'S', 357)], only).some(c => c.rule === 'corner' && /214/.test(c.text) && /214/.test(c.source)));
+// air in through an inner wall and out through an outside wall: not allowed (regulation 214(a)(3)(c)); the other way round is fine
+assert.ok(check(A, [at('vent_in', 'S', 300), at('vent_out', 'N', 50)], only).some(c => c.rule === 'inout' && c.level < 0 && /214/.test(c.text)));
+assert.ok(!check(A, [at('vent_in', 'N', 40), at('vent_out', 'S', 330)], only).some(c => c.rule === 'inout' && /214/.test(c.text)));
+// a sprinkler passage on an outside wall: every approved product is for inner walls only; in the room it is an illustration
+assert.deepEqual(fails([at('sprinkler', 'N', 200)], only), ['sprinkler']);
+assert.deepEqual(fails([{ t: 'sprinkler', x: A.x0 + A.w / A.k / 2, y: A.y0 + A.d / A.k / 2 }], only), []);
+assert.equal(elementProblems(A, [at('sprinkler', 'N', 200)])[0][0].level, -1);
 assert.deepEqual(warns([at('omer', 'N', 200)], only), ['inner']);
 // the Omer above the door: warned, not blocked, until Oren decides
 assert.deepEqual([fails([at('omer', 'S', 54)], only), warns([at('omer', 'S', 54)], only)], [[], ['opening']]);

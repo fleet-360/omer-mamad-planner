@@ -3,7 +3,7 @@ import React from 'react';
 import Layout from './Layout.jsx';
 import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
 import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm, sheetRooms } from './scene.js';
-import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productCheck, SOURCE, measure } from './rules.js';
+import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productCheck, SOURCE, measure, toPlan } from './rules.js';
 import { WALL_NAME } from './plan.js';
 import { symbol, path } from './symbols.js';
 import { api } from '../services/api.js';
@@ -54,7 +54,7 @@ export default class OmerApp extends React.Component {
     wizMode:'full', wizStep:1,
     choice:{mamad:'רגיל', build:'תוספת ממ״ד למבנה קיים', lobby:'כולל מבואה', door:'הדף רסיסים', light:'80 ס״מ', win:'דו כנפי', hvac:'מיני מרכזי כללי', gas:'תשתיות גז מלאות', spr:'נדרש', cbl:'נדרש', scale:'1:50', motor:'מסתור', omerN:'2', omerP:'2.5'},
     parties:{exec:true, pm:false},
-    placed:[], blocked:{}, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null,
+    placed:[], blocked:{}, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null, sel:null, selMsg:'', moveHelp:!stored('omer-move-help'),
     drag:null, dragXY:null,
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     apt:{A:'idle', B:'idle'},
@@ -80,8 +80,14 @@ export default class OmerApp extends React.Component {
     // Ctrl+Z on the drawing screen: back one step (a move, a drop, an automatic run, another Omer place)
     this._key = e => {
       if((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z' || e.code === 'KeyZ') && this.state.screen === 'canvas' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){
-        e.preventDefault(); this.undo();
+        e.preventDefault(); this.undo(); return;
       }
+      // the selected element: Delete removes it, the arrows move it 5 cm along its wall, Esc lets it go
+      if(this.state.screen !== 'canvas' || !this.state.sel || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
+      const by = {ArrowLeft:5, ArrowUp:5, ArrowRight:-5, ArrowDown:-5}[e.key]; // as the card's buttons stand: +5 on the left
+      if(e.key === 'Delete' || e.key === 'Backspace'){ e.preventDefault(); this.removeSel(); }
+      else if(e.key === 'Escape') this.setState({sel:null, selMsg:''});
+      else if(by){ e.preventDefault(); this.moveSel({by}); }
     };
     window.addEventListener('keydown', this._key);
     const initial = screenFromHash();
@@ -428,7 +434,8 @@ export default class OmerApp extends React.Component {
     }
     if(d && d.kind === 'marker' && this.state.placed.some(m => m.id === d.id && (m.x !== d.x0 || m.y !== d.y0)))
       this.remember(this.state.placed.map(m => m.id === d.id ? {...m, x:d.x0, y:d.y0} : m));
-    if(d && d.kind === 'marker') this.setState(s => ({placed:s.placed.map(m => m.id === d.id && (m.x !== d.x0 || m.y !== d.y0) ? {...this.land(m), manual:true} : m)}));
+    if(d && d.kind === 'marker') this.setState(s => ({sel:d.id, selMsg:'', placed:s.placed.map(m => m.id === d.id && (m.x !== d.x0 || m.y !== d.y0) ? {...this.land(m), manual:true} : m)}));
+    if(d && d.kind === 'pan' && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) this.setState({sel:null, selMsg:''});
     if(d) this.setState({drag:null, dragXY:null});
   }
 
@@ -463,6 +470,37 @@ export default class OmerApp extends React.Component {
   }
   /** On drop: the element belongs to the nearer apartment, and lands on its wall when it is close to one. */
   land(m){ const {scene} = this.state, apt = nearestRoom(scene, m.x, m.y); return snap(scene.rooms[apt], {...m, apt}); }
+
+  /** The selected element along its wall: to `d` cm from its corner, or `by` cm further from it. */
+  moveSel({d, by}){
+    const S = this.state, m = S.placed.find(p => p.id === S.sel), room = m && S.scene.rooms[m.apt];
+    if(!room) return;
+    const ms = measure(room, m, this.ruleOpts().ceiling);
+    if(ms.cm == null) return;
+    const n = nearestWall(room, m.x, m.y), s0 = nearestWall(room, ms.ref.x, ms.ref.y).s, dir = n.s >= s0 ? 1 : -1;
+    const cm = Math.max(0, d != null ? d : ms.cm + by), p = snap(room, {...m, ...toPlan(room, {wall:n.wall, s:s0 + dir*cm})});
+    this.remember();
+    this.setState(s => ({selMsg:'', placed:s.placed.map(x => x.id === m.id ? {...x, x:p.x, y:p.y, manual:true} : x)}));
+  }
+  removeSel(){
+    const id = this.state.sel;
+    if(!this.state.placed.some(p => p.id === id)) return;
+    this.remember();
+    this.setState(s => ({sel:null, selMsg:'', placed:s.placed.filter(p => p.id !== id)}));
+  }
+  /** The selected element back where the automatic proposal puts it, the others staying where they are. */
+  autoSel(){
+    const S = this.state, m = S.placed.find(p => p.id === S.sel), room = m && S.scene.rooms[m.apt];
+    if(!room) return;
+    const o = this.ruleOpts(), others = S.placed.filter(p => p.apt === m.apt && p.id !== m.id).map(({t, x, y}) => ({t, x, y}));
+    let p = null;
+    if(m.t === 'omer') p = proposeOmer(room, {fixed:others, ceiling:o.ceiling})[0];
+    else if(m.t === 'sprinkler') p = S.scene.marks.find(k => k.apt === m.apt && k.t === 'sprinkler');
+    else p = propose(room, {fixed:others, needs:m.t.startsWith('vent') ? ['vent_in', 'vent_out'] : [m.t], ceiling:o.ceiling}).placed.find(k => k.t === m.t);
+    if(!p) return this.setState({selMsg:'אין לרכיב הזה מיקום מותר אוטומטי כשהשאר נשארים במקומם'});
+    this.remember();
+    this.setState(s => ({selMsg:'', placed:s.placed.map(x => x.id === m.id ? {...x, x:p.x, y:p.y, manual:false} : x)}));
+  }
 
   startAuto(){
     const {keys} = this.state.scene, each = v => Object.fromEntries(keys.map(k => [k, v]));
@@ -668,7 +706,7 @@ export default class OmerApp extends React.Component {
     const markers = S.placed.filter(m => SC.rooms[m.apt]).map(m => {
       const c = meta(m.t), hovered = S.hover === m.id, issues = issuesOf[m.id] || [];
       const level = issues.some(i => i.level < 0) ? -1 : issues.length ? 0 : 1, color = level < 0 ? RED : level === 0 ? ORANGE : c.color;
-      const near = roomPx(m.apt), focus = hovered || dragging === m.id;
+      const near = roomPx(m.apt), focus = hovered || dragging === m.id || S.sel === m.id;
       const at0 = {dimAt:dimAt[m.id] || 22};
       let sym = symbol(SC.rooms[m.apt], m, ceilingNow, at0);
       const lines = [...sym.note.lines, ...(level < 1 ? [issues[0].text] : [])];
@@ -679,13 +717,13 @@ export default class OmerApp extends React.Component {
       }
       if(focus || level < 1 || near > 230) notes.push({x:sym.note.x, y:sym.note.y + h/2 - FS, w, h});
       return {
-        id:m.id, color:c.color, stroke:color, level, focus,
+        id:m.id, color:c.color, stroke:color, level, focus, selected:S.sel === m.id,
         shapes:sym.shapes.map(s => s.kind === 'circle' ? {circle:true, cx:s.cx, cy:s.cy, r:s.r, dash:s.dash} : {d:path(s.pts, s.kind === 'poly'), closed:s.kind === 'poly', fill:s.fill, axis:s.axis, dash:s.dash}),
         hit:path(sym.hit, true),
         sw:1.4*upx, fs:FS,
         dim:(focus || near > 380) && sym.dim ? {...sym.dim, bad:issues.some(i => i.rule === 'corner')} : null,
         note:focus || level < 1 || near > 230 ? {x:sym.note.x, y:sym.note.y, lines, leader:sym.leader, issueAt:level < 1 ? lines.length - 1 : -1} : null,
-        down:e => { e.stopPropagation(); const p = this.toSvg(e.clientX, e.clientY); this.setState({drag:{kind:'marker', id:m.id, ox:m.x - p.x, oy:m.y - p.y, x0:m.x, y0:m.y}, hover:null}); },
+        down:e => { e.stopPropagation(); e.preventDefault(); const p = this.toSvg(e.clientX, e.clientY); this.setState({drag:{kind:'marker', id:m.id, ox:m.x - p.x, oy:m.y - p.y, x0:m.x, y0:m.y}, hover:null}); },
         enter:e => {
           clearTimeout(this._ht);
           const r = e.currentTarget.getBoundingClientRect();
@@ -717,6 +755,14 @@ export default class OmerApp extends React.Component {
       t:hm.t, name:hc.name, code:hc.code, color:hc.color, dim:hc.dim, specs:hc.specs,
       apt:SC.name[hm.apt], facts:hoverFacts(hm), issues:issuesOf[hm.id] || []
     } : {specs:[]};
+    // the card of the selected element: what it is, where it stands, and what the architect can do with it
+    const sm = S.placed.find(p => p.id === S.sel && SC.rooms[p.apt]);
+    const selCard = sm ? (() => {
+      const c = meta(sm.t), ms = measure(SC.rooms[sm.apt], sm, ceilingNow);
+      return {id:sm.id, t:sm.t, name:c.name, code:c.code, color:c.color, apt:SC.name[sm.apt], facts:hoverFacts(sm), issues:issuesOf[sm.id] || [],
+        cm:ms.cm, canMove:ms.cm != null, manual:!!sm.manual, msg:S.selMsg,
+        setCm:n => this.moveSel({d:n}), nudge:by => this.moveSel({by}), del:() => this.removeSel(), auto:() => this.autoSel(), close:() => this.setState({sel:null, selMsg:''})};
+    })() : null;
     const HP = S.hoverPos || {cx:0, below:0, above:0, ww:900, wh:600};
     const cardW = 262, cardH = 372, midY = (HP.above + HP.below)/2;
     let cardLeft = HP.cx + 28;
@@ -980,7 +1026,7 @@ export default class OmerApp extends React.Component {
 
       // canvas
       sheetRef:(this._sheet = this._sheet || React.createRef()),
-      canvasWrapStyle:'flex:1;position:relative;overflow:hidden;background:#F4F2ED;cursor:'+(S.drag && S.drag.kind === 'pan' ? 'grabbing' : 'default')+';touch-action:none',
+      canvasWrapStyle:'flex:1;position:relative;overflow:hidden;background:#F4F2ED;user-select:none;-webkit-user-select:none;cursor:'+(S.drag && S.drag.kind === 'pan' ? 'grabbing' : 'default')+';touch-action:none',
       sheetStyle:'position:absolute;left:50%;top:50%;width:min(92%,1120px'+(demo ? '' : ',calc((100vh - 170px)*'+(1000/SC.h).toFixed(4)+')')+');aspect-ratio:1000/'+SC.h+';background:#fff;border:1px solid #DEDCD5;box-shadow:0 6px 26px rgba(26,26,23,.09);transform:translate(calc(-50% + '+S.pan.x+'px),calc(-50% + '+S.pan.y+'px)) scale('+S.zoom+');transform-origin:center',
       onCanvasDown:e => this.setState({drag:{kind:'pan', sx:e.clientX, sy:e.clientY, px:S.pan.x, py:S.pan.y}, hover:null}),
       // Zoom around the mouse: the point of the plan under the cursor stays under it (the sheet scales from its centre).
@@ -999,8 +1045,10 @@ export default class OmerApp extends React.Component {
       markers, dragZones:zones, zoneSw:5*upx, omerSpots, palette, aptStatusList, scanZones, aptBadges,
       paletteDocked:S.vDraw === 'a', paletteFloating:S.vDraw === 'b',
       placedCount:S.placed.length,
-      statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = אזהרה · אדום = אסור, והסיבה ליד הרכיב') : 'גרור אלמנט מהסרגל · גלגלת לזום · גרירת רקע להזזה · מעבר על אלמנט לפרט מוגדל',
-      hoverCard:!!hm, hv,
+      statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = אזהרה · אדום = אסור, והסיבה ליד הרכיב') : (S.sel ? 'חצים = הזזה ב-5 ס״מ לאורך הקיר · Delete = מחיקה · Esc = סגירה' : 'גרירת רכיב מזיזה אותו · לחיצה על רכיב פותחת את הפרטים שלו · גרירה מהסרגל מוסיפה רכיב · גלגלת לזום'),
+      hoverCard:!!hm && hm.id !== S.sel, hv, selCard,
+      moveHelp:S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running',
+      closeMoveHelp:() => { store('omer-move-help', '1'); this.setState({moveHelp:false}); },
       keepHover:() => clearTimeout(this._ht),
       dropHover:() => { clearTimeout(this._ht); this._ht = setTimeout(() => this.setState({hover:null}), 140); },
       hoverCardStyle:'position:absolute;z-index:30;width:'+cardW+'px;background:#fff;border:1px solid #DEDCD5;box-shadow:0 14px 36px rgba(26,26,23,.16);left:'+cardLeft+'px;top:'+cardTop+'px;pointer-events:auto;animation:fadeIn .16s ease both',
@@ -1075,11 +1123,12 @@ export default class OmerApp extends React.Component {
           ['גובה צינור כניסת אוויר 4״', 'מרכז 150 ס״מ לפחות ועד 250 ס״מ מפני הריצוף', SOURCE.height],
           ['גובה צינור שחרור אוויר 4״', 'מרכז 190 ס״מ לפחות מפני הריצוף', SOURCE.height],
           ['מרחק מתחתית התקרה', 'כל צינור ומעבר: 25 ס״מ לפחות מתחתית תקרת הבטון למרכז', SOURCE.height],
-          ['מרחק מקיר ניצב', 'כניסת אוויר 40–100 · שחרור אוויר 25–100 · מיזוג, כבילה ועומר 25 לפחות', SOURCE.corner],
-          ['מרחק מדלת ומחלון', '25 ס״מ מדלת ומכיס חלון, 35 ס״מ מפתח חלון, לצד הפתח ומעליו', SOURCE.opening],
+          ['מרחק מקיר ניצב', 'כניסת אוויר 40–100 · שחרור אוויר 25–100 · מיזוג וכבילה 25 לפחות · עומר: 25 לפי האוגדן, 20–24 אזהרה (תקנה 214(א)(5): 15 מדופן השרוול), מתחת ל‑20 אסור', SOURCE.corner],
+          ['מרחק מדלת ומחלון', '25 ס״מ מדלת ומכיס חלון, 35 ס״מ מפתח חלון, לצד הפתח ומעליו · כניסת אוויר אינה עומדת מעל חלון', SOURCE.opening],
           ['מרחק בין רכיבים', '40 ס״מ בין מרכזים · 60 ס״מ בין שני צינורות 8״', SOURCE.between],
-          ['כניסת אוויר מול שחרור אוויר', 'קירות נפרדים, 2 מ׳ לפחות ביניהם, ומ‑12 מ״ר באלכסון', SOURCE.inout],
-          ['סוג הקיר', 'מיזוג וכבילה על קיר פנימי · עומר על קיר חוץ רק בדגם SA-3', SOURCE.inner],
+          ['כניסת אוויר מול שחרור אוויר', 'קירות נפרדים, 2 מ׳ לפחות ביניהם, ומ‑12 מ״ר באלכסון · לא כניסה בקיר פנימי עם שחרור בקיר חיצוני', SOURCE.inout],
+          ['סוג הקיר', 'מיזוג וכבילה על קיר פנימי · עומר על קיר חוץ רק בדגם SA-3 · מעבר ספרינקלר רק בקיר פנימי', SOURCE.inner],
+          ['ממ״ק וממ״מ', 'כניסה 190 ושחרור 215 לפחות, 35 ס״מ מהתקרה, מקיר ניצב 45–150 / 35–135, 60 בין צינורות, כניסה לכל 40 מ״ר ושחרור לכל 20 מ״ר', SOURCE.shared],
           ['רכיבים נדרשים', 'כניסה ושחרור אוויר 4״, מעבר כבילה, ומעבר מיזוג לפי שיטת המיזוג', SOURCE.missing],
           ['דלת הממ״ד', 'אין צינור אוורור מעל הדלת · רכיב מאחורי דלת פתוחה מסומן', SOURCE.overdoor],
           ['תוקף אישור המוצר', 'אישורי מוצרי עומר בתוקף עד 27.01.2027', SOURCE.product],
@@ -1087,7 +1136,7 @@ export default class OmerApp extends React.Component {
         {label:'מה עוד לא נבדק', rows:[
           ['קיר חוץ לפי קו החזית', 'קיר מקביל לחזית במרחק של פחות מ‑3 מ׳ נחשב קיר חוץ. נדרש קו החזית של הבניין, שאינו נקרא מהשרטוט · מפרט לאישור והתקנת מוצרי מיגון 7/2023, סעיף 5'],
           ['שסתומי שחרור והערת ת״י 4570', 'סימון השסתומים וגודלם בתוכנית אינו חלק מהשרטוט שהמערכת מפיקה · '+SOURCE.inner.split(' · ')[0]+', סעיף 6.3'],
-          ['ממ״ד רטוב, ממ״ק וממ״מ', 'המערכת מתכננת כרגע ממ״ד רגיל בלבד'],
+          ['ממ״ד רטוב', 'צינור אוורור לחדר הרטוב, מעברי מים וניקוז, וצינורות רק בעיקר המרחב: מוצגים כ״לא נבדק״ בכל ממ״ד רטוב, כי אינם מסומנים בשרטוט · '+SOURCE.wet],
         ].map(([label, desc]) => ({label, desc, status:'לא נבדק'}))},
         {label:'התנהגות המערכת', rows:[
           {label:'הוסף ספרינקלר כברירת מחדל', desc:'כאשר לא צוין אחרת בשלב הבסיס', isToggle:true, key:'autoSpr'}

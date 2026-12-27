@@ -15,7 +15,8 @@ export const RULES = {
   opening: { door: 25, pocket: 25, window: 35 }, // beside the opening, and above it
   between: 40, between8: 60,    // centre to centre; 60 between two 8" pipes
   inOut: 200, diagonalFrom: 12, // cm; m²
-  omerWarn: 15,                 // 15-24 cm: Oren marks it on some plans, the guide says 25. Open question: warn only
+  omerWarn: 20,                 // regulation 214(a)(5): 15 cm from the sleeve's edge, about 20 to the axis of the Ø110 sleeve;
+                                // the guide asks 25 to the axis. 20-24 warns with both sources, under 20 blocks
   omerBody: 115,                // the unit is about 110 long: from a corner to its pipe, with the unit in between
   omerDrop: 38,                 // Oren's usual H: 38 cm under the ceiling
   snap: 40, onWall: 6,
@@ -49,10 +50,10 @@ const TITLE = {
 const GUIDE = 'אוגדן פיקוד העורף 9/2024';
 export const SOURCE = {
   missing: GUIDE + ' · סעיף 6.1 וטבלה 3', wall: GUIDE + ' · פרק 6', height: GUIDE + ' · טבלה 4 · הנחיית אוורור 9/2025',
-  corner: GUIDE + ' · טבלה 4', opening: GUIDE + ' · טבלה 4', between: GUIDE + ' · טבלה 4, הערות', inout: GUIDE + ' · סעיפים 5.1, 5.2',
+  corner: GUIDE + ' · טבלה 4 · תקנה 214(א)(5)', opening: GUIDE + ' · טבלה 4 · תקנה 214(א)(3)(ד)', between: GUIDE + ' · טבלה 4, הערות', inout: GUIDE + ' · סעיפים 5.1, 5.2, 6.3 · תקנה 214(א)(3)',
   wet: 'מפרט חדרים רטובים במרחבים מוגנים 5/2026 · סעיפים 4.2.2, 4.7.2 · איור 3', shared: 'תקנות ההתגוננות האזרחית 253א–ב, 254 · ' + GUIDE + ' · 6.1.2',
   inner: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', overdoor: GUIDE + ' · טבלה 4 · הנחיית אורנים', leaf: GUIDE + ' · סעיף 6.3',
-  sprinkler: GUIDE + ' · סעיף 6.3', product: 'רשימת המוצרים המאושרים 06/2026',
+  sprinkler: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', product: 'רשימת המוצרים המאושרים 06/2026',
 };
 /** Oren's own placement notes that the guide does not cover: a warning, never a block. */
 export const OREN = 'הנחיית אורנים';
@@ -154,7 +155,8 @@ function problems(room, el, others, ceiling) {
 
   const [min, max] = K.corner[el.t], gap = Math.min(...pipes(el).map(s => Math.min(s - part.a, part.b - s)));
   const far = Math.min(...pipes(el).flatMap(s => [part.real[0] ? s - part.a : Infinity, part.real[1] ? part.b - s : Infinity]));
-  if (gap < min - 0.5) add('corner', el.t === 'omer' && gap >= K.omerWarn ? 0 : -1, `${name}: ${r(gap)} ס״מ, נדרש לפחות ${min}`);
+  if (gap < min - 0.5 && el.t === 'omer' && gap >= K.omerWarn - 0.5) add('corner', 0, `${name}: ${r(gap)} ס״מ מהפינה. תקנה 214(א)(5) מתירה מ-20 לציר (15 מדופן השרוול), האוגדן דורש ${min}`);
+  else if (gap < min - 0.5) add('corner', -1, `${name}: ${r(gap)} ס״מ, נדרש לפחות ${el.t === 'omer' ? K.omerWarn + ' (תקנה 214(א)(5))' : min}`);
   else if (far > max + 0.5) add('corner', -1, `${name}: ${r(far)} ס״מ, מותר עד ${max}`);
 
   for (const o of w.openings || []) {
@@ -183,6 +185,7 @@ function pairProblems(room, a, b) {
   const [ax, ay] = point(room, a), [bx, by] = point(room, b), d = Math.hypot(ax - bx, ay - by), out = [];
   if (a.wall === b.wall && partAt(room, a.wall, a.s).a === partAt(room, b.wall, b.s).a) out.push({ rule: 'inout', level: -1, text: 'שני הצינורות על אותו קיר' });
   if (d < RULES.inOut - 0.5) out.push({ rule: 'inout', level: -1, text: `המרחק בין הצינורות ${r(d)} ס״מ, נדרש לפחות ${RULES.inOut}` });
+  if (!isExt(room, a.wall, a.s) && isExt(room, b.wall, b.s)) out.push({ rule: 'inout', level: -1, text: 'כניסת אוויר בקיר פנימי ושחרור בקיר חיצוני: אסור (תקנה 214(א)(3)(ג))' });
   if (room.area >= RULES.diagonalFrom && ((ax < room.w / 2) === (bx < room.w / 2) || (ay < room.d / 2) === (by < room.d / 2)))
     out.push({ rule: 'inout', level: -1, text: 'מ‑12 מ״ר ומעלה נדרש מיקום באלכסון' });
   return out;
@@ -217,7 +220,12 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
   const bad = [], on = [];
   for (const t of needs) if (!els.some(e => e.t === t)) bad.push({ rule: 'missing', level: -1, text: `חסר: ${NAME[t]}` });
   for (const e of els) {
-    if (e.t === 'sprinkler') { bad.push({ rule: 'sprinkler', level: 0, title: 'מיקום הספרינקלר', text: 'המיקום להמחשה בלבד. נדרש תיאום עם יועץ הבטיחות.' }); continue; }
+    if (e.t === 'sprinkler') {
+      const w = nearest(room, e.x, e.y);
+      if (w.off <= RULES.onWall && isExt(room, w.wall, w.s)) bad.push({ rule: 'sprinkler', level: -1, title: 'מיקום הספרינקלר', text: 'מעבר ספרינקלר בקיר חוץ: כל המעברים המאושרים לספרינקלר מיועדים לקיר פנימי בלבד' });
+      bad.push({ rule: 'sprinkler', level: 0, title: 'מיקום הספרינקלר', text: 'המיקום להמחשה בלבד. המעבר בקיר: רק בקיר פנימי. נדרש תיאום עם יועץ הבטיחות.' });
+      continue;
+    }
     const n = nearest(room, e.x, e.y);
     if (n.off > RULES.onWall) bad.push({ rule: 'wall', level: -1, text: `${NAME[e.t]}: לא על קיר` });
     else on.push({ t: e.t, wall: n.wall, s: n.s });
@@ -241,6 +249,10 @@ export function elementProblems(room, els, { ceiling = DEFAULT_CEILING } = {}) {
   const at = els.map(e => (e.t === 'sprinkler' ? null : { t: e.t, ...nearest(room, e.x, e.y) }));
   const on = at.map(a => (a && a.off <= RULES.onWall ? a : null));
   return els.map((e, i) => {
+    if (e.t === 'sprinkler') {
+      const w = nearest(room, e.x, e.y);
+      return w.off <= RULES.onWall && isExt(room, w.wall, w.s) ? [{ rule: 'sprinkler', level: -1, title: 'מיקום הספרינקלר', source: SOURCE.sprinkler, text: 'מעבר ספרינקלר בקיר חוץ: כל המעברים המאושרים לספרינקלר מיועדים לקיר פנימי בלבד' }] : [];
+    }
     if (!at[i]) return [];
     if (!on[i]) return [{ rule: 'wall', level: -1, title: TITLE.wall, source: SOURCE.wall, text: `${NAME[e.t]}: לא על קיר` }];
     const others = on.filter((o, j) => o && j !== i), own = problems(room, on[i], others, ceiling);

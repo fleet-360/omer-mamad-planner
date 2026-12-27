@@ -83,7 +83,9 @@ export default function Canvas({ v }) {
                 ))}
                 {(v.markers || []).map((m) => (
                   <g key={m.id} onPointerDown={m.down} onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ cursor: 'grab', pointerEvents: 'auto', touchAction: 'none' }}>
+                    <title>גרור להזזה · לחיצה לפרטים</title>
                     <path d={m.hit} fill={m.focus ? 'rgba(76,110,245,.08)' : 'transparent'} pointerEvents="all" />
+                    {m.selected ? <path d={m.hit} fill="none" stroke="#4C6EF5" strokeWidth={m.sw * 1.6} strokeDasharray={`${4 * m.sw} ${2.5 * m.sw}`} /> : null}
                     {m.level < 1 ? <path d={m.hit} fill="none" stroke={m.stroke} strokeWidth={m.sw * 1.2} strokeDasharray={`${3 * m.sw} ${2 * m.sw}`} /> : null}
                     {m.shapes.map((s, j) => s.circle
                       ? <circle key={j} cx={s.cx} cy={s.cy} r={s.r} fill="none" stroke={m.stroke} strokeWidth={m.sw} strokeDasharray={s.dash ? `${3 * m.sw} ${2 * m.sw}` : undefined} />
@@ -142,6 +144,58 @@ export default function Canvas({ v }) {
               {" "}
             </div>
             {" "}
+            {v.selCard ? (
+              <div data-sel-card onPointerDown={e => e.stopPropagation()} style={sx("position:absolute;z-index:35;top:12px;right:12px;width:290px;background:#fff;border:1px solid #C5CCF9;box-shadow:0 14px 36px rgba(26,26,23,.16);animation:fadeIn .16s ease both")}>
+                <div style={sx("display:flex;align-items:center;gap:9px;padding:12px 14px;border-bottom:1px solid #EDEBE4")}>
+                  <ElementIcon t={v.selCard.t} color={v.selCard.color} size={30} />
+                  <div style={sx("min-width:0;flex:1")}>
+                    <div style={sx("font-size:13.5px;font-weight:600;line-height:1.3")}>{tx(v.selCard.name)}</div>
+                    <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:#8C8A82")}>{tx(v.selCard.code)}{" · "}{tx(v.selCard.apt)}{v.selCard.manual ? ' · הוזז ידנית' : ''}</div>
+                  </div>
+                  <button onClick={v.selCard.close} aria-label="סגירה" title="סגירה (Esc)" style={sx("width:26px;height:26px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;flex:none")}>✕</button>
+                </div>
+                <div style={sx("padding:10px 14px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12px;border-bottom:1px solid #EDEBE4")}>
+                  {v.selCard.facts.map(([k, val]) => (
+                    <Fragment key={k}>
+                      <span style={sx("color:#8C8A82")}>{k}</span>
+                      <span style={sx("font-family:'IBM Plex Mono',monospace;color:#1A1A17")}>{val}</span>
+                    </Fragment>
+                  ))}
+                  {v.selCard.issues.length
+                    ? v.selCard.issues.map((i, j) => <div key={j} style={sx("grid-column:1 / -1;color:" + (i.level < 0 ? "#C92A2A" : "#D9480F") + ";line-height:1.4")}>{i.text}</div>)
+                    : <div style={sx("grid-column:1 / -1;color:#2F6F4E")}>המיקום עומד בכללים</div>}
+                </div>
+                {v.selCard.canMove ? (
+                  <div style={sx("padding:12px 14px;border-bottom:1px solid #EDEBE4")}>
+                    <div style={sx("font-size:12px;font-weight:600;margin-bottom:8px")}>מרחק מהפינה (ס״מ)</div>
+                    <div style={sx("display:flex;gap:6px;align-items:center")}>
+                      <button dir="ltr" data-nudge="-5" onClick={() => v.selCard.nudge(-5)} title="5 ס״מ קרוב יותר לפינה (חץ ימינה)" style={sx("height:32px;padding:0 10px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;font-family:'IBM Plex Mono',monospace;font-size:12px")}>−5</button>
+                      <input key={v.selCard.id + ':' + v.selCard.cm} data-sel-cm type="number" min="0" step="1" defaultValue={v.selCard.cm} aria-label="מרחק מהפינה בס״מ"
+                        onKeyDown={e => { if(e.key === 'Enter') e.currentTarget.blur(); }}
+                        onBlur={e => { const n = Number(e.currentTarget.value); if(Number.isFinite(n) && n !== v.selCard.cm) v.selCard.setCm(n); }}
+                        style={sx("flex:1;min-width:0;height:32px;border:1px solid #DEDCD5;padding:0 8px;font-family:'IBM Plex Mono',monospace;font-size:13px;text-align:center")} />
+                      <button dir="ltr" data-nudge="5" onClick={() => v.selCard.nudge(5)} title="5 ס״מ רחוק יותר מהפינה (חץ שמאלה)" style={sx("height:32px;padding:0 10px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;font-family:'IBM Plex Mono',monospace;font-size:12px")}>+5</button>
+                    </div>
+                    <div style={sx("font-size:11px;color:#8C8A82;margin-top:6px;line-height:1.45")}>לאורך אותו קיר. אפשר גם לגרור את הרכיב לקיר אחר.</div>
+                  </div>
+                ) : (
+                  <div style={sx("padding:10px 14px;border-bottom:1px solid #EDEBE4;font-size:11.5px;color:#8C8A82")}>אפשר לגרור את הרכיב למיקום אחר.</div>
+                )}
+                {v.selCard.msg ? <div style={sx("padding:8px 14px;font-size:12px;color:#C92A2A;border-bottom:1px solid #EDEBE4")}>{v.selCard.msg}</div> : null}
+                <div style={sx("padding:12px 14px;display:flex;gap:6px")}>
+                  <button data-sel-auto onClick={v.selCard.auto} style={sx("flex:1;height:32px;background:#fff;border:1px solid #DEDCD5;cursor:pointer;font-size:12.5px;font-family:inherit")}>חזרה להצעה האוטומטית</button>
+                  <button data-sel-del onClick={v.selCard.del} title="מחיקה (Delete)" style={sx("height:32px;padding:0 12px;background:#fff;border:1px solid #DEDCD5;cursor:pointer;font-size:12.5px;color:#C2255C;font-family:inherit")}>מחיקה</button>
+                </div>
+              </div>
+            ) : null}
+            {v.moveHelp ? (
+              <div data-move-help onPointerDown={e => e.stopPropagation()} style={sx("position:absolute;z-index:34;bottom:14px;left:50%;transform:translateX(-50%);max-width:560px;background:#1A1A17;color:#fff;padding:12px 14px;display:flex;gap:14px;align-items:center;box-shadow:0 12px 30px rgba(26,26,23,.25);animation:fadeIn .2s ease both")}>
+                <div style={sx("font-size:12.5px;line-height:1.55")}>
+                  <b>אפשר להזיז כל רכיב.</b> גוררים אותו בעכבר, והקירות מראים איפה מותר: ירוק מותר, כתום אזהרה, אדום אסור. לחיצה על רכיב פותחת כרטיס להקלדת מרחק, למחיקה או לחזרה להצעה.
+                </div>
+                <button onClick={v.closeMoveHelp} style={sx("height:30px;padding:0 14px;background:#fff;color:#1A1A17;border:0;cursor:pointer;font-size:12.5px;font-weight:500;flex:none;font-family:inherit")}>הבנתי</button>
+              </div>
+            ) : null}
             {v.hoverCard ? (
               <>
                 {" "}
@@ -190,6 +244,7 @@ export default function Canvas({ v }) {
                     ))}
                     {(v.hv.issues || []).map((i, j) => <div key={j} style={sx("grid-column:1 / -1;color:" + (i.level < 0 ? "#C92A2A" : "#D9480F") + ";line-height:1.4")}>{i.text}</div>)}
                   </div>
+                  <div style={sx("padding:8px 14px;border-top:1px solid #EDEBE4;font-size:11.5px;color:#4C6EF5")}>גרור להזזה · לחיצה לפרטים ולמחיקה</div>
                   {" "}
                 </div>
                 {" "}
@@ -216,7 +271,7 @@ export default function Canvas({ v }) {
                           {" "}
                           <div style={sx("font-size:12.5px;font-weight:500;line-height:1.35")}>{tx(p.name)}</div>
                           {" "}
-                          <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:10px;color:#8C8A82")}>{tx(p.code)}</div>
+                          <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:10px;color:#8C8A82")}>{tx(p.code)}<span style={sx("font-family:Rubik,sans-serif;color:#4C6EF5;margin-inline-start:8px")}>גרור לשרטוט</span></div>
                           {" "}
                         </div>
                         {" "}
