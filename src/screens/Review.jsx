@@ -5,6 +5,7 @@ import { Fragment } from 'react';
 import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
 import ElementIcon from '../ui/ElementIcon.jsx';
+import Tags from '../ui/Tags.jsx';
 
 export default function Review({ v }) {
   return (
@@ -60,7 +61,7 @@ export default function Review({ v }) {
                     <span style={sx(c.mark)}>{tx(c.icon)}</span>
                     <div style={sx("flex:1;min-width:0")}>
                       {" "}
-                      <div style={sx("font-size:13px;font-weight:500;margin-bottom:2px")}>{tx(c.title)}</div>
+                      <div style={sx("font-size:13px;font-weight:500;margin-bottom:2px")}>{tx(c.title)} {c.ok < 1 ? <Tags tags={c.tags} /> : null}</div>
                       {" "}
                       <div style={sx("font-size:12px;color:#6B6A63;line-height:1.55")}>{tx(c.desc)}</div>
                       {c.source ? <div style={sx("font-size:10.5px;color:#8C8A82;margin-top:3px")}>{tx('מקור: ' + c.source)}</div> : null}

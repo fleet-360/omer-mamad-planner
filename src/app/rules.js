@@ -55,6 +55,20 @@ export const SOURCE = {
   inner: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', overdoor: GUIDE + ' · טבלה 4 · הנחיית אורנים', leaf: GUIDE + ' · סעיף 6.3',
   sprinkler: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', product: 'רשימת המוצרים המאושרים 06/2026',
 };
+/** Who set a rule, in a word or two, read off its source: shown as tags before each warning (src/ui/Tags.jsx). */
+const AUTHORITY = [
+  [/אוגדן פיקוד העורף|הנחיית אוורור|מפרט חדרים רטובים/, 'פיקוד העורף'],
+  [/תקנה|תקנות ההתגוננות/, 'תקנות ההתגוננות'],
+  [/הנחיית אורנים/, 'אורנים · התקן עומר'],
+  [/רשימת המוצרים/, 'מוצרים מאושרים'],
+];
+export function tagsOf(issue) {
+  if (!issue || !issue.source) return [];
+  const tags = AUTHORITY.filter(([re]) => re.test(issue.source)).map(([, t]) => t);
+  // regulation 214(a)(5) is about Omer's own sleeve: another element's distance from the corner is the guide's alone
+  return issue.source === SOURCE.corner && !String(issue.text || '').startsWith(NAME.omer) ? tags.filter(t => t !== 'תקנות ההתגוננות') : tags;
+}
+const tag = o => ({ ...o, tags: tagsOf(o) });
 /** Oren's own placement notes that the guide does not cover: a warning, never a block. */
 export const OREN = 'הנחיית אורנים';
 const PASS = {
@@ -237,7 +251,7 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
   const passed = Object.keys(PASS).filter(k => !failed.has(k) && (on.length || k === 'missing')
     && (k !== 'inout' || (on.some(e => e.t === 'vent_in') && on.some(e => e.t === 'vent_out'))));
   const shared = room.kind === 'mamak' || room.kind === 'mamam', src = rule => (shared && ['height', 'corner', 'between', 'missing'].includes(rule) ? SOURCE.shared : SOURCE[rule]);
-  return [...bad.map(b => ({ title: TITLE[b.rule], source: src(b.rule), ...b })), ...passed.map(rule => ({ rule, level: 1, title: TITLE[rule], text: PASS[rule], source: src(rule) }))]
+  return [...bad.map(b => tag({ title: TITLE[b.rule], source: src(b.rule), ...b })), ...passed.map(rule => tag({ rule, level: 1, title: TITLE[rule], text: PASS[rule], source: src(rule) }))]
     .sort((a, b) => a.level - b.level);
 }
 
@@ -251,16 +265,16 @@ export function elementProblems(room, els, { ceiling = DEFAULT_CEILING } = {}) {
   return els.map((e, i) => {
     if (e.t === 'sprinkler') {
       const w = nearest(room, e.x, e.y);
-      return w.off <= RULES.onWall && isExt(room, w.wall, w.s) ? [{ rule: 'sprinkler', level: -1, title: 'מיקום הספרינקלר', source: SOURCE.sprinkler, text: 'מעבר ספרינקלר בקיר חוץ: כל המעברים המאושרים לספרינקלר מיועדים לקיר פנימי בלבד' }] : [];
+      return w.off <= RULES.onWall && isExt(room, w.wall, w.s) ? [tag({ rule: 'sprinkler', level: -1, title: 'מיקום הספרינקלר', source: SOURCE.sprinkler, text: 'מעבר ספרינקלר בקיר חוץ: כל המעברים המאושרים לספרינקלר מיועדים לקיר פנימי בלבד' })] : [];
     }
     if (!at[i]) return [];
-    if (!on[i]) return [{ rule: 'wall', level: -1, title: TITLE.wall, source: SOURCE.wall, text: `${NAME[e.t]}: לא על קיר` }];
+    if (!on[i]) return [tag({ rule: 'wall', level: -1, title: TITLE.wall, source: SOURCE.wall, text: `${NAME[e.t]}: לא על קיר` })];
     const others = on.filter((o, j) => o && j !== i), own = problems(room, on[i], others, ceiling);
     if (e.t === 'vent_in' || e.t === 'vent_out') {
       const pair = e.t === 'vent_in' ? 'vent_out' : 'vent_in';
       for (const o of others.filter(x => x.t === pair)) own.push(...(e.t === 'vent_in' ? pairProblems(room, on[i], o) : pairProblems(room, o, on[i])));
     }
-    return own.map(p => ({ title: TITLE[p.rule], source: SOURCE[p.rule], ...p }));
+    return own.map(p => tag({ title: TITLE[p.rule], source: SOURCE[p.rule], ...p }));
   });
 }
 
@@ -408,7 +422,7 @@ export const OMER_APPROVAL = '2027-01-27';
 /** A warning when the approval ends within `days`, a block once it has ended. today = 'YYYY-MM-DD'. */
 export function productCheck(today, days = 90) {
   const left = (Date.parse(OMER_APPROVAL) - Date.parse(today)) / 864e5, date = OMER_APPROVAL.split('-').reverse().join('.');
-  if (left < 0) return { rule: 'product', level: -1, title: 'אישור המוצר', source: SOURCE.product, text: `אישור פיקוד העורף למוצרי עומר פג ב-${date}. אין להתקין מוצר שאישורו פג.` };
-  if (left <= days) return { rule: 'product', level: 0, title: 'אישור המוצר', source: SOURCE.product, text: `אישור פיקוד העורף למוצרי עומר בתוקף עד ${date}. מועד ההתקנה צריך להיות לפני פקיעת האישור.` };
+  if (left < 0) return tag({ rule: 'product', level: -1, title: 'אישור המוצר', source: SOURCE.product, text: `אישור פיקוד העורף למוצרי עומר פג ב-${date}. אין להתקין מוצר שאישורו פג.` });
+  if (left <= days) return tag({ rule: 'product', level: 0, title: 'אישור המוצר', source: SOURCE.product, text: `אישור פיקוד העורף למוצרי עומר בתוקף עד ${date}. מועד ההתקנה צריך להיות לפני פקיעת האישור.` });
   return null;
 }

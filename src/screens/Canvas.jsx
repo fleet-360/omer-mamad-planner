@@ -5,6 +5,7 @@ import { Fragment } from 'react';
 import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
 import ElementIcon from '../ui/ElementIcon.jsx';
+import Tags from '../ui/Tags.jsx';
 import { WheelDiv } from '../ui/WheelDiv.jsx';
 
 export default function Canvas({ v }) {
@@ -162,7 +163,7 @@ export default function Canvas({ v }) {
                     </Fragment>
                   ))}
                   {v.selCard.issues.length
-                    ? v.selCard.issues.map((i, j) => <div key={j} style={sx("grid-column:1 / -1;color:" + (i.level < 0 ? "#C92A2A" : "#D9480F") + ";line-height:1.4")}>{i.text}</div>)
+                    ? v.selCard.issues.map((i, j) => <div key={j} data-issue style={sx("grid-column:1 / -1;color:" + (i.level < 0 ? "#C92A2A" : "#D9480F") + ";line-height:1.4")}><Tags tags={i.tags} />{i.text}{i.source ? <div style={sx("font-size:10px;color:#8C8A82;margin-top:1px")}>{i.source}</div> : null}</div>)
                     : <div style={sx("grid-column:1 / -1;color:#2F6F4E")}>המיקום עומד בכללים</div>}
                 </div>
                 {v.selCard.canMove ? (
@@ -242,7 +243,7 @@ export default function Canvas({ v }) {
                         <span style={sx("font-family:'IBM Plex Mono',monospace;color:#1A1A17")}>{val}</span>
                       </Fragment>
                     ))}
-                    {(v.hv.issues || []).map((i, j) => <div key={j} style={sx("grid-column:1 / -1;color:" + (i.level < 0 ? "#C92A2A" : "#D9480F") + ";line-height:1.4")}>{i.text}</div>)}
+                    {(v.hv.issues || []).map((i, j) => <div key={j} data-issue style={sx("grid-column:1 / -1;color:" + (i.level < 0 ? "#C92A2A" : "#D9480F") + ";line-height:1.4")}><Tags tags={i.tags} />{i.text}{i.source ? <div style={sx("font-size:10px;color:#8C8A82;margin-top:1px")}>{i.source}</div> : null}</div>)}
                   </div>
                   <div style={sx("padding:8px 14px;border-top:1px solid #EDEBE4;font-size:11.5px;color:#4C6EF5")}>גרור להזזה · לחיצה לפרטים ולמחיקה</div>
                   {" "}
@@ -561,6 +562,7 @@ export default function Canvas({ v }) {
             <div data-drag-tip style={sx(v.dragTip.style)}>
               <div style={sx("font-weight:600")}>{tx(v.dragTip.head)}</div>
               {v.dragTip.why ? <div style={sx("color:" + (v.dragTip.level < 0 ? "#C92A2A" : "#D9480F"))}>{tx(v.dragTip.why)}</div> : null}
+              {v.dragTip.why && v.dragTip.tags.length ? <div style={sx("margin-top:3px")}><Tags tags={v.dragTip.tags} size={10} /></div> : null}
             </div>
           ) : null}
           {v.ghost ? (

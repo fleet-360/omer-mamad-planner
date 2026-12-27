@@ -778,6 +778,7 @@ export default class OmerApp extends React.Component {
       const ms = measure(SC.rooms[dragged.apt], dragged, ceilingNow), iss = issuesOf[dragged.id] || [], worst = iss.find(i => i.level < 0) || iss[0];
       return {
         head:meta(dragged.t).name + (ms.cm != null && dragged.t !== 'sprinkler' ? ' · ' + ms.cm + ' ס״מ מהפינה' : ''),
+        tags:worst ? worst.tags || [] : [],
         why:worst ? (worst.text.startsWith(meta(dragged.t).name + ': ') ? worst.text.slice(meta(dragged.t).name.length + 2) : worst.text) : '', level:worst ? worst.level : 1,
         style:'position:fixed;left:'+(S.dragXY.x + 18)+'px;top:'+(S.dragXY.y + 18)+'px;z-index:80;pointer-events:none;max-width:300px;background:#fff;border:1px solid '+(!worst ? '#2F9E44' : worst.level < 0 ? '#E03131' : '#E8590C')+';padding:6px 9px;font-size:12px;line-height:1.45;box-shadow:0 4px 14px rgba(0,0,0,.12)'
       };
@@ -934,7 +935,7 @@ export default class OmerApp extends React.Component {
     const checkRows = [...merged.values()].sort((x,y) => x.level - y.level).map(c => {
       const rooms = c.apts.map(x => keyOf[x]).filter(Boolean), key = plan + '|' + c.title + '|' + c.text + '|' + c.apts.join(','), warn = c.level === 0;
       const inp = warn && INPUT[c.title] && !c.source ? INPUT[c.title] : null;
-      return {ok:c.level, icon:c.level > 0 ? '✓' : c.level === 0 ? '!' : '×', title:c.title, desc:c.text, source:c.source, apt:c.apts.join(' · '),
+      return {ok:c.level, icon:c.level > 0 ? '✓' : c.level === 0 ? '!' : '×', title:c.title, desc:c.text, source:c.source, tags:c.tags || [], apt:c.apts.join(' · '),
         key, warn, acked:warn && !!S.acks[key], ack:on => this.ackRow(key, on),
         input:inp && {label:inp.label, ph:inp.ph, value:S.f[inp.key] || '', set:v => this.setF(inp.key, v)},
         fix:warn && FIXABLE.includes(c.rule) && rooms.length ? () => this.fixRow(key, rooms, c.text) : null, fixMsg:S.fixMsg[key] || '',
