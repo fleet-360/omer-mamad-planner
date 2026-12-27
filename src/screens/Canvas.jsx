@@ -81,6 +81,7 @@ export default function Canvas({ v }) {
             <div style={sx("position:absolute;inset:0;background-image:linear-gradient(#EAE8E1 1px,transparent 1px),linear-gradient(90deg,#EAE8E1 1px,transparent 1px);background-size:24px 24px;opacity:.55")} />
             {" "}
             <div data-sheet ref={v.sheetRef} style={sx(v.sheetStyle)}>
+              {(v.issueRooms || []).map((z) => <div key={z.key} data-issue-room style={sx(z.style)} />)}
               {" "}
               <svg viewBox={`0 0 1000 ${v.scene.h}`} style={sx("position:absolute;inset:0;width:100%;height:100%;display:block")}>
                 {/* Real plan: B2, floor 5 (lot 115), 1:50, cropped to the two lower apartments. See OmerApp.jsx PLAN. */}
@@ -105,6 +106,7 @@ export default function Canvas({ v }) {
                   <g key={m.id} onPointerDown={m.down} onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ cursor: 'grab', pointerEvents: 'auto', touchAction: 'none' }}>
                     <title>גרור להזזה · לחיצה לפרטים</title>
                     <path data-el={m.id} d={m.hit} fill={m.focus ? 'rgba(76,110,245,.08)' : 'transparent'} pointerEvents="all" />
+                    {m.current ? <path key={m.current} d={m.hit} fill="rgba(232,89,12,.12)" stroke="#E8590C" strokeWidth={m.sw * 3.2} style={{ animation: 'issueBlink .55s ease-in-out 4 alternate', transformBox: 'fill-box' }} data-current-el pointerEvents="none" /> : null}
                     {m.selected ? <path d={m.hit} fill="none" stroke="#4C6EF5" strokeWidth={m.sw * 1.6} strokeDasharray={`${4 * m.sw} ${2.5 * m.sw}`} /> : null}
                     {m.level < 1 ? <path d={m.hit} fill="none" stroke={m.stroke} strokeWidth={m.sw * 1.2} strokeDasharray={`${3 * m.sw} ${2 * m.sw}`} /> : null}
                     {m.shapes.map((s, j) => s.circle

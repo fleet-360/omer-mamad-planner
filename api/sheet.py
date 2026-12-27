@@ -13,6 +13,7 @@ import re
 import html, math, time
 from pathlib import Path
 
+import ezdxf
 import fitz
 from ezdxf import bbox
 from ezdxf.addons.drawing import Frontend, RenderContext, layout
@@ -42,6 +43,8 @@ SIDE = 340                    # the information column, pt
 SCALES = (20, 25, 50, 75, 100, 200)
 RENDER = 50                   # the drawing is rendered once at 1:50 and cut out per room
 MAX_PAGES = 40
+ARCH = "#9C9A93"              # the architect's drawing on the sheets: one light grey, so the OMER plan reads first
+BLUE = (0.28, 0.35, 0.96)     # Pro Algo blue: the room of the sheet, the rooms on the key plan
 
 
 def _esc(v):
@@ -64,32 +67,81 @@ def _box(page, rect, body, size=None):
     return rect.height - spare if spare >= 0 else rect.height
 
 
-def _render(doc):
+def _render(doc, box=None, config=None):
     """The whole drawing as one vector PDF page at 1:50, and the mapping drawing units -> its points.
-    Two marks just outside the drawing fix the page's extents, so the mapping is exact."""
+    Two marks just outside the drawing fix the page's extents, so the mapping is exact. box = the extents to use."""
     msp = doc.modelspace()
-    ext = bbox.extents(msp, fast=True)
-    if not ext.has_data:
-        raise ValueError("empty drawing")
-    pad = max(ext.size.x, ext.size.y) * 0.04
-    x0, y0, x1, y1 = ext.extmin.x - pad, ext.extmin.y - pad, ext.extmax.x + pad, ext.extmax.y + pad
+    if box:
+        x0, y0, x1, y1 = box
+    else:
+        ext = bbox.extents(msp, fast=True)
+        if not ext.has_data:
+            raise ValueError("empty drawing")
+        pad = max(ext.size.x, ext.size.y) * 0.04
+        x0, y0, x1, y1 = ext.extmin.x - pad, ext.extmin.y - pad, ext.extmax.x + pad, ext.extmax.y + pad
     marks = [msp.add_point((x0, y0), dxfattribs={"color": 7}), msp.add_point((x1, y1), dxfattribs={"color": 7})]
     marks += [msp.add_line((x0, y0), (x0 + 1e-3, y0), dxfattribs={"color": 7}), msp.add_line((x1, y1), (x1 - 1e-3, y1), dxfattribs={"color": 7})]
     backend = PyMuPdfBackend()
-    config = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR)
+    config = config or Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR)
     Frontend(RenderContext(doc), backend, config=config).draw_layout(msp, finalize=True)
     for e in marks:
         msp.delete_entity(e)
     return backend, (x0, y0, x1, y1)
 
 
-def _plan_pdf(doc, cm_per_unit):
-    backend, (x0, y0, x1, y1) = _render(doc)
+def _plan_pdf(doc, cm_per_unit, box=None, config=None):
+    backend, (x0, y0, x1, y1) = _render(doc, box, config)
     mm = lambda units: units * cm_per_unit * 10 / RENDER  # noqa: E731
     page = layout.Page(mm(x1 - x0), mm(y1 - y0), layout.Units.mm, margins=layout.Margins.all(0))
     src = fitz.open("pdf", backend.get_pdf_bytes(page, settings=layout.Settings(fit_page=True)))
     s = src[0].rect.width / (x1 - x0)
-    return src, (lambda x, y: (fitz.Point((x - x0) * s, (y1 - y) * s)))
+    return src, (lambda x, y: (fitz.Point((x - x0) * s, (y1 - y) * s))), (x0, y0, x1, y1)
+
+
+def _strip(doc):
+    """The architect's drawing as the sheets show it, and the revision clouds kept aside.
+    Out: the OMER layers (each room's own are drawn over its sheet, _overlay), and every Hebrew text, in blocks too:
+    the renderer lays Hebrew out left to right in a substitute font, so it came out reversed and overlapping.
+    Numbers and Latin text stay. Only the PDF's copy of the drawing is changed (the DXF/DWG keep everything)."""
+    msp = doc.modelspace()
+    revs = []
+    for e in list(msp):
+        layer = e.dxf.layer.upper()
+        if layer == "OMER-REV":
+            if e.dxftype() == "LWPOLYLINE":
+                revs.append(("poly", list(e.get_points("xyseb")), e.closed))
+            elif e.dxftype() == "TEXT":
+                revs.append(("text", e.dxf.text, (e.dxf.insert.x, e.dxf.insert.y, e.dxf.height)))
+        if layer.startswith("OMER"):
+            msp.delete_entity(e)
+    for block in doc.blocks:
+        for e in list(block):
+            t = e.dxftype()
+            text = e.dxf.text if t in ("TEXT", "ATTDEF") else e.text if t == "MTEXT" else ""
+            if text and _HEB.search(text):
+                block.delete_entity(e)
+            elif t == "INSERT":
+                for a in e.attribs:
+                    if _HEB.search(a.dxf.text or ""):
+                        a.dxf.text = ""
+    return revs
+
+
+def _overlay(mine, place, k, revs, cm_per_unit, box):
+    """One room's elements (and the revision clouds) alone, transparent, mapped exactly like the drawing (same box)."""
+    import dxf
+    od = ezdxf.new("R2018", setup=True)
+    dxf.draw(od, mine, place, k)
+    msp = od.modelspace()
+    if "OMER-REV" not in od.layers:
+        od.layers.add("OMER-REV", color=1)
+    for kind, a, b in revs:
+        if kind == "poly":
+            msp.add_lwpolyline(a, format="xyseb", close=b, dxfattribs={"layer": "OMER-REV", "color": 1})
+        else:
+            msp.add_text(a, height=b[2], dxfattribs={"layer": "OMER-REV", "color": 1}).set_placement((b[0], b[1]))
+    config = Configuration(background_policy=BackgroundPolicy.OFF, color_policy=ColorPolicy.COLOR, lineweight_scaling=1.8)
+    return _plan_pdf(od, cm_per_unit, box, config)[0]
 
 
 def _scale(clip, target):
@@ -115,8 +167,8 @@ def _title(page, sheet, rect, what, scale=None, n=None, of=None):
     p = sheet.get("project") or {}
     rows = [("פרויקט", p.get("name")), ("כתובת", p.get("address")), ("משרד אדריכלים", p.get("office")), ("יזם", p.get("developer")),
             ("שרטוט", sheet.get("file")), ("תוכן הגיליון", what), ("קנה מידה", f"1:{scale}" if scale else "—"),
-            ("תאריך", sheet.get("date")), ("גרסה", sheet.get("rev")), ("גיליון", f"{n} מתוך {of}" if n else "—")]
-    body = "<table>" + "".join(f"<tr><th>{_esc(a)}</th><td>{_esc(b)}</td></tr>" for a, b in rows) + "</table>"
+            ("תאריך", sheet.get("date")), ("גרסה", ("R" + str(sheet.get("rev"))) if str(sheet.get("rev") or "").isdigit() else sheet.get("rev")), ("גיליון", f"{n} מתוך {of}" if n else "—")]
+    body = "<table>" + "".join(f"<tr><th>{_esc(a)}</th><td>{_esc(b) if b not in (None, '') else '—'}</td></tr>" for a, b in rows) + "</table>"
     body += "<p class='muted'>התקן עומר · תכנון מעברים בממ״ד · אורנים מערכות מיגון</p>"
     _box(page, rect, body)
 
@@ -131,7 +183,30 @@ def _frame(page):
     page.draw_rect(A3 + (M - 8, M - 8, -(M - 8), -(M - 8)), color=(0.1, 0.1, 0.09), width=0.8)
 
 
-def _summary(out, sheet, items, pages, rooms):
+def _key_plan(page, rect, src, at, rooms, pages):
+    """The whole drawing, small, with each room outlined and named: where each ממ״ד sheet is in the building."""
+    used = _box(page, fitz.Rect(rect.x0, rect.y0, rect.x1, rect.y0 + 22), "<h2>מפתח: מיקום הממ״דים בשרטוט</h2>")
+    area = fitz.Rect(rect.x0, rect.y0 + used + 4, rect.x1, rect.y1)
+    sr = src[0].rect
+    f = min(area.width / sr.width, area.height / sr.height)
+    tgt = fitz.Rect(0, 0, sr.width * f, sr.height * f)
+    tgt += (area.x0 + (area.width - tgt.width) / 2, area.y0, area.x0 + (area.width - tgt.width) / 2, area.y0)
+    page.show_pdf_page(tgt, src, 0)
+    page.draw_rect(tgt, color=(0.72, 0.71, 0.68), width=0.4)
+    page.insert_font(fontname="rubik-b", fontfile=str(_FONT_DIR / "Rubik-600.ttf"))
+    for r in rooms:
+        a, b = at(r["x0"], r["y0"]), at(r["x1"], r["y1"])
+        box = fitz.Rect(tgt.x0 + min(a.x, b.x) * f, tgt.y0 + min(a.y, b.y) * f, tgt.x0 + max(a.x, b.x) * f, tgt.y0 + max(a.y, b.y) * f)
+        page.draw_rect(box, color=BLUE, fill=BLUE, fill_opacity=0.18, width=1.2)
+        name = str(r.get("short") or r.get("name") or "")  # short: rooms side by side keep their labels apart
+        shown, size = _visual(name), 8.5
+        tw = _ELEV_FONTS[1].text_length(shown, fontsize=size)
+        x, y = (box.x0 + box.x1) / 2 - tw / 2, (box.y0 + box.y1) / 2 + size * 0.35
+        page.draw_rect(fitz.Rect(x - 3, y - size, x + tw + 3, y + 2.5), color=None, fill=(1, 1, 1), fill_opacity=0.9)
+        page.insert_text(fitz.Point(x, y), shown, fontname="rubik-b", fontsize=size, color=BLUE)
+
+
+def _summary(out, sheet, items, pages, rooms, src=None, at=None):
     page = out.new_page(width=A3.width, height=A3.height)
     _frame(page)
     p = sheet.get("project") or {}
@@ -144,7 +219,10 @@ def _summary(out, sheet, items, pages, rooms):
     report = "<h2>דוח תאימות לתקנות פיקוד העורף</h2><table><tr><th>מצב</th><th>בדיקה</th><th>פירוט</th><th>מקור</th><th>ממ״ד</th></tr>"
     report += "".join(f"<tr><td>{_level(r.get('level', 1), r.get('acked'))}</td><td>{_esc(r.get('title'))}</td><td>{_esc(r.get('text'))}</td><td class='muted'>{_esc(r.get('source') or '')}</td><td class='n'>{_esc(r.get('apts'))}</td></tr>" for r in rows[:80])
     report += "</table><p class='muted'>הבדיקה אוטומטית, לפי אוגדן ההנחיות לתכנון אדריכלי למרחבים מוגנים של פיקוד העורף (ספטמבר 2024), הנחיית ענף הנדסה לאוורור וסינון (ספטמבר 2025) ורשימת המוצרים המאושרים (יוני 2026). היא אינה מחליפה את אישור הרשות המוסמכת.</p>"
-    _box(page, fitz.Rect(M, M + used + 6, A3.width - M - SIDE - 16, A3.height - M), report)
+    top = M + used + 6
+    used2 = _box(page, fitz.Rect(M, top, A3.width - M - SIDE - 16, A3.height - M), report)
+    if src is not None and A3.height - M - (top + used2) > 200:  # room left on the page: show where the rooms are
+        _key_plan(page, fitz.Rect(M, top + used2 + 14, A3.width - M - SIDE - 16, A3.height - M), src, at, rooms, pages)
     side = fitz.Rect(A3.width - M - SIDE, M, A3.width - M, A3.height - M)
     listing = "<h2>הממ״דים בגיליון</h2><table><tr><th>ממ״ד</th><th>מידות (ס״מ)</th><th>רכיבים</th><th>גיליון</th></tr>"
     listing += "".join(f"<tr><td>{_esc(r.get('name'))}</td><td class='n'>{_esc(r.get('size') or str(round(r['w'])) + '/' + str(round(r['d'])))}</td><td class='n'>{sum(1 for e in items if e.get('room') == r.get('name'))}</td><td class='n'>{pages.get(r.get('id'), '—')}</td></tr>" for r in rooms)
@@ -156,15 +234,24 @@ def _summary(out, sheet, items, pages, rooms):
     _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "ריכוז ודוח תאימות", n=1, of=max(pages.values(), default=1) + (1 if sheet.get("elev") else 0))
 
 
-def _room_page(out, sheet, room, items, src, at, n, of):
+def _room_page(out, sheet, room, items, src, at, n, of, overlay=None):
     page = out.new_page(width=A3.width, height=A3.height)
     _frame(page)
     area = fitz.Rect(M, M + 22, A3.width - M - SIDE - 16, A3.height - M)
     pad = max(110.0, 0.35 * max(room["w"], room["d"]))  # cm of the plan around the room
     a, b = at(room["x0"] - pad, room["y0"] + pad), at(room["x1"] + pad, room["y1"] - pad)
-    clip = fitz.Rect(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y)) & src[0].rect
-    scale, target = _scale(clip, area)
-    page.show_pdf_page(target, src, 0, clip=clip)
+    full = fitz.Rect(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
+    scale, target = _scale(full, area)  # the room in the middle of the window, also near the drawing's edge
+    f = target.width / full.width
+    on = lambda p: fitz.Point(target.x0 + (p.x - full.x0) * f, target.y0 + (p.y - full.y0) * f)  # noqa: E731
+    clip = full & src[0].rect
+    if not clip.is_empty:
+        sub = fitz.Rect(on(clip.tl), on(clip.br))
+        page.show_pdf_page(sub, src, 0, clip=clip)
+        ra, rb = on(at(room["x0"], room["y0"])), on(at(room["x1"], room["y1"]))
+        page.draw_rect(fitz.Rect(min(ra.x, rb.x), min(ra.y, rb.y), max(ra.x, rb.x), max(ra.y, rb.y)), color=None, fill=BLUE, fill_opacity=0.06)
+        if overlay is not None:
+            page.show_pdf_page(sub, overlay, 0, clip=clip)
     page.draw_rect(target, color=(0.55, 0.54, 0.51), width=0.4)
     _box(page, fitz.Rect(M, M, area.x1, M + 20), f"<h1>{_esc(room.get('name'))} · {_esc(room.get('size') or str(round(room['w'])) + '/' + str(round(room['d'])))} ס״מ · קנ״מ 1:{scale}</h1>")
     side = fitz.Rect(A3.width - M - SIDE, M, A3.width - M, A3.height - M)
@@ -243,7 +330,9 @@ def build(doc, place, k, items, sheet):
         # back to cm, y up, for the cut-out: the plan's units are drawing units here
         cx0, cx1, cy0, cy1 = min(x0, x1) / k, max(x0, x1) / k, max(y0, y1) / k, min(y0, y1) / k
         rooms.append({**r, "x0": cx0, "x1": cx1, "y0": cy0, "y1": cy1, "w": cx1 - cx0, "d": cy0 - cy1})  # w, d in cm
-    src, at_units = _plan_pdf(doc, 1 / k)
+    revs = _strip(doc)
+    grey = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.CUSTOM, custom_fg_color=ARCH)
+    src, at_units, box = _plan_pdf(doc, 1 / k, None, grey)
     at = lambda x, y: at_units(x * k, y * k)  # noqa: E731  cm -> points on the rendered page
     out = fitz.open()
     import elev
@@ -251,9 +340,10 @@ def build(doc, place, k, items, sheet):
     per = 2 if walls else 1  # with elevations, each room has two pages: its plan, then its walls
     pages = {r.get("id"): 2 + per * i for i, r in enumerate(rooms)}
     of = 1 + per * len(rooms)
-    _summary(out, sheet, items, pages, rooms)
+    _summary(out, sheet, items, pages, rooms, src, at)
     for i, r in enumerate(rooms):
-        _room_page(out, sheet, r, items, src, at, 2 + per * i, of)
+        mine = [e for e in items if e.get("room") == r.get("name")]
+        _room_page(out, sheet, r, items, src, at, 2 + per * i, of, _overlay(mine, place, k, revs, 1 / k, box))
         if walls.get(r.get("name")):
             _elev_page(out, sheet, walls[r.get("name")], 3 + per * i, of)
     out.set_metadata({"title": "תכנון מעברים בממ״ד · " + str((sheet.get("project") or {}).get("name") or sheet.get("file") or ""), "creator": "התקן עומר", "producer": "PyMuPDF"})

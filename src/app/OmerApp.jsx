@@ -831,8 +831,9 @@ export default class OmerApp extends React.Component {
   }
   /** One issue of the checks: its row marked, its first element selected, its room brought into view. */
   showIssue(key, rooms, ids){
-    this.setState({issueKey:key, side:'checks', resultHidden:false, sel:ids[0] || null, selMsg:'', hover:null}, () => {
-      if(rooms.length && this.state.scene.id) this.focusRooms(rooms);
+    this.setState({issueKey:key, issueAt:Date.now(), side:'checks', resultHidden:false, sel:ids[0] || null, selMsg:'', hover:null, layer:this.state.layer === 'arch' ? 'all' : this.state.layer}, () => {
+      if(rooms.length) this.focusRooms(rooms);
+      setTimeout(() => { try { const row = document.querySelector('[data-check-key="' + CSS.escape(key) + '"]'); row && row.scrollIntoView({block:'nearest', behavior:'smooth'}); } catch(e) {} }, 60);
     });
   }
   retryApt(a){
@@ -1207,6 +1208,8 @@ export default class OmerApp extends React.Component {
     const badgeOf = {};
     openRows.forEach((c, i) => c.ids.forEach(id => { if(!badgeOf[id]) badgeOf[id] = i + 1; }));
     markers.forEach(m => { m.badge = badgeOf[m.id] && !dragging ? {n:badgeOf[m.id], x:m.bx - 14*upx, y:m.by - 14*upx, r:8*upx, fs:9.5*upx} : null; });
+    const curRow = checkRows.find(c => c.current), curIds = curRow ? curRow.ids : [];
+    markers.forEach(m => { m.current = !dragging && curIds.includes(m.id) ? S.issueKey + '|' + (S.issueAt || 0) : ''; });
     // what is open in one room alone (what holds for every room stands under "כל הממ״דים" in the panel, as in its groups)
     const own = c => KEYS.length === 1 || c.rooms.length < KEYS.length;
     const openIn = a => openRows.filter(c => own(c) && c.rooms.includes(a)).length, blockIn = a => openRows.filter(c => c.ok < 0 && own(c) && c.rooms.includes(a)).length;
@@ -1486,10 +1489,13 @@ export default class OmerApp extends React.Component {
         go:() => this.set('layer', k)
       })),
       undo:() => this.undo(), canUndo:!!(this._hist && this._hist.length),
-      markers, dragZones:zones, zoneSw:8*upx, omerSpots:dragging ? [] : omerSpots, palette, aptStatusList, scanZones, aptBadges,
+      // an issue of the whole room (no element of its own): the room itself blinks
+      issueRooms:(() => { const c = checkRows.find(r => r.current); return c && !c.ids.length && !dragging ? c.rooms.filter(a => SC.boxes && SC.boxes[a]).map(a => { const z = SC.boxes[a];
+        return {key:a + '|' + (S.issueAt || 0), style:'position:absolute;'+pct(z)+';width:'+(z.w/10)+'%;height:'+(z.h/SC.h*100)+'%;border:3px solid '+(c.ok < 0 ? '#C2255C' : '#E8590C')+';background:'+(c.ok < 0 ? 'rgba(194,37,92,.10)' : 'rgba(232,89,12,.10)')+';animation:roomBlink .55s ease-in-out 4 alternate;pointer-events:none;z-index:9'}; }) : []; })(),
+      markers:S.layer === 'arch' ? [] : markers, dragZones:zones, zoneSw:8*upx, omerSpots:dragging || S.layer === 'arch' ? [] : omerSpots, palette, aptStatusList, scanZones, aptBadges,
       paletteDocked:S.vDraw === 'a', paletteFloating:S.vDraw === 'b',
       placedCount:S.placed.length,
-      dragging:!!dragging, dragTip, sheetImgOpacity:dragging ? .35 : SC.keys.some(a => roomPx(a) > 380) ? .6 : 1, // close in on a room: the plan steps back
+      dragging:!!dragging, dragTip, sheetImgOpacity:S.layer === 'omer' ? .2 : dragging ? .35 : SC.keys.some(a => roomPx(a) > 380) ? .6 : 1, // close in on a room: the plan steps back
       statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = אזהרה · אדום = אסור, והסיבה ליד הרכיב') : (S.sel ? 'חצים = הזזה ב-5 ס״מ לאורך הקיר · Delete = מחיקה · Esc = סגירה' : 'גרירת רכיב מזיזה אותו · לחיצה על רכיב פותחת את הפרטים שלו · גרירה מהסרגל מוסיפה רכיב · גלגלת לזום'),
       hoverCard:!dragging && !!hm && hm.id !== S.sel, hv, selCard:dragging ? null : selCard,
       moveHelp:S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging && (S.tourDone || !SC.id),
@@ -1539,7 +1545,7 @@ export default class OmerApp extends React.Component {
       issues:{open:openRows.length, block:checkCounts.block, next:nextIssue, at:atIssue >= 0 ? atIssue + 1 : 0,
         text:checkCounts.block ? checkCounts.block + ' חוסמות' + (checkCounts.open ? ' · ' + checkCounts.open + ' לטיפול' : '') : checkCounts.open ? checkCounts.open + ' אזהרות לטיפול' : S.placed.length ? 'כל הבדיקות עברו' : 'אין עדיין רכיבים',
         color:checkCounts.block ? '#C2255C' : checkCounts.open ? '#E8590C' : '#2F6F4E',
-        toggle:() => this.setState(s => ({side:'checks', resultHidden:s.side === 'checks' ? !s.resultHidden : false}))},
+        toggle:() => openRows.length ? openRows[0].show() : this.setState({side:'checks', resultHidden:false})},
       panelChip:'לוח הבדיקה' + (openRows.length ? ' · ' + openRows.length + ' לטיפול' : notReady && !demo ? ' · ממ״דים לאישור' : ''),
       exporting:!!S.exporting,
       // the steps of the work, at the top of the screen, and the one button that leads to the next one

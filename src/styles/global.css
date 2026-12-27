@@ -12,3 +12,5 @@ input:focus,select:focus{outline:2px solid #4C6EF5;outline-offset:-1px}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 @keyframes sweep{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
 @keyframes dashRun{to{stroke-dashoffset:-40}}
+@keyframes roomBlink{from{opacity:1}to{opacity:.25}}
+@keyframes issueBlink{from{stroke-opacity:1;fill-opacity:1}to{stroke-opacity:.15;fill-opacity:.2}}
