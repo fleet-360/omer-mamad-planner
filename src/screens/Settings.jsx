@@ -33,7 +33,7 @@ export default function Settings({ v }) {
                         {r.status ? <span style={sx(r.statusStyle)}>{tx(r.status)}</span> : null}
                         {r.isInput ? (
                           <>
-                            <input defaultValue={r.value} style={sx("width:96px;height:36px;padding:0 10px;border:1px solid #DEDCD5;background:#FBFAF8;font-family:'IBM Plex Mono',monospace;text-align:center;flex:none")} />
+                            <input data-setting={r.field} {...(r.set ? { value: r.value, onChange: r.set, dir: "ltr" } : { defaultValue: r.value })} style={sx((r.bad ? "border-color:#C2255C !important;" : "") + "width:120px;height:36px;padding:0 10px;border:1px solid #DEDCD5;background:#FBFAF8;font-family:'IBM Plex Mono',monospace;text-align:center;flex:none")} />
                           </>
                         ) : null}
                         {r.isToggle ? (

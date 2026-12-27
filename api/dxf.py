@@ -39,6 +39,20 @@ def _sizes(dim):
     return count, (n or [10])
 
 
+PREFIX = re.compile(r"[A-Za-z0-9_\-]{1,16}")
+
+
+def prefix_layers(doc, prefix):
+    """The office's own layer names: OMER-UNIT -> A-OMER-UNIT when the architect set "A-OMER-" in the settings.
+    Oren's notes the converter copied (OMER-NOTE) keep their name: they are not ours to rename."""
+    if not isinstance(prefix, str) or prefix == "OMER-" or not PREFIX.fullmatch(prefix):
+        return
+    for layer in list(doc.layers):
+        name = layer.dxf.name
+        if name.upper().startswith("OMER-") and name.upper() != "OMER-NOTE" and (prefix + name[5:]) not in doc.layers:
+            layer.rename(prefix + name[5:])
+
+
 def build(body):
     """-> DXF bytes, or with "format": "pdf" the submission sheet (api/sheet.py), from the same drawing."""
     elements = body.get("elements")
@@ -58,6 +72,7 @@ def build(body):
         for_cad(doc)
         if isinstance(body.get("sheet"), dict) and body["sheet"].get("rooms"):
             cadsheets.add(doc, place, 1.0, elements, body["sheet"])
+    prefix_layers(doc, body.get("layers"))
     out = io.StringIO()
     doc.write(out)
     return out.getvalue().encode("utf-8")

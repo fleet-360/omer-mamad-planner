@@ -326,6 +326,7 @@ def export(name, scale, elements, page=None):
         D.for_cad(doc)
         if sheet_data.get("rooms"):
             cadsheets.add(doc, place, 1 / u, elements, sheet_data)
+    D.prefix_layers(doc, body.get("layers"))
     styles = doc.rootdict.get("ACAD_TABLESTYLE")
     if styles is not None and not doc.query("ACAD_TABLE"):  # the converter writes a broken one; AutoCAD makes its own
         for name, style in list(styles.items()):

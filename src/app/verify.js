@@ -4,12 +4,13 @@
 
 /** DXF text -> {layers: [names], labels: {layer: MTEXT count in model space}, omer: model-space entities on OMER layers,
  *  foreign: the other model-space entities, layouts: [names other than Model]} */
-export function dxfFacts(text) {
+export function dxfFacts(text, prefix = 'OMER-') {
+  const P = String(prefix).toUpperCase(), ours = l => /^OMER/i.test(l) || String(l).toUpperCase().startsWith(P);
   const lines = text.split(/\r?\n/), layers = new Set(), labels = {}, layouts = [];
   let section = '', ent = null, obj = null, omer = 0, foreign = 0;
   const done = () => {
     if (ent && !ent.paper && ent.type !== 'ENDSEC') {
-      if (/^OMER/i.test(ent.layer)) { omer++; if (ent.type === 'MTEXT') labels[ent.layer] = (labels[ent.layer] || 0) + 1; }
+      if (ours(ent.layer)) { omer++; if (ent.type === 'MTEXT') labels[ent.layer] = (labels[ent.layer] || 0) + 1; }
       else foreign++;
     }
     ent = null;
@@ -45,7 +46,7 @@ export function pdfFacts(bytes) {
   return { pages: pages || (/\/ObjStm/.test(s) ? null : 0), sizes };
 }
 
-const LAYER = code => String(code || '').replace(/^OM-/, 'OMER-');
+const LAYER = (code, prefix = 'OMER-') => String(code || '').replace(/^OM-/, prefix);
 
 /**
  * Whether a file holds what it should. kind: 'cad' | 'xref' | 'pdf'; want = {elements: [{code, name}], rooms: [names]}
@@ -65,11 +66,11 @@ export function judge(kind, facts, want) {
   els.forEach(e => { byCode[e.code] = byCode[e.code] || { n: 0, name: e.name }; byCode[e.code].n++; });
   let found = 0;
   Object.entries(byCode).forEach(([code, { n, name }]) => {
-    const got = facts.labels[LAYER(code)] || 0;
+    const got = facts.labels[LAYER(code, want.prefix)] || 0;
     found += Math.min(got, n);
     if (got < n) problems.push(`${name || code}: ${got} מתוך ${n} בשרטוט`);
   });
-  const omerLayers = facts.layers.filter(l => /^OMER/i.test(l)).length;
+  const P = String(want.prefix || 'OMER-').toUpperCase(), omerLayers = facts.layers.filter(l => /^OMER/i.test(l) || l.toUpperCase().startsWith(P)).length;
   let info = `${found} מתוך ${els.length} רכיבים · ${omerLayers} שכבות OMER`;
   if (kind === 'xref') {
     if (facts.foreign) problems.push(`${facts.foreign} ישויות שאינן של עומר: הקובץ צריך להכיל רק את שכבות עומר`);
