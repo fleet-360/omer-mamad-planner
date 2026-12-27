@@ -384,11 +384,20 @@ const OMER_WHY = {
 };
 /** The same, in a few words, for a button. */
 export const OMER_LABEL = { block: 'מול קיר ניצב', body: '115 ס״מ מהפינה', beside: 'ליד הדלת', corner: 'סמוך לפינה', edge: 'מעל קצה הדלת' };
+/** A name for each proposed place: what it is, on which wall, and which side of it when two would read the same. */
+export function omerNames(list, wallName) {
+  const base = list.map(p => OMER_LABEL[p.kind] + ' · ' + wallName[p.wall]);
+  return list.map((p, i) => {
+    const twin = list.find((o, j) => j !== i && base[j] === base[i]);
+    if (!twin) return base[i];
+    return base[i] + ' · ' + (p.wall === 'N' || p.wall === 'S' ? (p.x > twin.x ? 'צד ימין' : 'צד שמאל') : (p.y > twin.y ? 'צד תחתון' : 'צד עליון'));
+  });
+}
 export const OMER_ORDER = ['block', 'body', 'beside', 'corner', 'edge'];
 
 /**
- * Up to `count` places for the Omer, best first, for a person to choose from. Places that keep every distance come
- * first; the last seat goes to the best place that needs a warning (such as above the door), if there is one.
+ * Up to `count` places for the Omer, best first, for a person to choose from. Only places that keep every rule; one that
+ * needs a warning (such as above the door) is offered only when the room has no other, never next to a valid one.
  * `room.walls[w].behind` = walls that meet this one from the other side ([from, to]), as engine/rooms.py returns them.
  * Never on the window's wall (Oren never does), and on an outside wall only when nothing else is left.
  * -> [{wall, s, x, y, kind, why, warns: [text]}]
@@ -418,9 +427,7 @@ export function proposeOmer(room, { fixed = [], ceiling = DEFAULT_CEILING, count
     for (const c of list) if (out.length < n && !out.some(o => o.wall === c.wall && Math.abs(o.s - c.s) < (c.warns.length ? 20 : apart))) out.push(c);
   };
   const kept = all.filter(c => order.includes(c.kind)), clean = kept.filter(c => !c.warns.length), warned = kept.filter(c => c.warns.length).sort((a, b) => (b.kind === 'edge') - (a.kind === 'edge'));
-  take(clean, warned.length ? count - 1 : count);
-  take(warned, count);
-  take(clean, count);
+  take(clean.length ? clean : warned, count);
   return out.map(({ wall, s, kind, why, warns }) => ({ wall, s, kind, why, warns, ...toPlan(room, { wall, s }) }));
 }
 
@@ -440,10 +447,11 @@ export function ceilingOf(f = {}, q = {}) {
 
 /** Approval of Omer's products on the approved list (01.06.2026): every one valid until 27.01.2027. */
 export const OMER_APPROVAL = '2027-01-27';
-/** A warning when the approval ends within `days`, a block once it has ended. today = 'YYYY-MM-DD'. */
-export function productCheck(today, days = 90) {
+/** A note for the export screen when the approval ends within `days`, or has ended. Not a check: renewing it is the maker's job,
+ *  and the date here is only what the list said, so it never blocks the architect. today = 'YYYY-MM-DD'. */
+export function productNote(today, days = 90) {
   const left = (Date.parse(OMER_APPROVAL) - Date.parse(today)) / 864e5, date = OMER_APPROVAL.split('-').reverse().join('.');
-  if (left < 0) return tag({ rule: 'product', level: -1, title: 'אישור המוצר', source: SOURCE.product, text: `אישור פיקוד העורף למוצרי עומר פג ב-${date}. אין להתקין מוצר שאישורו פג.` });
-  if (left <= days) return tag({ rule: 'product', level: 0, title: 'אישור המוצר', source: SOURCE.product, text: `אישור פיקוד העורף למוצרי עומר בתוקף עד ${date}. מועד ההתקנה צריך להיות לפני פקיעת האישור.` });
+  if (left < 0) return { ended: true, source: SOURCE.product, text: `לפי הרשימה שבמערכת, אישור פיקוד העורף למוצרי עומר פג ב-${date}. לפני ההתקנה יש לוודא מול אורנים שהאישור חודש.` };
+  if (left <= days) return { ended: false, source: SOURCE.product, text: `אישור פיקוד העורף למוצרי עומר בתוקף עד ${date}. מועד ההתקנה צריך להיות לפני פקיעת האישור.` };
   return null;
 }

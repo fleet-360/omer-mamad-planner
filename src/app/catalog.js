@@ -9,11 +9,9 @@ export const CAT = [
   {t:'sprinkler', num:'5', short:'SPR', name:'מעבר ספרינקלר', code:'OM-SPR', color:'#C2255C', shape:'round', dim:'Ø32', specs:['מעבר לצינור כיבוי','נדרש רק כשסומן בשאלון','המיקום בתוכנית להמחשה; נקבע עם יועץ הבטיחות']},
   {t:'cable', num:'6', short:'CBL', name:'מעבר כבילה חרושתי', code:'OM-CBL', color:'#E8590C', shape:'rect', dim:'120/120', specs:['מעבר כבילה לחשמל ותקשורת','מרכז 220 ס״מ מהריצוף, 25 ס״מ לפחות מתחתית התקרה','על קיר פנימי','25 ס״מ לפחות מקיר ניצב, 40 ס״מ מרכיב אחר']}
 ];
-// Plan coordinates are the 1000×640 viewBox of public/plans/b2-floor5.jpg: plan B2, floor 5 (lot 115),
-// PDF rect (450,1390)-(1950,2350) at 1:50, so 1 unit = 1.5 PDF pt ≈ 2.65 cm.
-// Inner faces of the two Mamads (369×285 cm), measured on the PDF geometry.
-export const MAMADS = { A:{x:794, y:158.9, w:140.5, h:110}, B:{x:47.8, y:158.9, w:142.7, h:110} };
-// The same two rooms as the rules see them (cm, concrete faces), read from the drawing's own dimensions:
+// Two mirrored ממ״דים of plan B2, typed by hand: the self-checks hold the rules and the room detection against them.
+// Units of the first 1000×640 sample picture, PDF rect (450,1390)-(1950,2350) at 1:50: 1 unit = 1.5 PDF pt ≈ 2.65 cm.
+// As the rules see them (cm, concrete faces), read from the drawing's own dimensions:
 // door 70 wide, 18 from the corner; window 100 wide, 53 from the corner, with its sliding-shutter pocket.
 // The laundry screen behind the first 69 cm of the inner side wall counts as outside.
 const ROOM_A = { x0:791.9, y0:158.9, k:2.65, w:380, d:296, area:10.5, walls:{

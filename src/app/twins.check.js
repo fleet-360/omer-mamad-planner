@@ -1,15 +1,17 @@
 // node src/app/twins.check.js: twin rooms are found, and a planned room copies into its twin where it belongs.
 import assert from 'node:assert/strict';
 import { DEMO } from './scene.js';
+import { ROOMS } from './catalog.js';
 import { twinView, twinsOf, copyTo } from './twins.js';
 import { propose, check, nearest, required } from './rules.js';
 
-const { A, B } = DEMO.rooms;
+const { A, B } = ROOMS;
 assert.equal(twinView(A, B), 'mirrorX', 'the sample apartments are mirror images');
 assert.equal(twinView(A, A), null);
 assert.equal(twinView(A, { ...B, w: B.w + 30 }), null, 'a wider room is another room');
 assert.equal(twinView(A, { ...A, walls: { ...A.walls, S: { openings: [{ type: 'door', from: 200, to: 270, top: 200 }] } } }), null, 'a door elsewhere is another room');
-assert.deepEqual(twinsOf(DEMO.rooms, 'A'), [{ key: 'B', view: 'mirrorX' }]);
+assert.deepEqual(twinsOf(ROOMS, 'A'), [{ key: 'B', view: 'mirrorX' }]);
+assert.ok(twinsOf(DEMO.rooms, 'r3').some((t) => t.key === 'r4'), 'the two lower rooms of the sample floor are twins');
 
 // a room planned in A, copied into B, is a good plan for B: the same checks pass
 const needs = required({ hvac: 'מיני מרכזי + עילי בממ״ד', sprinkler: true });

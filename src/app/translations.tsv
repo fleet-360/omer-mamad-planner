@@ -649,6 +649,10 @@ DWG בלבד · אפשר כמה קבצים יחד · קנה מידה 1:100 או 
 עם אזהרה	With a warning	Avec avertissement
 מול קיר ניצב	Facing a perpendicular wall	Face à un mur perpendiculaire
 115 ס״מ מהפינה	115 cm from the corner	115 cm de l’angle
+צד ימין	right side	côté droit
+צד שמאל	left side	côté gauche
+צד עליון	top side	côté haut
+צד תחתון	bottom side	côté bas
 ליד הדלת	Beside the door	À côté de la porte
 סמוך לפינה	Close to the corner	Près de l’angle
 מעל קצה הדלת	Above the edge of the door	Au-dessus du bord de la porte
@@ -772,3 +776,24 @@ B2 · תוכנית לדוגמה	B2 · sample plan	B2 · plan d’exemple
 נתוני ההצבה לא תקינים	The placement data is not valid	Les données de placement ne sont pas valides
 יש ממ״דים שההצבה בהם עוד לא אושרה	Some mamads still have an unapproved placement	Le placement de certains mamads n’est pas encore validé
 כל ההצבות נדחו	All placements were rejected	Tous les placements ont été refusés
+קיצורי מקלדת ועכבר	Keyboard and mouse shortcuts	Raccourcis clavier et souris
+קיצורים	Shortcuts	Raccourcis
+עכבר	Mouse	Souris
+מקלדת	Keyboard	Clavier
+כשרכיב מסומן	With an element selected	Avec un élément sélectionné
+גלגלת	Wheel	Molette
+זום	Zoom	Zoom
+גרירת הרקע	Drag the background	Glisser le fond
+הזזת השרטוט	Pan the drawing	Déplacer le plan
+גרירת רכיב	Drag an element	Glisser un élément
+הזזת הרכיב על הקיר	Move it along the wall	Le déplacer sur le mur
+לחיצה על רכיב	Click an element	Cliquer sur un élément
+פתיחת הפרטים שלו	Open its details	Ouvrir ses détails
+התאמה למסך	Fit to screen	Ajuster à l’écran
+מדידה בין שתי נקודות	Measure between two points	Mesurer entre deux points
+פתיחה וסגירה של הרשימה	Open or close this list	Ouvrir ou fermer cette liste
+מקשי החצים	Arrow keys	Flèches
+הזזה של 5 ס״מ לאורך הקיר	Move 5 cm along the wall	Déplacer de 5 cm le long du mur
+מחיקת הרכיב	Delete the element	Supprimer l’élément
+סגירת הכרטיס	Close the card	Fermer la fiche
+ביטול פעולה	Undo	Annuler l’action

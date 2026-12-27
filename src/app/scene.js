@@ -1,19 +1,15 @@
-// What the drawing screen works on: a plan and its ממ״דים. The demo is plan B2 (catalog.js); any other scene is
+// What the drawing screen works on: a plan and its ממ״דים. The demo is a whole floor of plan B2 (samplePlan.js); any other scene is
 // an uploaded drawing with the rooms the architect approved (src/app/plan.js). Pure functions, no React.
 // The sheet is always 1000 units wide and `h` high. Self-check: node src/app/scene.check.js
-import { ROOMS, MAMADS, MARKS } from './catalog.js';
+import SAMPLE from './samplePlan.js';
 import { nearest as nearestWall, measure, KINDS as KIND_NAME } from './rules.js';
 import { symbol } from './symbols.js';
 import { WALL_NAME } from './plan.js';
 
-export const DEMO = {
-  id: null, img: '/plans/b2-floor5.jpg', h: 640, m: 1, keys: ['A', 'B'], rooms: ROOMS, boxes: MAMADS, marks: MARKS,
-  name: { A: 'דירה 3א', B: 'דירה 3ב' }, short: { A: '3א', B: '3ב' }, size: { A: '369/285', B: '369/285' },
-};
 /** A plan that cannot be worked on yet (loading, or its rooms are not approved). */
 export const blank = (id, file = '') => ({ id, file, img: '', h: 640, m: 1, keys: [], rooms: {}, boxes: {}, marks: [], name: {}, short: {}, size: {} });
 
-const DEMO_K = 2.65; // cm per unit on plan B2: the marks are drawn for this scale
+const DEMO_K = 2.65; // cm per unit the marks were designed at
 
 export function fromPlan(id, file, image, plan, img) {
   const k = image.w / 1000, ok = plan.rooms.filter((r) => r.status === 'ok');
@@ -28,6 +24,9 @@ export function fromPlan(id, file, image, plan, img) {
     marks: ok.map((r) => ({ t: 'sprinkler', apt: r.id, ...middle(r, box(r)) })), // illustration only, as in the demo
   };
 }
+/** The sample plan: worked on like an uploaded one, but it has no id, so nothing of it is saved on the server. */
+export const DEMO = fromPlan(null, '', SAMPLE.image, SAMPLE, '/plans/sample-floor.webp');
+
 /**
  * Stretches of wall the architect marked as inner (a room behind them, not open air), over what the plan reading found.
  * inner = {room: [{wall, a, b}]}; each wall keeps what was found as extAuto, so a mark can be taken back.
@@ -64,11 +63,10 @@ function middle(r, b) {
 
 /**
  * Placed elements as the DXF export wants them: cm on the plan, y down, turned when their wall runs up and down, with
- * their height and the corner their distance is measured from (rules.js measure). The demo plan has no id: its points
- * stay in the sheet's own units, which api/dxf.py turns into cm.
+ * their height and the corner their distance is measured from (rules.js measure).
  */
 export function toCm(scene, placed, meta, ceiling) {
-  const cm = scene.id ? (q) => ({ x: scene.x0 + q.x * scene.k, y: scene.y0 + q.y * scene.k }) : (q) => ({ x: q.x, y: q.y });
+  const cm = (q) => ({ x: scene.x0 + q.x * scene.k, y: scene.y0 + q.y * scene.k });
   return placed.map((p) => {
     const c = meta(p.t), room = scene.rooms[p.apt];
     if (!room) return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, ...cm(p) };
@@ -86,7 +84,7 @@ export function toCm(scene, placed, meta, ceiling) {
 
 /** The rooms as the submission sheet wants them (api/sheet.py): their box in the same units as toCm's elements. */
 export function sheetRooms(scene, keys) {
-  const cm = scene.id ? (x, y) => ({ x: scene.x0 + x * scene.k, y: scene.y0 + y * scene.k }) : (x, y) => ({ x, y });
+  const cm = (x, y) => ({ x: scene.x0 + x * scene.k, y: scene.y0 + y * scene.k });
   return keys.filter((a) => scene.rooms[a]).map((a) => {
     const r = scene.rooms[a], p = cm(r.x0, r.y0), q = cm(r.x0 + r.w / r.k, r.y0 + r.d / r.k);
     return { id: a, name: scene.name[a], short: scene.short[a], x: p.x, y: p.y, w: q.x - p.x, d: q.y - p.y, size: scene.size[a] || Math.round(r.w) + '/' + Math.round(r.d) };

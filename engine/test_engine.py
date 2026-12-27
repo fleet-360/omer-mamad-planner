@@ -93,6 +93,19 @@ def test_dxf_export():
     assert [(c.dxf.center.x, c.dxf.center.y, c.dxf.radius) for c in doc.query("CIRCLE")] == [(100, -110, 20), (100, 10, 20)]
 
 
+def test_sheet_keeps_white_fills_white():
+    """The architect's plan on the PDF sheets: the white laid under every room must not print as a grey block."""
+    import pathlib, sys, types
+    sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "api"))
+    import sheet
+    def quiet(kind, color):
+        p = types.SimpleNamespace(color=color)
+        sheet._quiet(types.SimpleNamespace(dxftype=lambda: kind), p)
+        return p.color
+    assert [quiet("HATCH", c) for c in ("#ffffff", "#aeffffff", "#0080e1")] == ["#FFFFFF", sheet.TINT, sheet.ARCH]
+    assert quiet("LINE", "#ffffff") == sheet.ARCH
+
+
 def test_rooms_on_plan_b2():
     """The rooms read from the drawing match the ones typed by hand in src/app/catalog.js (3 cm)."""
     import json, pathlib, subprocess
@@ -100,12 +113,13 @@ def test_rooms_on_plan_b2():
     root = pathlib.Path(__file__).parent.parent
     js = "import('./src/app/catalog.js').then(m => console.log(JSON.stringify(m.ROOMS)))"
     typed = json.loads(subprocess.run(["node", "-e", js], cwd=root, capture_output=True, check=True).stdout)
-    got = r.rooms(r.read(str(root / "api" / "_data" / "b2-floor5.dxf.gz")))
+    got = r.rooms(r.read(str(root / "api" / "_data" / "sample-floor.dxf.gz")))
     near = lambda a, b: len(a) == len(b) and all(abs(x - y) <= 3 for x, y in zip(a, b))
-    found = sorted((g for g in got if g["found"]), key=lambda g: g["x"])
-    assert len(found) == 2 and [g["why"] for g in got if not g["found"]] == ["קיר חסר"]  # the third is cut by the sheet edge
+    found = [g for g in got if g["found"]]
+    assert len(found) == 4  # the whole floor; the two typed ones are the lowest on the sheet
+    found = sorted(sorted(found, key=lambda g: g["y"])[2:], key=lambda g: g["x"])
     for g, t in zip(found, (typed["B"], typed["A"])):
-        x, y = (450 + t["x0"] * 1.5) / 0.567, (1390 + t["y0"] * 1.5) / 0.567  # viewBox -> cm, as in api/dxf.py
+        x, y = (450 + t["x0"] * 1.5) / 0.567, (1390 + t["y0"] * 1.5) / 0.567  # the typed units -> cm on the sheet
         assert near([g["x"], g["y"], g["w"], g["d"]], [x, y, t["w"], t["d"]])
         for w in "NESW":
             a, b = g["walls"][w], t["walls"][w]

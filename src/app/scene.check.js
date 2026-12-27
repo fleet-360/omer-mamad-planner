@@ -11,7 +11,7 @@ const image = { x: -500, y: 200, w: 8000, h: 6000 };
 const s = fromPlan('u1', 'plan.dwg', image, { rooms: [room('r1', 500, 1200), room('r2', 5000, 4000, { status: 'no' }), room('m1', 5000, 1200, { notch: { corner: 'NW', w: 100, d: 60 } })] }, 'blob:x');
 assert.deepEqual([s.keys, s.h, s.short.m1, s.size.r1], [['r1', 'm1'], 750, '+1', '350/300']); // a rejected room is left out
 assert.deepEqual(s.boxes.r1, { x: 125, y: 125, w: 43.75, h: 37.5 });
-assert.deepEqual([nearestRoom(s, 130, 130), nearestRoom(s, 600, 300), nearestRoom(DEMO, 100, 200), nearestRoom(DEMO, 900, 600)], ['r1', 'm1', 'B', 'A']);
+assert.deepEqual([nearestRoom(s, 130, 130), nearestRoom(s, 600, 300), nearestRoom(DEMO, 0, 1200), nearestRoom(DEMO, 1000, 1200)], ['r1', 'm1', 'r3', 'r4']);
 // proposals on an uploaded plan are legal, land on the walls, and survive a drop
 for (const k of s.keys) for (const hvac of ['מיני מרכזי', 'מיני מרכזי + עילי בממ״ד', 'מזגן בודד']) {
   const needs = required({ hvac }), omer = needs.includes('omer') ? proposeOmer(s.rooms[k]).slice(0, 1) : [];
@@ -29,8 +29,11 @@ const cm = toCm(s, [{ t: 'omer', apt: 'r1', x: 125, y: 140 }, { t: 'omer', apt: 
 assert.deepEqual(cm.map((e) => [e.x, e.y, e.turn]), [[500, 1320, true], [620, 1200, false]]);
 // with its height and the corner it is measured from, in the same cm (r1's west corner is at 500, 1200)
 assert.deepEqual(cm.map((e) => [e.h, e.below, e.cm, e.ref, e.at, e.inside]), [[212, 38, 120, { x: 500, y: 1200 }, { x: 500, y: 1320 }, [1, 0]], [212, 38, 120, { x: 500, y: 1200 }, { x: 620, y: 1200 }, [0, 1]]]);
-const demo = toCm(DEMO, [{ t: 'cable', apt: 'A', x: 900, y: 205 }, { t: 'cable', x: 1, y: 2 }], () => ({ code: 'OM-CBL' }), 270);
-assert.deepEqual([demo[0].h, demo[1]], [220, { code: 'OM-CBL', color: undefined, shape: undefined, dim: undefined, x: 1, y: 2 }]); // the demo stays in sheet units
+// the sample floor is a plan like any other: four rooms, real cm, a legal plan in each
+assert.deepEqual([DEMO.id, DEMO.keys], [null, ['r1', 'r2', 'r3', 'r4']]);
+for (const k of DEMO.keys) { const needs = required({ hvac: 'מיני מרכזי + עילי בממ״ד' }), fixed = proposeOmer(DEMO.rooms[k]).slice(0, 1).map((c) => ({ t: 'omer', x: c.x, y: c.y })), p = propose(DEMO.rooms[k], { needs, fixed }); assert.deepEqual([p.blocked, check(DEMO.rooms[k], [...fixed, ...p.placed], { needs }).filter((c) => c.level < 0)], [[], []]); }
+const [demo] = toCm(DEMO, [{ t: 'cable', apt: 'r3', x: DEMO.boxes.r3.x, y: DEMO.boxes.r3.y + 20 }], () => ({ code: 'OM-CBL' }), 270);
+assert.ok(Math.abs(demo.x - 921) < 1 && demo.h === 220);
 // what the server keeps of a placement
 const plan = { rooms: [{ id: 'r1', status: 'ok' }, { id: 'r2', status: 'no' }] }, el = { t: 'omer', apt: 'r1', x: 1, y: 2 };
 assert.deepEqual(cleanPlacement({ placed: [{ ...el, evil: 1 }], apt: { r1: 'approved', r9: 'approved' }, result: true }, plan), { placed: [el], apt: { r1: 'approved' }, blocked: { r1: [] }, result: true, inner: { r1: [] } });

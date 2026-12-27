@@ -44,11 +44,12 @@ SCALES = (20, 25, 50, 75, 100, 200)
 RENDER = 50                   # the drawing is rendered once at 1:50 and cut out per room
 MAX_PAGES = 40
 ARCH = "#9C9A93"              # the architect's drawing on the sheets: one light grey, so the OMER plan reads first
+TINT = "#EFEEEA"              # its light fills (tags, floors): there, but nothing drawn on them is lost
 BLUE = (0.28, 0.35, 0.96)     # Pro Algo blue: the room of the sheet, the rooms on the key plan
 
 
 def _esc(v):
-    return html.escape(str(v if v is not None else "—"))
+    return html.escape(str(v if v is not None else "—").replace("\u2011", "-"))  # Rubik has no non-breaking hyphen
 
 
 _ROW = re.compile(r"<tr>(.*?)</tr>", re.S)
@@ -67,7 +68,18 @@ def _box(page, rect, body, size=None):
     return rect.height - spare if spare >= 0 else rect.height
 
 
-def _render(doc, box=None, config=None):
+def _quiet(entity, properties):
+    """The architect's drawing in one light grey. A filled area keeps what it does on the plan: white stays white (exported
+    plans lay white under every room), a light tint stays light, and only the dark ones (the walls) are filled grey."""
+    colour = ARCH
+    if entity.dxftype() in ("HATCH", "MPOLYGON", "SOLID", "TRACE"):
+        red, green, blue = (int(properties.color[i:i + 2], 16) for i in (1, 3, 5))
+        light = (0.299 * red + 0.587 * green + 0.114 * blue) / 255
+        colour = "#FFFFFF" if light > 0.97 else TINT if light > 0.75 else ARCH
+    properties.color = colour
+
+
+def _render(doc, box=None, config=None, quiet=False):
     """The whole drawing as one vector PDF page at 1:50, and the mapping drawing units -> its points.
     Two marks just outside the drawing fix the page's extents, so the mapping is exact. box = the extents to use."""
     msp = doc.modelspace()
@@ -83,14 +95,17 @@ def _render(doc, box=None, config=None):
     marks += [msp.add_line((x0, y0), (x0 + 1e-3, y0), dxfattribs={"color": 7}), msp.add_line((x1, y1), (x1 - 1e-3, y1), dxfattribs={"color": 7})]
     backend = PyMuPdfBackend()
     config = config or Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR)
-    Frontend(RenderContext(doc), backend, config=config).draw_layout(msp, finalize=True)
+    front = Frontend(RenderContext(doc), backend, config=config)
+    if quiet:
+        front.push_property_override_function(_quiet)
+    front.draw_layout(msp, finalize=True)
     for e in marks:
         msp.delete_entity(e)
     return backend, (x0, y0, x1, y1)
 
 
-def _plan_pdf(doc, cm_per_unit, box=None, config=None):
-    backend, (x0, y0, x1, y1) = _render(doc, box, config)
+def _plan_pdf(doc, cm_per_unit, box=None, config=None, quiet=False):
+    backend, (x0, y0, x1, y1) = _render(doc, box, config, quiet)
     mm = lambda units: units * cm_per_unit * 10 / RENDER  # noqa: E731
     page = layout.Page(mm(x1 - x0), mm(y1 - y0), layout.Units.mm, margins=layout.Margins.all(0))
     src = fitz.open("pdf", backend.get_pdf_bytes(page, settings=layout.Settings(fit_page=True)))
@@ -331,8 +346,7 @@ def build(doc, place, k, items, sheet):
         cx0, cx1, cy0, cy1 = min(x0, x1) / k, max(x0, x1) / k, max(y0, y1) / k, min(y0, y1) / k
         rooms.append({**r, "x0": cx0, "x1": cx1, "y0": cy0, "y1": cy1, "w": cx1 - cx0, "d": cy0 - cy1})  # w, d in cm
     revs = _strip(doc)
-    grey = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.CUSTOM, custom_fg_color=ARCH)
-    src, at_units, box = _plan_pdf(doc, 1 / k, None, grey)
+    src, at_units, box = _plan_pdf(doc, 1 / k, quiet=True)
     at = lambda x, y: at_units(x * k, y * k)  # noqa: E731  cm -> points on the rendered page
     out = fitz.open()
     import elev

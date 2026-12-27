@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
 import { ROOMS, MARKS } from './catalog.js';
-import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, measure, heightOf, productCheck, elementProblems, wallZones, rulesFor, SOURCE } from './rules.js';
+import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, heightOf, productNote, elementProblems, wallZones, rulesFor, SOURCE } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -57,14 +57,20 @@ assert.deepEqual(warns([at('omer', 'N', 200)], only), ['inner']);
 // the Omer above the door: warned, not blocked, until Oren decides
 assert.deepEqual([fails([at('omer', 'S', 54)], only), warns([at('omer', 'S', 54)], only)], [[], ['opening']]);
 // proposing the Omer: facing the block wall behind the room first (Oren's own mark here is at 178), never on the window's wall,
-// and a place with a warning only after the ones without
+// and never a place with a warning while the room has a valid one
 const plain = { ...A, walls: Object.fromEntries(Object.entries(A.walls).map(([w, v]) => [w, { ...v, behind: undefined }])) };
 for (const room of [A, ROOMS.B, plain]) {
   const list = proposeOmer(room), windowWall = Object.keys(room.walls).find(w => (room.walls[w].openings || []).some(o => o.type === 'window'));
   assert.equal(list.length, 3);
   assert.ok(list.every(c => c.wall !== windowWall && c.why));
-  assert.deepEqual(list.map(c => c.warns.length > 0), [false, false, true]);
+  assert.deepEqual(list.map(c => c.warns.length), [0, 0, 0]);
+  assert.equal(new Set(omerNames(list, { N: 'N', E: 'E', S: 'S', W: 'W' })).size, 3); // no two read the same
   for (const c of list) assert.deepEqual(check(room, [at('omer', c.wall, c.s, room)], only).filter(x => x.level < 0), []);
+}
+// a room whose inner walls are all outside walls has no valid place: then the ones to check are offered, each with its reason
+{
+  const shut = { ...A, walls: Object.fromEntries(Object.entries(A.walls).map(([w, v]) => [w, { ...v, ext: [[0, 9999]], inner: undefined, behind: undefined }])) }, list = proposeOmer(shut);
+  assert.ok(list.length > 0 && list.every(c => c.warns.length > 0));
 }
 for (const [k, room] of Object.entries(ROOMS)) {
   const [first] = proposeOmer(room), oren = MARKS.find(m => m.t === 'omer' && m.apt === k);
@@ -131,9 +137,9 @@ assert.ok(ceilingOf({ ceilBottom: '272', floorCeil: '12' }, { lowIn: 'כן' }).l
 assert.deepEqual([heightOf('omer', { cm: 260, low: 235 }), heightOf('vent_out', { cm: 260, low: 235 })], [197, 190]);
 assert.deepEqual([measure(A, at('omer', 'W', 156), { cm: 260, low: 235 }).below, measure(A, at('omer', 'W', 156), { cm: 260, low: 235 }).lowered], [38, true]);
 // the approval of Omer's products
-assert.equal(productCheck('2026-06-01'), null);
-assert.equal(productCheck('2026-12-24').level, 0);
-assert.equal(productCheck('2027-02-01').level, -1);
+assert.equal(productNote('2026-06-01'), null);
+assert.equal(productNote('2026-12-24').ended, false);
+assert.equal(productNote('2027-02-01').ended, true);
 // per element, with the source: only the broken pipe is marked
 const per = elementProblems(A, [at('vent_in', 'N', 30), at('cable', 'S', 127)]);
 assert.deepEqual([per[0].map(p => p.rule), per[1]], [['corner'], []]);

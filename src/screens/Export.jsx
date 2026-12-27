@@ -36,6 +36,12 @@ export default function Export({ v }) {
                   </div>
                 ))}
                 {v.exportSummary.inner.map((t) => <div key={t} style={sx("font-size:12px;color:#4A4943;margin-top:4px")}><span style={sx("color:#4C6EF5;font-weight:600")}>סימון האדריכל · </span>{t}</div>)}
+                {v.exportSummary.product ? (
+                  <div data-product-note style={sx("margin-top:8px;font-size:12px;line-height:1.5;" + (v.exportSummary.product.ended ? "color:#8A3B0A;background:#FFF4E6;padding:7px 10px" : "color:#4A4943"))}>
+                    <span style={sx("font-weight:600")}>אישור המוצר · </span>{v.exportSummary.product.text}
+                    <span style={sx("color:#8C8A82")}>{' מקור: ' + v.exportSummary.product.source}</span>
+                  </div>
+                ) : null}
                 {v.exportSummary.why ? <div role="alert" style={sx("margin-top:8px;font-size:12.5px;color:#8A3B0A;background:#FFF4E6;padding:7px 10px")}>{v.exportSummary.why}</div> : null}
               </div>
               <button onClick={v.exportSummary.back} className="hv-5" style={sx("height:34px;padding:0 14px;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer;flex:none;white-space:nowrap")}>

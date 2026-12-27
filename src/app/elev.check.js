@@ -1,12 +1,13 @@
 // node src/app/elev.check.js: each wall is seen from inside, left to right, with its openings and elements where they are.
 import assert from 'node:assert/strict';
 import { DEMO } from './scene.js';
+import { ROOMS } from './catalog.js';
 import { propose, required } from './rules.js';
 import { elevations } from './elev.js';
 
-const room = DEMO.rooms.A, needs = required({ hvac: 'מיני מרכזי + עילי בממ״ד' });
+const room = ROOMS.A, needs = required({ hvac: 'מיני מרכזי + עילי בממ״ד' });
 const placed = propose(room, { needs }).placed.map((p, i) => ({ id: 'a' + i, apt: 'A', ...p }));
-const [e] = elevations(DEMO, ['A'], placed, t => ({ code: t, name: t }), 260);
+const [e] = elevations({ ...DEMO, keys: ['A'], rooms: ROOMS, name: { A: 'א' } }, ['A'], placed, t => ({ code: t, name: t }), 260);
 assert.deepEqual(e.walls.map(w => w.key), ['N', 'E', 'S', 'W']);
 assert.equal(e.ceiling, 260);
 const S = e.walls[2];

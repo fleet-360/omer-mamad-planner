@@ -1,7 +1,8 @@
 // קנבס שרטוט + הצבה אוטומטית
 // Generated from the approved design (omer-mamad-planner) and kept 1:1 with it.
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
-import { Fragment } from 'react';
+import Shortcuts from '../ui/Shortcuts.jsx';
+import { Fragment, useState } from 'react';
 import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
 import ElementIcon from '../ui/ElementIcon.jsx';
@@ -13,6 +14,7 @@ const NEXT = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" 
 import { WheelDiv } from '../ui/WheelDiv.jsx';
 
 export default function Canvas({ v }) {
+  const [shown, setShown] = useState(''); // the picture that has loaded: half a picture looks like a drawing cut off
   return (
     <>
       <div style={sx("flex:1;display:flex;flex-direction:column;height:calc(100vh - 52px);max-height:calc(100vh - 52px);overflow:hidden;position:relative")}>
@@ -63,18 +65,6 @@ export default function Canvas({ v }) {
               {v.autoLabel}
             </button>
           )}
-          {v.issues.open ? null : <button data-issues onClick={v.issues.toggle} title="לוח הבדיקה"
-            style={sx("height:32px;padding:0 12px;display:flex;align-items:center;gap:7px;background:#fff;border:1px solid " + v.issues.color + ";color:" + v.issues.color + ";cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>
-            <span style={sx("width:7px;height:7px;border-radius:50%;background:" + v.issues.color)} />
-            {v.issues.text}
-          </button>}
-          {v.issues.next ? (
-            <button data-next-issue onClick={v.issues.next} className="hv-9"
-              style={sx("height:32px;padding:0 12px;display:flex;align-items:center;gap:6px;background:#1A1A17;color:#fff;border:0;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>
-              {v.issues.at ? (v.issues.open > 1 ? 'לבעיה הבאה: ' + (v.issues.at % v.issues.open + 1) + ' מתוך ' + v.issues.open : 'חזרה לבעיה') : 'לבעיה הראשונה מתוך ' + v.issues.open}
-              {NEXT}
-            </button>
-          ) : null}
         </div>
         <div style={sx("flex:1;display:flex;min-height:0;position:relative")}>
           <WheelDiv onPointerDown={v.onCanvasDown} style={sx(v.canvasWrapStyle)} onWheelNP={v.onWheel}>
@@ -98,8 +88,15 @@ export default function Canvas({ v }) {
               {(v.issueRooms || []).map((z) => <div key={z.key} data-issue-room style={sx(z.style)} />)}
               {" "}
               <svg viewBox={`0 0 1000 ${v.scene.h}`} style={sx("position:absolute;inset:0;width:100%;height:100%;display:block")}>
-                {/* Real plan: B2, floor 5 (lot 115), 1:50, cropped to the two lower apartments. See OmerApp.jsx PLAN. */}
-                {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" opacity={v.sheetImgOpacity} style={{ transition: 'opacity .15s' }} /> : null}
+                {/* The plan: the sample floor (samplePlan.js), or the uploaded drawing. */}
+                {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" data-plan-img onLoad={() => setShown(v.scene.img)} opacity={shown === v.scene.img ? v.sheetImgOpacity : 0} style={{ transition: 'opacity .15s' }} /> : null}
+                {v.scene.img && shown === v.scene.img && v.litRooms.length ? (
+                  <g data-lit-rooms>
+                    <clipPath id="lit-rooms">{v.litRooms.map((r) => <rect key={r.key} x={r.x} y={r.y} width={r.w} height={r.h} />)}</clipPath>
+                    <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" opacity={v.litOpacity} clipPath="url(#lit-rooms)" />
+                    {v.litRooms.map((r) => <rect key={r.key} data-lit={r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke={recolor('#4C6EF5')} strokeWidth={v.litSw} />)}
+                  </g>
+                ) : null}
               </svg>
               {" "}
               {/* The elements, to scale, as marked on the architects' plans: sleeves across the wall, the Omer unit on its face,
@@ -110,7 +107,8 @@ export default function Canvas({ v }) {
                     <title>{o.title}</title>
                     <path d={o.hit} fill="transparent" pointerEvents="all" />
                     {o.shapes.map((d, j) => <path key={j} d={d} fill="rgba(255,255,255,.75)" stroke={recolor(o.color)} strokeWidth={o.sw} strokeDasharray={`${4 * o.sw} ${3 * o.sw}`} />)}
-                    <text x={o.label.x} y={o.label.y} fontSize={o.fs} textAnchor="middle" fill={recolor(o.color)} stroke="#fff" strokeWidth={o.sw * 2.4} paintOrder="stroke" fontFamily="Rubik" direction="rtl">{o.label.text}</text>
+                    <circle data-omer-num={o.label.num} cx={o.label.x} cy={o.label.y} r={o.label.r} fill={recolor(o.color)} stroke="#fff" strokeWidth={o.sw} pointerEvents="all" />
+                    <text x={o.label.x} y={o.label.y} dy=".35em" fontSize={o.fs} fontWeight="600" textAnchor="middle" fill="#fff" fontFamily="Rubik" pointerEvents="none">{o.label.num}</text>
                   </g>
                 ))}
                 {(v.dragZones || []).map((z, i) => (
@@ -513,7 +511,7 @@ export default function Canvas({ v }) {
           {/* תוצאות ההרצה: אישור לכל דירה */}
           {v.autoResult ? (
             <>
-              <div style={sx(v.resultPanelStyle)}>
+              <div key={v.side} data-side-panel style={sx(v.resultPanelStyle)}>
                 {" "}
                 <div data-panel-tabs style={sx("display:flex;align-items:stretch;border-bottom:1px solid #EDEBE4;position:sticky;top:0;background:#fff;z-index:2")}>
                   {[['rooms', 'אישור ממ״דים', v.roomsTab], ['checks', 'בדיקות', v.issues.open ? String(v.issues.open) : '✓']].map(([k, label, n]) => (
@@ -556,7 +554,7 @@ export default function Canvas({ v }) {
                             {a.omer.list.map(o => (
                               <button key={o.num} className="hv-5" onClick={o.pick} aria-pressed={o.on} title={o.title} style={sx(o.style)}>
                                 <span style={sx(o.numStyle)}>{o.num}</span>
-                                <span style={sx("flex:1")}>{tx(o.label)}</span>
+                                <span style={sx("flex:1")}>{tx(o.label)}{o.warn ? <span data-omer-warn="" style={sx("display:block;font-size:11px;color:#B84300;line-height:1.4")}>{tx(o.warnText)}</span> : null}</span>
                                 {o.warn ? <span style={sx("color:#B84300;font-weight:500")}>{tx("לבדיקה")}</span> : null}
                               </button>
                             ))}
@@ -689,7 +687,7 @@ export default function Canvas({ v }) {
                     <div style={sx("padding:12px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:flex;gap:8px;position:sticky;bottom:0")}>
                       {v.issues.next ? (
                         <button data-next-issue-panel onClick={v.issues.next} className="hv-2" style={sx("flex:1;height:36px;display:flex;align-items:center;justify-content:center;gap:7px;background:#1A1A17;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>
-                          {v.issues.at ? 'לבעיה הבאה' : 'לבעיה הראשונה'}
+                          {v.issues.at ? (v.issues.open > 1 ? 'לבעיה הבאה: ' + (v.issues.at % v.issues.open + 1) + ' מתוך ' + v.issues.open : 'חזרה לבעיה') : 'לבעיה הראשונה מתוך ' + v.issues.open}
                           {NEXT}
                         </button>
                       ) : v.flow && v.flow.cta && v.flow.cta.tone === 'go' ? (
@@ -732,15 +730,13 @@ export default function Canvas({ v }) {
           ) : null}
         </div>
         <div style={sx("height:30px;flex:none;background:#fff;border-top:1px solid #DEDCD5;display:flex;align-items:center;gap:16px;padding:0 16px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8C8A82")}>
-          <span>{tx(v.statusHint)}</span>
+          {v.statusHint ? <span>{tx(v.statusHint)}</span> : <Shortcuts open={v.keysOpen} toggle={v.toggleKeys} close={v.closeKeys} />}
           {v.saved ? <span data-placement-saved>{v.saved}</span> : null}
           <span style={sx("flex:1")} />
           <span>
             {"אלמנטים: "}
             {tx(v.placedCount)}
           </span>
-          <span>1 יחידה = 10 מ״מ</span>
-          <span>שכבה: OMER-DETAILS</span>
         </div>
       </div>
     </>

@@ -2,9 +2,8 @@
 
 Body: {"project": "...", "elements": [{"code", "short", "color", "shape", "dim", "x", "y", "turn", "h", "below", "ref", "at", "inside"}]}
 ("turn" and what follows it are optional: see draw)
-x/y are the app's 1000x640 plan viewBox (see src/app/catalog.js). The background is plan B2 floor 5,
-converted once from the architect's PDF by engine/pdf2dwg.py (clip 450,1390,1950,2350, no marks):
-    python engine/pdf2dwg.py <B2.pdf> <out> --clip 450,1390,1950,2350 --no-marks --dxf-only
+x/y are cm on the plan, y down (src/app/scene.js toCm). The background is the sample floor, made once from the
+architect's PDF by engine/sample_plan.py.
 Runs as a Vercel Python function; `python api/dxf.py < body.json > out.dxf` does the same locally.
 """
 import gzip, io, json, math, re, sys
@@ -15,14 +14,8 @@ from pathlib import Path
 import ezdxf
 from ezdxf import colors
 
-BASE = Path(__file__).parent / "_data" / "b2-floor5.dxf.gz"
-K = 0.567  # PDF pt per real cm on this sheet (1:50, auto-read from its dimension texts)
+BASE = Path(__file__).parent / "_data" / "sample-floor.dxf.gz"
 MAX_BODY, MAX_ELEMENTS = 400_000, 500
-
-
-def to_cm(x, y):
-    """App viewBox -> PDF pt (1 unit = 1.5 pt from (450,1390)) -> CAD cm, y up."""
-    return (450 + x * 1.5) / K, -(1390 + y * 1.5) / K
 
 
 def _num(v, lo, hi):
@@ -86,7 +79,7 @@ def build(body):
     check(elements)
     with gzip.open(BASE, "rt", encoding="utf-8") as fh:
         doc = ezdxf.read(fh)
-    place = lambda e: to_cm(_num(e.get("x"), -50, 1050), _num(e.get("y"), -50, 690))  # noqa: E731
+    place = lambda e: (_num(e.get("x"), -1e5, 1e5), -_num(e.get("y"), -1e5, 1e5))  # noqa: E731
     before = {e.dxf.handle for e in doc.modelspace()}
     draw(doc, elements, place)
     rev_clouds(doc, body.get("sheet"), place, 1.0)

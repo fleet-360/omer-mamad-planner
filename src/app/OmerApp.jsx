@@ -7,7 +7,7 @@ import { zipBlobs } from './zip.js';
 import { dxfFacts, pdfFacts, judge } from './verify.js';
 import { twinsOf, copyTo } from './twins.js';
 import { elevations } from './elev.js';
-import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productCheck, SOURCE, measure, toPlan } from './rules.js';
+import { check, propose, proposeOmer, omerNames, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productNote, SOURCE, measure, toPlan } from './rules.js';
 import { WALL_NAME } from './plan.js';
 import { symbol, path } from './symbols.js';
 import { api } from '../services/api.js';
@@ -19,7 +19,7 @@ const SCREENS = ['login','signup','plans','projects','wizard','rooms','canvas','
 const ackText = v => { const d = typeof v === 'string' ? v : v && v.d, by = v && typeof v === 'object' ? v.by : ''; return [d ? d.split('-').reverse().slice(0, 2).join('.') : '', by].filter(Boolean).join(' · '); };
 const screenFromHash = () => { const s = location.hash.replace(/^#\/?/, ''); return s === 'review' ? 'canvas' : SCREENS.includes(s) ? s : null; };
 export const MAX_DRAWING_BYTES = 80 * 1024 * 1024;
-const EXPORT_NAME = 'B2-F05-OMER.dxf'; // the demo plan: B2, floor 5, lot 115
+const EXPORT_NAME = 'SAMPLE-OMER.dxf', SAMPLE_NAME = 'B2 · תוכנית לדוגמה'; // the sample plan: a whole floor
 // Review mode (Oren's remarks next to each question): opened by a link ?review=KEY, remembered in this browser.
 const reviewKey = (() => {
   try {
@@ -101,6 +101,8 @@ export default class OmerApp extends React.Component {
         e.preventDefault(); this.undo(); return;
       }
       if(this.state.screen === 'canvas' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey && !e.altKey){
+        if(e.key === '?'){ e.preventDefault(); this.setState(s => ({keysOpen:!s.keysOpen})); return; }
+        if(e.key === 'Escape' && this.state.keysOpen){ this.setState({keysOpen:false}); return; }
         if(e.code === 'KeyM'){ e.preventDefault(); this.toggleMeasure(); return; }
         if(e.key === 'Escape' && this.state.measure){ this.setState({measure:null, mHover:null}); return; }
         if(e.code === 'KeyZ'){ this._zAt = Date.now(); return; }
@@ -399,12 +401,12 @@ export default class OmerApp extends React.Component {
     const d = new Date(), date = [d.getDate(), d.getMonth() + 1, d.getFullYear()].map(n => String(n).padStart(2, '0')).join('.');
     return {
       project:{name:f.projName || '', address:f.projAddr || '', office:f.archOffice || '', developer:f.devName || ''},
-      file:scene.id ? scene.file : 'B2 · תוכנית לדוגמה', date, rev:String(rev),
+      file:scene.id ? scene.file : SAMPLE_NAME, date, rev:String(rev),
       ceiling:'גובה תקרת הבטון '+opts.ceilingCm+' ס״מ'+(opts.assumed ? ' (לא הוזן; ברירת מחדל)' : '')+(opts.low ? ' · הנמכה '+opts.low+' ס״מ' : ''),
       rooms:sheetRooms(scene, keys),
       // the walls of each room seen from inside (api/elev.py): only for a drawing the architect uploaded
       // the questionnaire's unit height and window sill; empty = the usual values, said on the sheet as assumed
-      elev:scene.id ? elevations(scene, keys, this.state.placed.filter(p => keys.includes(p.apt)), t => meta(t), opts.ceiling).map(r => ({...r,
+      elev:scene.keys.length ? elevations(scene, keys, this.state.placed.filter(p => keys.includes(p.apt)), t => meta(t), opts.ceiling).map(r => ({...r,
         bodyH:Number(f.omerH) > 0 ? Number(f.omerH) : 30, sill:Number(f.sill) >= 0 && f.sill !== '' && f.sill != null ? Number(f.sill) : 90,
         guessed:[!(Number(f.omerH) > 0) && 'body', (f.sill === '' || f.sill == null) && 'sill'].filter(Boolean)})) : [],
       rows:[...this.fixRowsForSheet(),
@@ -420,9 +422,9 @@ export default class OmerApp extends React.Component {
     return [safe(f.projName), safe(plan), 'OMER', extra, 'R' + rev, date].filter(Boolean).join('-');
   }
   /** The last revision exported of this plan, kept on this computer, so a reload goes on from it. */
-  revOf(){ try { return JSON.parse(localStorage.getItem('omer-revs') || '{}')[this.state.scene.id || 'demo'] || 0; } catch(e) { return 0; } }
+  revOf(){ try { return JSON.parse(localStorage.getItem('omer-revs') || '{}')[this.state.scene.id || 'sample'] || 0; } catch(e) { return 0; } }
   saveRev(rev){
-    try { const m = JSON.parse(localStorage.getItem('omer-revs') || '{}'); m[this.state.scene.id || 'demo'] = rev; localStorage.setItem('omer-revs', JSON.stringify(m)); } catch(e) { /* private mode */ }
+    try { const m = JSON.parse(localStorage.getItem('omer-revs') || '{}'); m[this.state.scene.id || 'sample'] = rev; localStorage.setItem('omer-revs', JSON.stringify(m)); } catch(e) { /* private mode */ }
   }
   /**
    * Make the chosen files one after the other. Each one shows where it stands (waiting, being made, being checked, ready
@@ -432,10 +434,10 @@ export default class OmerApp extends React.Component {
   async doExportFiles(rows, only){
     const {scene, apt, placed, formats, dwgOk} = this.state, {ceiling} = this.ruleOpts(), old = this.state.job;
     const retry = !!(only && old), rev = retry ? old.rev : Math.max(this.state.exportRev, this.revOf()) + 1;
-    const keys = scene.keys.filter(k => scene.id ? apt[k] === 'approved' : true);
+    const keys = scene.keys.filter(k => apt[k] === 'approved');
     const chosen = retry ? [only] : this.exportKinds().filter(k => formats[k]);
     if(!chosen.length) return this.setState({exportError:'יש לבחור לפחות פורמט אחד'});
-    const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
+    const elements = toCm(scene, placed.filter(p => apt[p.apt] === 'approved'), k => meta(k) || {}, ceiling);
     const sheet = {...this.sheetOf(keys, rows, rev), ...this.revSheet(rev, elements)}, cad = dwgOk ? 'dwg' : 'dxf';
     const want = {elements, rooms:sheetRooms(scene, keys).map(r => r.name), prefix:this.layerPrefix(), elev:!!(sheet.elev && sheet.elev.length)};
     const entry = fmt => { const ext = fmt === 'omer' ? cad : fmt; return {fmt, ext, name:this.fileBase(rev, fmt === 'omer' ? 'XREF' : '') + '.' + ext, state:'wait', info:'', problems:[], error:''}; };
@@ -499,7 +501,7 @@ export default class OmerApp extends React.Component {
   /** The layer prefix the files are made with: the one in the settings when it is a valid one, else OMER-. */
   layerPrefix(){ const p = String(this.state.settings.layerPrefix || '').trim(); return /^[A-Za-z0-9_-]{1,16}$/.test(p) ? p : 'OMER-'; }
   lastExport(){
-    try { return JSON.parse(localStorage.getItem('omer-exports') || '{}')[this.state.scene.id || 'demo'] || null; } catch(e) { return null; }
+    try { return JSON.parse(localStorage.getItem('omer-exports') || '{}')[this.state.scene.id || 'sample'] || null; } catch(e) { return null; }
   }
   /** What changed since the last export of this plan, element by element: moved (where it is now), added, removed (where it was). */
   diffLast(rev, elements){
@@ -515,7 +517,7 @@ export default class OmerApp extends React.Component {
   /** The plan's revisions as the title block lists them, newest last; this one included. */
   keepExport(rev, elements){
     try {
-      const m = JSON.parse(localStorage.getItem('omer-exports') || '{}'), key = this.state.scene.id || 'demo';
+      const m = JSON.parse(localStorage.getItem('omer-exports') || '{}'), key = this.state.scene.id || 'sample';
       m[key] = {rev, at:new Date().toISOString().slice(0, 10), els:elements.map(e => [e.code, e.room || '', Math.round(e.x), Math.round(e.y)]),
         revs:this.revSheet(rev, elements).revs};
       localStorage.setItem('omer-exports', JSON.stringify(m));
@@ -573,10 +575,10 @@ export default class OmerApp extends React.Component {
   /** The submission sheet as it will be exported, to leaf through page by page before downloading anything. */
   async makePreview(rows){
     const {scene, apt, placed} = this.state, {ceiling} = this.ruleOpts(), rev = Math.max(this.state.exportRev, this.revOf()) + 1;
-    const keys = scene.keys.filter(k => scene.id ? apt[k] === 'approved' : true);
+    const keys = scene.keys.filter(k => apt[k] === 'approved');
     this.setState(s => ({preview:{...(s.preview || {}), busy:true, error:''}}));
     try {
-      const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
+      const elements = toCm(scene, placed.filter(p => apt[p.apt] === 'approved'), k => meta(k) || {}, ceiling);
       const body = {elements, format:'pdf', sheet:{...this.sheetOf(keys, rows, rev), ...this.revSheet(rev, elements)}};
       const blob = scene.id ? await api.exports.plan(scene.id, body) : await api.exports.dxf(body);
       if(!(await isFormat(blob, 'pdf'))) throw new Error('הגיליון שהתקבל אינו PDF תקין. נסו שוב');
@@ -715,7 +717,7 @@ export default class OmerApp extends React.Component {
   /** A warning approved by the architect, or taken back. key = the row's own text, so a change makes it a new warning. */
   /** The fixes on this plan as rows of the compliance report: passed, said what was done. */
   fixRowsForSheet(){
-    const S = this.state, plan = S.scene.id || 'demo';
+    const S = this.state, plan = S.scene.id || 'sample';
     return S.fixes.filter(x => x.plan === plan).map(x => ({level:1, title:'תוקן · ' + x.title,
       text:(x.field ? x.label.replace(/\s*\(ס״מ\)$/, '') + ': ' + (S.f[x.field] ? S.f[x.field] + ' ס״מ' : 'נמחק') : x.text) + ' · ' + String(x.d || '').split('-').reverse().join('.') + (x.by ? ' · ' + x.by : ''),
       source:'', apts:x.apt || '', acked:false}));
@@ -724,7 +726,7 @@ export default class OmerApp extends React.Component {
   keepFix(fix){
     this.setState(s => {
       const u = s.user || {}, by = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email || '';
-      const fixes = [...s.fixes.filter(x => x.id !== fix.id), {...fix, plan:s.scene.id || 'demo', d:new Date().toISOString().slice(0, 10), by}].slice(-100);
+      const fixes = [...s.fixes.filter(x => x.id !== fix.id), {...fix, plan:s.scene.id || 'sample', d:new Date().toISOString().slice(0, 10), by}].slice(-100);
       try { localStorage.setItem('omer-fixes', JSON.stringify(fixes)); } catch(e) {}
       return {fixes};
     });
@@ -805,7 +807,7 @@ export default class OmerApp extends React.Component {
       const placed = all.filter(p => p.step <= n).map((p,i) => ({id:'a'+i, ...p}));
       if(n >= 6){
         clearInterval(this._t); clearInterval(this._c);
-        this.setState({autoStep:6, placed, blocked, autoPhase:'result', apt:each('pending')}, () => { if(this.state.scene.id) this.focusRooms(keys); });
+        this.setState({autoStep:6, placed, blocked, autoPhase:'result', apt:each('pending')}, () => this.focusRooms(keys));
       } else {
         this.setState({autoStep:n, placed});
       }
@@ -977,7 +979,7 @@ export default class OmerApp extends React.Component {
     const sumOf = k => SUM[k] || rows(flow.summarize(rawBlocks(k) || [], S.f));
 
     // ---- the plan on the screen
-    const SC = S.scene, KEYS = SC.keys, demo = !SC.id, mark = Math.min(SC.m, 1.25/S.zoom), sized = ';scale:'+mark.toFixed(4); // marks keep their size against the rooms, up to a point
+    const SC = S.scene, KEYS = SC.keys, sample = !SC.id, mark = Math.min(SC.m, 1.25/S.zoom), sized = ';scale:'+mark.toFixed(4); // marks keep their size against the rooms, up to a point
     const nRooms = KEYS.length === 1 ? 'ממ״ד אחד' : KEYS.length+' ממ״דים', allApproved = KEYS.length > 0 && KEYS.every(k => S.apt[k] === 'approved');
     const notReady = !KEYS.length ? NOT_APPROVED : KEYS.some(k => !['approved','rejected'].includes(S.apt[k])) ? 'יש ממ״דים שההצבה בהם עוד לא אושרה' : KEYS.every(k => S.apt[k] === 'rejected') ? 'כל ההצבות נדחו' : '';
 
@@ -1143,7 +1145,7 @@ export default class OmerApp extends React.Component {
     const stLabel = {idle:'ממתין', running:'מריץ…', pending:'לאישור', approved:'אושר', rejected:'נדחה'};
     const stColor = {idle:'#A8A69C', running:acc, pending:'#E8590C', approved:'#2F6F4E', rejected:'#C2255C'};
     const aptStatusList = KEYS.map(a => ({
-      go:demo ? null : () => this.focusRooms([a]),
+      go:() => this.focusRooms([a]),
       name:aptName(a), label:stLabel[S.apt[a]],
       style:'font-size:11.5px;font-weight:500;color:'+stColor[S.apt[a]]
     }));
@@ -1168,12 +1170,11 @@ export default class OmerApp extends React.Component {
       ...(S.q.hvac === 'ייקבע על ידי יועץ המיזוג' ? [{level:0, title:'שיטת המיזוג טרם נקבעה', text:'השיטה תיקבע על ידי יועץ המיזוג. בינתיים התכנון לפי מזגן עילי עם התקן עומר. כשהשיטה תיקבע, יש לעדכן בשאלון ולהריץ תכנון מחדש.'}] : []),
       ...(opts.assumed ? [{level:0, title:'גובה התקרה לא הוזן', text:'החישוב לפי '+opts.ceilingCm+' ס״מ מפני הריצוף. יש להשלים בשלב המיזוג.'}] : []),
       ...(opts.lowMissing ? [{level:0, title:'הנמכת תקרה בממ״ד', text:'גובה ההנמכה לא הוזן, ולכן גובה העומר חושב מתקרת הבטון. יש להשלים בשלב המיזוג.'}] : []),
-      ...(opts.low ? [{level:1, title:'הנמכת תקרה בממ״ד', text:'גובה העומר נמדד מתחתית ההנמכה ('+opts.low+' ס״מ). הצינורות נמדדים מתקרת הבטון.', source:'הנחיית אורנים · '+SOURCE.height}] : []),
-      ...(S.placed.some(p => p.t === 'omer') && productCheck(new Date().toISOString().slice(0, 10)) ? [productCheck(new Date().toISOString().slice(0, 10))] : [])
+      ...(opts.low ? [{level:1, title:'הנמכת תקרה בממ״ד', text:'גובה העומר נמדד מתחתית ההנמכה ('+opts.low+' ס״מ). הצינורות נמדדים מתקרת הבטון.', source:'הנחיית אורנים · '+SOURCE.height}] : [])
     ];
     // the same line in both apartments is shown once, marked "3א · 3ב"
     const merged = new Map(general.map(c => [c.title, {...c, apts:KEYS.map(a => SC.short[a])}]));
-    KEYS.filter(a => demo || S.apt[a] !== 'rejected').forEach(a => checksOf[a].forEach(c => { // a rejected room stays out of the file
+    KEYS.filter(a => S.apt[a] !== 'rejected').forEach(a => checksOf[a].forEach(c => { // a rejected room stays out of the file
 
       const k = c.level+c.title+c.text, apt = SC.short[a], had = merged.get(k);
       if(!had) merged.set(k, {...c, apts:[apt]});
@@ -1183,7 +1184,7 @@ export default class OmerApp extends React.Component {
     // a missing height is typed right on the row; a misplaced element can be moved by itself; any warning can be approved
     const INPUT = {'גובה התקרה לא הוזן':{key:'floorCeil', label:'גובה תקרת הבטון מפני הריצוף (ס״מ)', ph:'260'},
       'הנמכת תקרה בממ״ד':{key:'lowInH', label:'גובה הנמכת התקרה מפני הריצוף (ס״מ)', ph:'252'}};
-    const FIXABLE = ['corner', 'opening', 'leaf', 'inner'], plan = SC.id || 'demo';
+    const FIXABLE = ['corner', 'opening', 'leaf', 'inner'], plan = SC.id || 'sample';
     const checkRows = [...merged.values()].sort((x,y) => x.level - y.level).map(c => {
       const rooms = c.apts.map(x => keyOf[x]).filter(Boolean), key = plan + '|' + c.title + '|' + c.text + '|' + c.apts.join(','), warn = c.level === 0;
       const inp = warn && INPUT[c.title] && !c.source ? INPUT[c.title] : null;
@@ -1191,7 +1192,7 @@ export default class OmerApp extends React.Component {
         key, warn, acked:warn && !!S.acks[key], ack:on => this.ackRow(key, on),
         input:inp && {label:inp.label, ph:inp.ph, value:S.f[inp.key] || '', set:v => { this.setF(inp.key, v); this.keepFix({id:'input|' + inp.key, title:c.title, field:inp.key, label:inp.label, ph:inp.ph, apt:c.apts.join(' · ')}); }},
         fix:warn && FIXABLE.includes(c.rule) && rooms.length ? () => this.fixRow(key, rooms, c.text) : null, fixMsg:S.fixMsg[key] || '',
-        inner:c.level < 1 && ['inner', 'sprinkler', 'inout'].includes(c.rule) && rooms.length && !demo ? () => this.innerRow(rooms, c.rule) : null,
+        inner:c.level < 1 && ['inner', 'sprinkler', 'inout'].includes(c.rule) && rooms.length ? () => this.innerRow(rooms, c.rule) : null,
         ackedBy:warn && S.acks[key] ? ackText(S.acks[key]) : '', rooms,
         ids:c.level < 1 ? S.placed.filter(p => rooms.includes(p.apt) && (issuesOf[p.id] || []).some(i => i.text === c.text)).map(p => p.id) : []};
     }).map(c => ({...c, current:c.key === S.issueKey, show:c.ok < 1 ? () => this.showIssue(c.key, c.rooms, c.ids) : null}));
@@ -1232,37 +1233,44 @@ export default class OmerApp extends React.Component {
     if(S.autoPhase === 'result') KEYS.forEach(a => {
       const places = S.apt[a] === 'running' ? [] : this.omerPlaces(a, this.byHand(a)), now = S.placed.filter(p => p.apt === a && p.t === 'omer');
       if(!places.length) return;
-      const list = places.map((p,i) => ({...p, num:i+1, on:now.some(m => Math.hypot(m.x - p.x, m.y - p.y) < 1.5*SC.m), pick:() => this.pickOmer(a, p)}));
+      const names = omerNames(places, WALL_NAME);
+      const list = places.map((p,i) => ({...p, num:i+1, name:names[i], on:now.some(m => Math.hypot(m.x - p.x, m.y - p.y) < 1.5*SC.m), pick:() => this.pickOmer(a, p)}));
       omerOf[a] = {list, manual:now.length > 0 && !list.some(p => p.on)};
     });
     const omerColor = meta('omer').color;
     const omerSpots = KEYS.flatMap(a => (omerOf[a] && S.apt[a] === 'pending' ? omerOf[a].list : []).filter(p => !p.on).map(p => {
       // another place for the unit: its outline, dashed, where it would stand; a click moves it there
       const sym = symbol(SC.rooms[a], {t:'omer', x:p.x, y:p.y}, ceilingNow);
-      return {num:p.num, pick:p.pick, title:'חלופה '+p.num+' לעומר: '+OMER_LABEL[p.kind], color:omerColor, sw:1.4*upx, fs:10.5*upx,
+      return {num:p.num, pick:p.pick, title:'חלופה '+p.num+' לעומר: '+p.name, color:omerColor, sw:1.4*upx, fs:10.5*upx,
         shapes:sym.shapes.filter(s => s.kind === 'poly' && s.fill === true).map(s => path(s.pts, true)), hit:path(sym.hit, true),
-        label:{x:sym.note.x, y:sym.note.y, text:'חלופה '+p.num+' · '+OMER_LABEL[p.kind]}};
+        label:{x:sym.note.x, y:sym.note.y, r:8*upx, num:p.num}, room:SC.rooms[a]};
     }));
 
+    omerSpots.forEach((o,i) => omerSpots.slice(0,i).forEach(q => { // two places close by: the second number moves into the room, clear of the first
+      const l = o.label, d = 2.3*l.r;
+      if(q.room !== o.room || Math.hypot(l.x - q.label.x, l.y - q.label.y) >= d) return;
+      const cx = o.room.x0 + o.room.w/o.room.k/2 - l.x, cy = o.room.y0 + o.room.d/o.room.k/2 - l.y, len = Math.hypot(cx, cy) || 1;
+      Object.assign(l, Math.abs(cx) > Math.abs(cy)*2 ? {x:q.label.x + d*cx/len} : {y:q.label.y + Math.sign(cy || 1)*d});
+    }));
     const resultApts = KEYS.map(a => {
       const st = S.apt[a], omer = omerOf[a];
       return {
-        omer:omer && {manual:omer.manual, list:omer.list.map(p => ({num:p.num, label:OMER_LABEL[p.kind], warn:p.warns.length > 0, on:p.on, pick:p.pick, title:[p.why, ...p.warns].join(' · '),
+        omer:omer && {manual:omer.manual, list:omer.list.map(p => ({num:p.num, label:p.name, warn:p.warns.length > 0, warnText:p.warns.join(' · '), on:p.on, pick:p.pick, title:[p.why, ...p.warns].join(' · '),
           style:'display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:4px 9px;text-align:start;font-size:12px;cursor:pointer;color:#1A1A17;background:'+(p.on ? '#F7F8FF' : '#fff')+';border:1px solid '+(p.on ? acc : '#DEDCD5'),
           numStyle:dot(p.on ? omerColor : '#8C8A82', 18, 10)})), why:omer.list.filter(p => p.on).map(p => p.why)[0]},
-        name:aptName(a), badge:SC.short[a], go:demo ? null : () => this.focusRooms([a]), meta:countIn(a)+' אלמנטים · '+(demo ? 'ממ״ד ' : '')+SC.size[a],
+        name:aptName(a), badge:SC.short[a], go:() => this.focusRooms([a]), meta:countIn(a)+' אלמנטים · '+SC.size[a],
         cardStyle:'border:1px solid '+(st === 'approved' ? '#CFE3D6' : st === 'rejected' ? '#F0D3DE' : '#DEDCD5')+';background:'+(st === 'approved' ? '#FAFDFB' : '#fff')+';padding:13px 14px',
         badgeStyle:dot(st === 'approved' ? '#2F6F4E' : st === 'rejected' ? '#C2255C' : acc, 26, 11),
         notes:notesFor(a).map(n => ({icon:st === 'running' ? '·' : n.icon, text:st === 'running' ? 'מריץ מחדש את ההצבה…' : n.text,
           mark:'flex:none;font-weight:600;color:'+(n.level > 0 ? '#2F6F4E' : n.level === 0 ? '#E8590C' : '#C2255C')})),
         pending:st === 'pending' || (st === 'idle' && countIn(a) > 0), done:st === 'approved' || st === 'rejected',
-        doneLabel:st === 'approved' ? (demo ? 'הדירה אושרה' : 'הממ״ד אושר') : demo ? 'הדירה נדחתה — נדרש תכנון מחדש' : 'הממ״ד נדחה — נדרש תכנון מחדש',
+        doneLabel:st === 'approved' ? 'הממ״ד אושר' : 'הממ״ד נדחה — נדרש תכנון מחדש',
         doneStyle:'height:32px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:500;background:'+(st === 'approved' ? '#EEF6F1' : '#FCEFF3')+';color:'+(st === 'approved' ? '#2F6F4E' : '#C2255C'),
         approve:() => this.setApt({[a]:'approved'}),
         reject:() => this.setApt({[a]:'rejected'}),
         // the same room elsewhere in the building: once this one is approved, its plan can go to them in one click
         twins:(() => {
-          if(demo || st !== 'approved' || !countIn(a)) return null;
+          if(st !== 'approved' || !countIn(a)) return null;
           const done = S.twinMsg && S.twinMsg.from === a ? S.twinMsg.keys : [];
           const ts = twinsOf(SC.rooms, a), open = ts.filter(t => S.apt[t.key] !== 'approved' && !done.includes(t.key));
           if(!ts.length) return null;
@@ -1280,14 +1288,23 @@ export default class OmerApp extends React.Component {
       style:'position:absolute;'+pct(z)+';width:'+(z.w/10)+'%;height:'+(z.h/SC.h*100)+'%;border:'+1.5*Math.min(1, SC.m)+'px solid '+acc+';background:rgba(76,110,245,.07)'
     }));
     const badgeColor = a => blockIn(a) ? '#C2255C' : openIn(a) ? '#E8590C' : stColor[S.apt[a]];
+    // "פרטי ממ״ד": each room with its walls, door and window keeps its full colours, framed and named, while the rest of the plan steps back
+    const litBox = a => { const z = SC.boxes[a], R = SC.rooms[a] || {}, t = w => ((R.walls && R.walls[w] && R.walls[w].thick) || 38)/(R.k || 2.65); // the sample has no wall thickness: 38 cm covers its outer walls
+      return {key:a, x:z.x - t('W'), y:z.y - t('N'), w:z.w + t('W') + t('E'), h:z.h + t('N') + t('S')}; };
+    const litRooms = S.layer === 'omer' && SC.boxes ? KEYS.filter(a => SC.boxes[a]).map(litBox) : [];
+    const badgeAt = a => pct(litRooms.length ? litBox(a) : SC.boxes[a]);
     const aptBadges = (S.autoPhase === 'result' || S.placed.length) && S.autoPhase !== 'running' && !dragging ? KEYS.filter(a => SC.boxes && SC.boxes[a]).map(a => ({
       text:aptName(a) + ' · ' + stLabel[S.apt[a]] + (openIn(a) ? ' · ' + openIn(a) + ' בעיות לטיפול' : ''),
-      style:'position:absolute;'+pct(SC.boxes[a])+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:#fff;border:1px solid '+badgeColor(a)+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;pointer-events:none'+';transform-origin:0 0'+sized,
+      style:'position:absolute;'+badgeAt(a)+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:#fff;border:1px solid '+badgeColor(a)+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;pointer-events:none'+';transform-origin:0 0'+sized,
       dotStyle:'width:7px;height:7px;border-radius:50%;background:'+badgeColor(a)
     })) : [];
 
+    if(litRooms.length && !aptBadges.length && !dragging && S.autoPhase !== 'running') litRooms.forEach(({key:a}) => aptBadges.push({text:aptName(a),
+      style:'position:absolute;'+badgeAt(a)+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:#fff;border:1px solid '+acc+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;pointer-events:none;transform-origin:0 0'+sized,
+      dotStyle:'width:7px;height:7px;border-radius:50%;background:'+acc}));
+
     const legend = CAT.map(c => ({t:c.t, color:c.color, name:c.name, count:counts[c.t] || 0}));
-    // The export sheet shows the same plan image, centred in its 700×480 frame (the demo: at 0.7 scale, offset to (30,46)): see Export.jsx.
+    // The export sheet shows the same plan image, centred in its 700×480 frame: see Export.jsx.
     const fitK = Math.min(.7, 480/SC.h), sheetBox = {x:30 + (700 - 1000*fitK)/2, y:30 + (480 - SC.h*fitK)/2, width:1000*fitK, height:SC.h*fitK};
     // the same symbols as on the drawing screen, in the plan's own units under one transform
     const sheetSw = 1.1/fitK;
@@ -1312,14 +1329,14 @@ export default class OmerApp extends React.Component {
         groups.push({key:k, name:SC.name[k], rows:per[k], ...sum(per[k]),
           box:b ? [b.x - pad, b.y - pad, b.w + 2*pad, b.h + 2*pad].map(n => Math.round(n*10)/10).join(' ') : '', sw:b ? (b.w + 2*pad)/90 : 1,
           marks:sheetMarks.filter(m => aptOf[m.key] === k),
-          go:!demo ? () => this.setState({issueKey:null}, () => this.focusRooms([k])) : null});
+          go:() => this.setState({issueKey:null}, () => this.focusRooms([k]))});
       });
       if(passed.length) groups.push({key:'pass', name:'בדיקות שעברו', rows:passed, summary:passed.length + ' בדיקות', color:'#2F6F4E', fold:true});
       return groups;
     })();
     const today = new Date(), todayText = [today.getDate(), today.getMonth() + 1, today.getFullYear()].map(n => String(n).padStart(2, '0')).join('.');
     const sheetTitle = [
-      ['פרויקט', S.f.projName || '—'], ['שרטוט', demo ? 'B2 · תוכנית לדוגמה' : SC.file], ['ממ״דים', String(KEYS.length)],
+      ['פרויקט', S.f.projName || '—'], ['שרטוט', sample ? SAMPLE_NAME : SC.file], ['ממ״דים', String(KEYS.length)],
       ['תאריך', todayText], ['גרסה', Math.max(S.exportRev, this.revOf()) ? 'R'+Math.max(S.exportRev, this.revOf())+(exportStale ? ' · השתנה מאז' : '') : 'טרם הופק'], ['בדיקות', checkCounts.block ? checkCounts.block+' חוסמות' : checkCounts.warn ? checkCounts.warn+' לבדיקה' : 'כולן עברו'],
     ];
 
@@ -1334,10 +1351,10 @@ export default class OmerApp extends React.Component {
       isBilling:S.screen === 'billing', isSettings:S.screen === 'settings', isProjects:S.screen === 'projects',
       // System shell (sidebar, header, projects list)
       screen:S.screen, go:k => this.go(k),
-      project:{name:S.f.projName, addr:S.f.projAddr, drawing:demo ? 'קומה 3' : SC.file, mamads:KEYS.length,
+      project:{name:S.f.projName, addr:S.f.projAddr, drawing:sample ? 'תוכנית לדוגמה' : SC.file, mamads:KEYS.length,
         ...(() => {
           const STAT = {draft:['טיוטה', '#8C8A82'], ok:['אושר', '#2F6F4E'], sent:['נשלח לאורנים', '#4C6EF5'], filed:['הוגש', '#1A1A17']};
-          const key = SC.id || 'demo', k = S.status[key] || (allApproved ? 'ok' : 'draft');
+          const key = SC.id || 'sample', k = S.status[key] || (allApproved ? 'ok' : 'draft');
           return {statusKey:k, status:STAT[k][0], statusColor:STAT[k][1], statusAuto:!S.status[key],
             statusOptions:Object.entries(STAT).map(([k2, [label]]) => ({k:k2, label})),
             setStatus:k2 => this.setState(s => { const status = {...s.status, [key]:k2}; try { localStorage.setItem('omer-status', JSON.stringify(status)); } catch(e) {} return {status}; })};
@@ -1456,7 +1473,7 @@ export default class OmerApp extends React.Component {
       // canvas
       sheetRef:(this._sheet = this._sheet || React.createRef()),
       canvasWrapStyle:'flex:1;position:relative;overflow:hidden;background:#F4F2ED;user-select:none;-webkit-user-select:none;cursor:'+(S.measure ? 'crosshair' : S.drag && S.drag.kind === 'pan' ? 'grabbing' : 'default')+';touch-action:none',
-      sheetStyle:'position:absolute;left:50%;top:50%;width:min(92%,1120px'+(demo ? '' : ',calc((100vh - 170px)*'+(1000/SC.h).toFixed(4)+')')+');aspect-ratio:1000/'+SC.h+';background:#fff;border:1px solid #DEDCD5;box-shadow:0 6px 26px rgba(26,26,23,.09);transform:translate(calc(-50% + '+S.pan.x+'px),calc(-50% + '+S.pan.y+'px)) scale('+S.zoom+');transform-origin:center',
+      sheetStyle:'position:absolute;left:50%;top:50%;width:min(92%,1120px,calc((100vh - 170px)*'+(1000/SC.h).toFixed(4)+'));aspect-ratio:1000/'+SC.h+';background:#fff;border:1px solid #DEDCD5;box-shadow:0 6px 26px rgba(26,26,23,.09);transform:translate(calc(-50% + '+S.pan.x+'px),calc(-50% + '+S.pan.y+'px)) scale('+S.zoom+');transform-origin:center',
       onCanvasDown:e => {
         if(S.measure){ const p = this.scenePoint(e); if(p) this.setState(s => ({measure:{pts:s.measure.pts.length === 1 ? [s.measure.pts[0], p] : [p]}, mHover:null})); return; }
         this.setState({drag:{kind:'pan', sx:e.clientX, sy:e.clientY, px:S.pan.x, py:S.pan.y}, hover:null});
@@ -1466,7 +1483,7 @@ export default class OmerApp extends React.Component {
         {sel:'[data-flow]', title:'איפה אני בתהליך', text:'ארבעת השלבים של העבודה. הכפתור הכחול שלידם אומר מה עוד חסר, ומוביל לשלב הבא כשהכול מוכן.'},
         {sel:'[data-auto]', title:'תכנון אוטומטי', text:'מציב את כל המעברים בכל הממ״דים בשרטוט שלך, לפי התקן ולפי מה שענית בשאלון.'},
         {sel:'[data-sheet]', title:'הזזה בגרירה', text:'כל רכיב אפשר לגרור. בזמן הגרירה הקירות נצבעים: ירוק מותר, כתום לבדיקה, אדום אסור. M מודד בין שתי נקודות, Z ואז E מתאים למסך.'},
-        {sel:'[data-issues]', title:'בדיקות', text:'כל בעיה מופיעה כאן. "לבעיה הבאה" מוביל אליה בשרטוט, ושם מתקנים או מסמנים "בדקתי ואני מאשר". אחרי זה ממשיכים להגשה.'},
+        {sel:'[data-cta]', title:'בדיקות', text:'אחרי התכנון, מספר הבעיות מופיע כאן. לחיצה מובילה לבעיה הבאה בשרטוט, ושם מתקנים או מסמנים "בדקתי ואני מאשר". אחרי זה ממשיכים להגשה.'},
       ],
       endTour:() => { try { localStorage.setItem('omer-tour', '1'); } catch(e) {} store('omer-move-help', '1'); this.setState({tourDone:true, moveHelp:false}); }, // the tour said it already
       measureOn:!!S.measure, toggleMeasure:() => this.toggleMeasure(),
@@ -1503,8 +1520,10 @@ export default class OmerApp extends React.Component {
       markers:S.layer === 'arch' ? [] : markers, dragZones:zones, zoneSw:8*upx, omerSpots:dragging || S.layer === 'arch' ? [] : omerSpots, palette, aptStatusList, scanZones, aptBadges,
       paletteDocked:S.vDraw === 'a', paletteFloating:S.vDraw === 'b',
       placedCount:S.placed.length,
+      litRooms, litSw:1.6*upx, litOpacity:dragging ? .5 : 1,
       dragging:!!dragging, dragTip, sheetImgOpacity:S.layer === 'omer' ? .2 : dragging ? .35 : SC.keys.some(a => roomPx(a) > 380) ? .6 : 1, // close in on a room: the plan steps back
-      statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = לבדיקה · אדום = אסור, והסיבה ליד הרכיב') : (S.sel ? 'חצים = הזזה ב-5 ס״מ לאורך הקיר · Delete = מחיקה · Esc = סגירה' : 'גרירת רכיב מזיזה אותו · לחיצה על רכיב פותחת את הפרטים שלו · גרירה מהסרגל מוסיפה רכיב · גלגלת לזום'),
+      statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = לבדיקה · אדום = אסור, והסיבה ליד הרכיב') : '', // only while dragging; the shortcuts are behind the ? button
+      keysOpen:!!S.keysOpen && !S.drag, toggleKeys:() => this.setState(s => ({keysOpen:!s.keysOpen})), closeKeys:() => this.setState({keysOpen:false}),
       hoverCard:!dragging && !!hm && hm.id !== S.sel, hv, selCard:dragging ? null : selCard,
       moveHelp:(() => { const on = S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging && (S.tourDone || !SC.id) && !S.placed.some(p => p.manual);
         if(S.moveHelp && S.placed.some(p => p.manual)) setTimeout(() => this.state.moveHelp && (store('omer-move-help', '1'), this.setState({moveHelp:false})), 0);
@@ -1531,14 +1550,14 @@ export default class OmerApp extends React.Component {
       palSlim:S.placed.length > 0 && !S.palOpen, palToggle:() => this.setState(s => ({palOpen:!s.palOpen})), palCanFold:S.placed.length > 0,
       startAuto:() => this.startAuto(), autoLabel:S.placed.length ? 'תכנן מחדש אוטומטית' : 'תכנון ממ״דים אוטומטי',
       resultPanelStyle:'position:relative;order:1;flex:none;width:350px;align-self:stretch;overflow:auto;background:#fff;border-left:1px solid #DEDCD5;border-right:1px solid #DEDCD5;animation:fadeIn .2s ease both', // beside the drawing, never over it
-      resultSummary:S.placed.length+(demo ? ' אלמנטים ב‑2 גרעיני ממ״ד · ' : ' אלמנטים · '+nRooms+' · ')+checkCounts.block+' חוסמות · '+checkCounts.warn+' לבדיקה · '+(demo ? 'אשר כל דירה בנפרד' : 'אשר כל ממ״ד בנפרד'),
+      resultSummary:S.placed.length+' אלמנטים · '+nRooms+' · '+checkCounts.block+' חוסמות · '+checkCounts.warn+' לבדיקה · '+'אשר כל ממ״ד בנפרד',
       resultApts, approveAll:() => this.setApt(Object.fromEntries(KEYS.map(k => [k, 'approved']))),
-      scene:{demo, img:SC.img, h:SC.h, note:S.sceneNote, toRooms:SC.id ? () => this.openRooms(SC.id) : null,
-        title:demo ? 'B2 · תוכנית לדוגמה · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',
-        exportTitle:demo ? 'תוכנית לדוגמה · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',
-        running:demo ? 'מריץ על 2 גרעיני ממ״ד · נותרו ' : 'מריץ על התוכנית · '+nRooms+' · נותרו ', runningShort:demo ? '2 גרעינים' : nRooms,
-        approve:demo ? 'אשר דירה' : 'אשר ממ״ד', approveAll:demo ? 'אשר את כל הדירות' : 'אשר את כל הממ״דים', summary:demo ? 'סיכום ההצבה ואישור דירות ' : 'סיכום ההצבה ואישור ממ״דים '},
-      planLabel:'B2 · תוכנית לדוגמה',
+      scene:{img:SC.img, h:SC.h, note:S.sceneNote, toRooms:SC.id ? () => this.openRooms(SC.id) : null,
+        title:sample ? SAMPLE_NAME+' · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',
+        exportTitle:sample ? 'תוכנית לדוגמה · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',
+        running:'מריץ על התוכנית · '+nRooms+' · נותרו ', runningShort:nRooms,
+        approve:'אשר ממ״ד', approveAll:'אשר את כל הממ״דים', summary:'סיכום ההצבה ואישור ממ״דים '},
+      planLabel:SAMPLE_NAME,
       logout:() => { try { localStorage.removeItem('omer-token'); localStorage.removeItem('omer-user'); } catch { /* ignore */ } this.setState({user:null}); this.go('login'); },
       ...(() => {
         const u = S.user || {}, name = [u.firstName, u.lastName].filter(Boolean).join(' ');
@@ -1546,7 +1565,7 @@ export default class OmerApp extends React.Component {
           userInitials:(name ? name.split(' ').map(w => w[0]).join('').slice(0, 2) : (u.email || '?')[0].toUpperCase()),
           projectsSub:[S.plans.length ? S.plans.length+' שרטוטים' : 'אין עדיין שרטוטים', u.office].filter(Boolean).join(' · ')};
       })(),
-      sheets:S.plans.length || SC.id ? [{id:'', name:'B2 · תוכנית לדוגמה'}, ...S.plans, ...(SC.id && !S.plans.some(p => p.id === SC.id) ? [{id:SC.id, name:SC.file || 'תוכנית שהועלתה'}] : [])] : [],
+      sheets:S.plans.length || SC.id ? [{id:'', name:SAMPLE_NAME}, ...S.plans, ...(SC.id && !S.plans.some(p => p.id === SC.id) ? [{id:SC.id, name:SC.file || 'תוכנית שהועלתה'}] : [])] : [],
       saved:SC.id ? S.saved : '', planId:SC.id || '', openPlan:id => this.openPlan(id || null), planChanged:id => this.planReady(id, false),
       sheetBox,
       dismissResult:() => this.setState({resultHidden:true}),
@@ -1556,15 +1575,12 @@ export default class OmerApp extends React.Component {
       checkGroups:reviewGroups.filter(g => g.rows.length || g.key !== 'all').map(g => ({...g, open:!g.fold || S.passOpen,
         toggle:g.fold ? () => this.setState(s => ({passOpen:!s.passOpen})) : null})),
       issues:{open:openRows.length, block:checkCounts.block, next:nextIssue, at:atIssue >= 0 ? atIssue + 1 : 0,
-        text:checkCounts.block ? checkCounts.block + ' חוסמות' + (checkCounts.open ? ' · ' + checkCounts.open + ' בעיות לטיפול' : '') : checkCounts.open ? checkCounts.open + ' בעיות לטיפול' : S.placed.length ? 'כל הבדיקות עברו' : 'אין עדיין רכיבים',
-        color:checkCounts.block ? '#C2255C' : checkCounts.open ? '#E8590C' : '#2F6F4E',
-        toggle:() => { const at = openRows.find(r => r.key === this.state.issueKey) || openRows.find(r => r.ok < 0) || openRows[0];
-          at ? at.show() : this.setState({side:'checks', resultHidden:false}); }},
-      panelChip:'לוח הבדיקה' + (openRows.length ? ' · ' + openRows.length + ' בעיות לטיפול' : notReady && !demo ? ' · ממ״דים לאישור' : ''),
+        color:checkCounts.block ? '#C2255C' : checkCounts.open ? '#E8590C' : '#2F6F4E'},
+      panelChip:'לוח הבדיקה' + (openRows.length ? ' · ' + openRows.length + ' בעיות לטיפול' : notReady ? ' · ממ״דים לאישור' : ''),
       exporting:!!S.exporting,
       // the steps of the work, at the top of the screen, and the one button that leads to the next one
       flow:['rooms', 'canvas', 'export'].includes(S.screen) ? (() => {
-        const scr = S.screen, ready = !!KEYS.length && !(notReady && !demo) && !exportWhy && S.placed.length > 0;
+        const scr = S.screen, ready = !!KEYS.length && !notReady && !exportWhy && S.placed.length > 0;
         const steps = [
           {n:1, label:'פרטים והעלאה', state:'done', go:null},
           {n:2, label:'זיהוי ממ״דים', state:scr === 'rooms' ? 'now' : 'done', go:scr !== 'rooms' && SC.id ? () => this.openRooms(SC.id) : null},
@@ -1574,7 +1590,7 @@ export default class OmerApp extends React.Component {
         const undecided = KEYS.filter(k => !['approved', 'rejected'].includes(S.apt[k])).length;
         const cta = scr !== 'canvas' || !KEYS.length ? null
           : !S.placed.length ? {tone:'warn', label:'להתחלה: תכנון ממ״דים אוטומטי', go:() => this.startAuto()}
-          : undecided && !demo ? {tone:'warn', label:'עוד ' + undecided + ' ממ״דים לאישור ההצבה', go:() => this.setState({side:'rooms', resultHidden:false})}
+          : undecided ? {tone:'warn', label:'עוד ' + undecided + ' ממ״דים לאישור ההצבה', go:() => this.setState({side:'rooms', resultHidden:false})}
           : checkCounts.block ? {tone:'block', label:'עוד ' + checkCounts.block + ' חוסמות לתיקון', go:nextIssue}
           : checkCounts.open ? {tone:'warn', label:'עוד ' + checkCounts.open + ' בעיות לטיפול', go:nextIssue}
           : {tone:'go', label:'המשך להפקה', go:() => this.go('export')};
@@ -1583,15 +1599,16 @@ export default class OmerApp extends React.Component {
       // the export screen opens with what was checked and approved
       fixedRows,
       exportSummary:(() => {
-        const ok = KEYS.filter(k => demo || S.apt[k] === 'approved'), n = S.placed.filter(p => demo || S.apt[p.apt] === 'approved').length;
+        const ok = KEYS.filter(k => S.apt[k] === 'approved'), n = S.placed.filter(p => S.apt[p.apt] === 'approved').length;
         const acked = checkRows.filter(c => c.warn && c.acked);
         return {
-          lines:[(demo ? KEYS.length + ' דירות' : ok.length + ' מתוך ' + KEYS.length + ' ממ״דים אושרו') + ' · ' + n + ' רכיבים',
+          product:S.placed.some(p => p.t === 'omer') ? productNote(new Date().toISOString().slice(0, 10)) : null, // a note, not an issue
+          lines:[ok.length + ' מתוך ' + KEYS.length + ' ממ״דים אושרו' + ' · ' + n + ' רכיבים',
             'בדיקות: ' + checkCounts.pass + ' עברו · ' + checkCounts.warn + ' לבדיקה' + (checkCounts.warn ? ' (' + acked.length + ' אושרו)' : '') + ' · ' + checkCounts.block + ' חוסמות'],
           acked:acked.map(c => ({key:c.key, title:c.title, text:c.desc, apt:c.apt, by:c.ackedBy})),
           fixed:fixedRows.map(x => ({key:x.id, title:x.title, text:x.text, apt:x.apt, by:x.when})),
           inner:KEYS.flatMap(k => (S.inner[k] || []).map(m => SC.name[k] + ': ' + WALL_NAME[m.wall] + ' (' + Math.round(m.a) + '–' + Math.round(m.b) + ' ס״מ) סומן כקיר פנימי')),
-          why:exportWhy || (notReady && !demo ? notReady : ''), back:() => this.go('review')};
+          why:exportWhy || notReady || '', back:() => this.go('review')};
       })(),
 
       // review
@@ -1616,7 +1633,7 @@ export default class OmerApp extends React.Component {
           pages:(P.pages || []).map((name, i) => ({name, on:i === P.page, go:() => at(i)})),
           prev:P.page > 0 ? () => at(P.page - 1) : null, next:P.page < n - 1 ? () => at(P.page + 1) : null};
       })() : null,
-      makePreview:() => S.preview && S.preview.busy ? null : !demo && notReady ? this.setState({exportError:notReady}) : this.makePreview(checkRows),
+      makePreview:() => S.preview && S.preview.busy ? null : notReady ? this.setState({exportError:notReady}) : this.makePreview(checkRows),
       dwfHelp:'צריך DWF להגשה? פותחים באוטוקאד את קובץ ה‑'+(S.dwgOk ? 'DWG' : 'DXF')+' שהופק, ובוחרים Publish (או Export ‏← DWF).',
       exportFiles:(S.outFiles || []).map(f => ({fmt:f.fmt, name:f.name, label:f.fmt === 'zip' ? 'הכול בקובץ ZIP אחד' : f.fmt === 'omer' ? 'XREF · שכבת עומר' : f.fmt.toUpperCase(),
         size:f.size > 1048576 ? (f.size/1048576).toFixed(1)+' MB' : Math.max(1, Math.round(f.size/1024))+' KB', save:() => this.saveFile(f)})),
@@ -1638,7 +1655,7 @@ export default class OmerApp extends React.Component {
           headColor:S.exporting ? '#1A1A17' : failed ? '#C2255C' : '#2F6F4E'};
       })() : null,
       exportSaved:S.outSaved && !S.exporting ? {...S.outSaved, text:'הקובץ ' + S.outSaved.name + ' הורד לתיקיית ההורדות'} : null,
-      exportDone:S.exportDone, exportError:S.exportError, exportName:this.fileBase(Math.max(S.exportRev, this.revOf()) + (S.exportDone && !exportStale ? 0 : 1))+'.'+this.exportKinds().filter(k => S.formats[k]).map(k => k === 'omer' ? 'XREF' : k).join(' + .'), doExport:() => S.exporting || (!demo && notReady ? this.setState({exportError:notReady}) : exportWhy ? this.setState({exportError:exportWhy}) : this.doExportFiles(checkRows)),
+      exportDone:S.exportDone, exportError:S.exportError, exportName:this.fileBase(Math.max(S.exportRev, this.revOf()) + (S.exportDone && !exportStale ? 0 : 1))+'.'+this.exportKinds().filter(k => S.formats[k]).map(k => k === 'omer' ? 'XREF' : k).join(' + .'), doExport:() => S.exporting || (notReady ? this.setState({exportError:notReady}) : exportWhy ? this.setState({exportError:exportWhy}) : this.doExportFiles(checkRows)),
 
       // library
       catalog:CAT,
