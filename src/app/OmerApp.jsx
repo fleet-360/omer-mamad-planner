@@ -1176,7 +1176,7 @@ export default class OmerApp extends React.Component {
       // export
       formats:[
         {k:'dxf', name:'DXF · לשרטוט באוטוקאד', desc:'שרטוט האדריכל עם הרכיבים בשכבות OMER, קווי מידה וגבהים, בס״מ'+(S.dwgOk ? '' : '. לשמירה כ‑DWG: Save As באוטוקאד'), size:''},
-        ...(S.dwgOk ? [{k:'dwg', name:'DWG · AutoCAD 2018', desc:'אותו שרטוט כקובץ DWG, נפתח ישירות באוטוקאד (נבדק באוטוקאד 2026)', size:''}] : []),
+        ...(S.dwgOk ? [{k:'dwg', name:'DWG · AutoCAD 2018', desc:'אותו שרטוט כקובץ DWG, נפתח ישירות באוטוקאד', size:''}] : []),
         {k:'pdf', name:'PDF · גיליון הגשה', desc:'ריכוז ודוח תאימות לפי סעיפי התקן, ודף A3 לכל ממ״ד בקנה מידה, עם טבלת הרכיבים', size:''}
       ].map(f => ({...f, checked:!!S.formats[f.k], toggle:() => this.setState(s => ({formats:{...s.formats, [f.k]:!s.formats[f.k]}, exportError:''})),
         style:'display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid '+(S.formats[f.k] ? '#C9D0F7' : '#EDEBE4')+';background:'+(S.formats[f.k] ? '#F7F8FF' : '#fff')+';margin-bottom:8px;cursor:pointer'})),
