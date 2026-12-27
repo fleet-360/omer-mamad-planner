@@ -313,6 +313,7 @@ def export(name, scale, elements, page=None):
     place = lambda e: (D._num(e.get("x"), -1e7, 1e7) / u, -D._num(e.get("y"), -1e7, 1e7) / u)  # noqa: E731
     before = {e.dxf.handle for e in doc.modelspace()}
     D.draw(doc, elements, place, 1 / u)
+    D.rev_clouds(doc, sheet_data, place, 1 / u)
     if pdf:
         import sheet
         data = sheet.build(doc, place, 1 / u, elements, sheet_data)

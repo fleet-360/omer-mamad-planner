@@ -101,6 +101,16 @@ def _scale(clip, target):
     return scale, fitz.Rect(c.x - w / 2, c.y - h / 2, c.x + w / 2, c.y + h / 2)
 
 
+def _revs(sheet):
+    """The revision table: each revision, its date, and what changed in it (revision clouds mark it on the plan)."""
+    revs = [r for r in (sheet.get("revs") or []) if isinstance(r, dict)][-6:]
+    if not revs:
+        return ""
+    return ("<h2>טבלת עדכונים</h2><table><tr><th>גרסה</th><th>תאריך</th><th>תיאור השינוי</th></tr>"
+            + "".join(f"<tr><td class='n'>{_esc(str(r.get('rev') or '')[:6])}</td><td class='n'>{_esc(str(r.get('date') or '')[:12])}</td><td>{_esc(str(r.get('text') or '')[:70])}</td></tr>" for r in revs)
+            + "</table>")
+
+
 def _title(page, sheet, rect, what, scale=None, n=None, of=None):
     p = sheet.get("project") or {}
     rows = [("פרויקט", p.get("name")), ("כתובת", p.get("address")), ("משרד אדריכלים", p.get("office")), ("יזם", p.get("developer")),
@@ -142,7 +152,7 @@ def _summary(out, sheet, items, pages, rooms):
     legend = ("<h2>מקרא</h2><p>שרוול: מלבן לרוחב הקיר, עם ציר הצינור · התקן עומר: מלבן מלא על פני הקיר הפנימיים, 110 × 20 ס״מ · "
               "קו מידה: מהפינה הקרובה למרכז הרכיב, מפני הבטון · H: גובה המרכז מפני הריצוף; בעומר גם המרחק מתחתית התקרה. "
               "רכיב באדום מפר כלל, בכתום אזהרה.</p>")
-    used = _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), listing + legend)
+    used = _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), listing + legend + _revs(sheet))
     _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "ריכוז ודוח תאימות", n=1, of=1 + len(pages))
 
 
@@ -166,7 +176,7 @@ def _room_page(out, sheet, room, items, src, at, n, of):
     mine_rows = [r for r in sheet.get("rows") or [] if r.get("level", 1) < 1 and room.get("short") in str(r.get("apts", "")).split(" · ")]
     checks = "<h2>בדיקות</h2>" + ("<table>" + "".join(f"<tr><td>{_level(r['level'], r.get('acked'))}</td><td>{_esc(r.get('title'))}: {_esc(r.get('text'))}<br/><span class='muted'>{_esc(r.get('source') or '')}</span></td></tr>" for r in mine_rows) + "</table>"
                                   if mine_rows else "<p class='ok'>כל הבדיקות עברו.</p>")
-    _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), table + checks)
+    _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), table + checks + _revs(sheet))
     _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "פרט ממ״ד · " + str(room.get("name")), scale, n, of)
 
 

@@ -39,6 +39,33 @@ def _sizes(dim):
     return count, (n or [10])
 
 
+def rev_clouds(doc, sheet, place, k):
+    """A revision cloud around every element that changed since the last revision (moved, added; removed: where it was),
+    with the revision's mark beside it, on OMER-REV: as an architect marks a revised drawing. k = drawing units per cm."""
+    changes = sheet.get("changes") if isinstance(sheet, dict) else None
+    if not isinstance(changes, list) or not changes:
+        return 0
+    mark = str(sheet.get("cloudRev") or "")[:6]
+    if "OMER-REV" not in doc.layers:
+        doc.layers.add("OMER-REV", color=1)
+    msp, n = doc.modelspace(), 0
+    for c in changes[:200]:
+        if not isinstance(c, dict):
+            continue
+        try:
+            cx, cy = place(c)
+        except (ValueError, TypeError):
+            continue
+        r, arcs = 42 * k, 14
+        pts = [(cx + r * math.cos(2 * math.pi * i / arcs), cy + r * math.sin(2 * math.pi * i / arcs), 0, 0, -0.55) for i in range(arcs)]
+        msp.add_lwpolyline(pts, format="xyseb", close=True, dxfattribs={"layer": "OMER-REV", "color": 1, "const_width": 1.2 * k})
+        if mark:
+            t = msp.add_text(mark + (" הוסר" if c.get("kind") == "removed" else ""), height=11 * k, dxfattribs={"layer": "OMER-REV", "color": 1, "style": _style(doc)})
+            t.set_placement((cx + r * 0.8, cy + r * 0.8))
+        n += 1
+    return n
+
+
 PREFIX = re.compile(r"[A-Za-z0-9_\-]{1,16}")
 
 
@@ -62,6 +89,7 @@ def build(body):
     place = lambda e: to_cm(_num(e.get("x"), -50, 1050), _num(e.get("y"), -50, 690))  # noqa: E731
     before = {e.dxf.handle for e in doc.modelspace()}
     draw(doc, elements, place)
+    rev_clouds(doc, body.get("sheet"), place, 1.0)
     if body.get("format") == "pdf":
         import sheet
         return sheet.build(doc, place, 1.0, elements, body.get("sheet") or {})

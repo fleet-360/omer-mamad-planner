@@ -428,7 +428,7 @@ export default class OmerApp extends React.Component {
     const chosen = retry ? [only] : this.exportKinds().filter(k => formats[k]);
     if(!chosen.length) return this.setState({exportError:'יש לבחור לפחות פורמט אחד'});
     const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
-    const sheet = this.sheetOf(keys, rows, rev), cad = dwgOk ? 'dwg' : 'dxf';
+    const sheet = {...this.sheetOf(keys, rows, rev), ...this.revSheet(rev, elements)}, cad = dwgOk ? 'dwg' : 'dxf';
     const want = {elements, rooms:sheetRooms(scene, keys).map(r => r.name), prefix:this.state.settings.layerPrefix || 'OMER-'};
     const entry = fmt => { const ext = fmt === 'omer' ? cad : fmt; return {fmt, ext, name:this.fileBase(rev, fmt === 'omer' ? 'XREF' : '') + '.' + ext, state:'wait', info:'', problems:[], error:''}; };
     const job = retry ? {...old, files:old.files.map(f => f.fmt === only ? entry(only) : f)} : {rev, t0:Date.now(), files:chosen.map(entry)};
@@ -488,28 +488,54 @@ export default class OmerApp extends React.Component {
     }
   }
   /** The elements of the last export of this plan, kept on this computer, to say what changed in the next one. */
-  keepExport(rev, elements){
-    try {
-      const m = JSON.parse(localStorage.getItem('omer-exports') || '{}');
-      m[this.state.scene.id || 'demo'] = {rev, at:new Date().toISOString().slice(0, 10), els:elements.map(e => [e.code, e.room || '', Math.round(e.x), Math.round(e.y)])};
-      localStorage.setItem('omer-exports', JSON.stringify(m));
-    } catch(e) { /* private mode */ }
+  lastExport(){
+    try { return JSON.parse(localStorage.getItem('omer-exports') || '{}')[this.state.scene.id || 'demo'] || null; } catch(e) { return null; }
   }
-  /** What changed since the last export of this plan: elements moved, added or taken away. */
-  sinceLast(rev, elements){
-    let last = null;
-    try { last = JSON.parse(localStorage.getItem('omer-exports') || '{}')[this.state.scene.id || 'demo'] || null; } catch(e) { /* private mode */ }
-    if(!last || last.rev >= rev) return 'גרסה ראשונה של השרטוט הזה';
+  /** What changed since the last export of this plan, element by element: moved (where it is now), added, removed (where it was). */
+  diffLast(rev, elements){
+    const last = this.lastExport();
+    if(!last || last.rev >= rev) return null;
     const now = elements.map(e => [e.code, e.room || '', Math.round(e.x), Math.round(e.y)]), was = last.els.map(x => [...x]);
     const same = (a, b) => a[0] === b[0] && a[1] === b[1], at = (a, b) => Math.abs(a[2] - b[2]) <= 1 && Math.abs(a[3] - b[3]) <= 1;
     const restNow = now.filter(a => { const i = was.findIndex(b => same(a, b) && at(a, b)); if(i < 0) return true; was.splice(i, 1); return false; });
-    let moved = 0;
-    const added = restNow.filter(a => { const i = was.findIndex(b => same(a, b)); if(i < 0) return true; was.splice(i, 1); moved++; return false; }).length;
-    const parts = [moved && (moved === 1 ? 'רכיב אחד הוזז' : moved + ' רכיבים הוזזו'), added && (added === 1 ? 'רכיב אחד נוסף' : added + ' רכיבים נוספו'),
-      was.length && (was.length === 1 ? 'רכיב אחד הוסר' : was.length + ' רכיבים הוסרו')].filter(Boolean);
-    const d = String(last.at || '').split('-').reverse().slice(0, 2).join('.');
-    return 'מאז R' + last.rev + (d ? ' (' + d + ')' : '') + ': ' + (parts.length ? parts.join(' · ') : 'ללא שינוי ברכיבים');
+    const moved = [], added = [];
+    restNow.forEach(a => { const i = was.findIndex(b => same(a, b)); if(i < 0) added.push(a); else { was.splice(i, 1); moved.push(a); } });
+    return {last, moved, added, removed:was};
   }
+  /** The plan's revisions as the title block lists them, newest last; this one included. */
+  keepExport(rev, elements){
+    try {
+      const m = JSON.parse(localStorage.getItem('omer-exports') || '{}'), key = this.state.scene.id || 'demo';
+      m[key] = {rev, at:new Date().toISOString().slice(0, 10), els:elements.map(e => [e.code, e.room || '', Math.round(e.x), Math.round(e.y)]),
+        revs:this.revSheet(rev, elements).revs};
+      localStorage.setItem('omer-exports', JSON.stringify(m));
+    } catch(e) { /* private mode */ }
+  }
+  changeText(d){
+    if(!d) return 'גרסה ראשונה';
+    const n = (list, one, many) => list.length && (list.length === 1 ? one : list.length + ' ' + many);
+    const parts = [n(d.moved, 'רכיב אחד הוזז', 'רכיבים הוזזו'), n(d.added, 'רכיב אחד נוסף', 'רכיבים נוספו'), n(d.removed, 'רכיב אחד הוסר', 'רכיבים הוסרו')].filter(Boolean);
+    return parts.length ? parts.join(' · ') : 'ללא שינוי ברכיבים';
+  }
+  /** For the sheets: the revision table, and a revision cloud around every element that changed since the last revision. */
+  revSheet(rev, elements){
+    const d = this.diffLast(rev, elements), last = this.lastExport(), day = new Date();
+    const date = String(day.getDate()).padStart(2, '0') + '.' + String(day.getMonth() + 1).padStart(2, '0') + '.' + day.getFullYear();
+    const before = ((last && last.revs) || (last ? [{rev:'R' + last.rev, date:String(last.at || '').split('-').reverse().join('.'), text:'גרסה קודמת'}] : []))
+      .filter(r => r.rev !== 'R' + rev);
+    const revs = [...before, {rev:'R' + rev, date, text:this.changeText(d)}].slice(-6);
+    const changes = d ? [...d.moved.map(a => ({kind:'moved', code:a[0], room:a[1], x:a[2], y:a[3]})), ...d.added.map(a => ({kind:'added', code:a[0], room:a[1], x:a[2], y:a[3]})),
+      ...d.removed.map(a => ({kind:'removed', code:a[0], room:a[1], x:a[2], y:a[3]}))].slice(0, 200) : [];
+    return {revs, changes, cloudRev:'R' + rev};
+  }
+  /** What changed since the last export of this plan, in words, for the download note. */
+  sinceLast(rev, elements){
+    const d = this.diffLast(rev, elements);
+    if(!d) return 'גרסה ראשונה של השרטוט הזה';
+    const day = String(d.last.at || '').split('-').reverse().slice(0, 2).join('.');
+    return 'מאז R' + d.last.rev + (day ? ' (' + day + ')' : '') + ': ' + this.changeText(d);
+  }
+
 
   /** The architect marks the stretch of wall an element stands on as inner (a room behind it, not open air), or takes it back. */
   markInner(apt, at, on = true){
@@ -541,7 +567,7 @@ export default class OmerApp extends React.Component {
     this.setState(s => ({preview:{...(s.preview || {}), busy:true, error:''}}));
     try {
       const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
-      const body = {elements, format:'pdf', sheet:this.sheetOf(keys, rows, rev)};
+      const body = {elements, format:'pdf', sheet:{...this.sheetOf(keys, rows, rev), ...this.revSheet(rev, elements)}};
       const blob = scene.id ? await api.exports.plan(scene.id, body) : await api.exports.dxf(body);
       if(!(await isFormat(blob, 'pdf'))) throw new Error('הגיליון שהתקבל אינו PDF תקין. נסו שוב');
       this.showPreview(blob, this.previewSig(rev), keys);

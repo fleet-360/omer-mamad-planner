@@ -108,6 +108,18 @@ def _title(p, sheet, what, scale, n, of, x0, x1, y0):
     return top
 
 
+def _revs(p, sheet, x0, x1, top):
+    """The revision table over the title block: each revision, its date, and what changed in it. -> the new top."""
+    revs = [r for r in (sheet.get("revs") or []) if isinstance(r, dict)][-6:]
+    if not revs:
+        return top
+    h = TXT * 0.85
+    start = top + h * 2.6 + (len(revs) + 1) * h * 2.0 + 2
+    p.table(x0, x1, start, ["גרסה", "תאריך", "תיאור השינוי"], [[str(r.get("rev") or "")[:6], str(r.get("date") or "")[:12], str(r.get("text") or "")[:70]] for r in revs],
+            [1, 1.5, 5], h=h, title="טבלת עדכונים")
+    return start
+
+
 LEGEND = ["מקרא",
           "שרוול: מלבן לרוחב הקיר, עם ציר הצינור",
           "התקן עומר: מלבן מלא על פני הקיר הפנימיים, 110 × 20 ס״מ",
@@ -152,6 +164,7 @@ def _sheet(doc, lay, sheet, k, box, heading, what, n, of, side_fill):
     sx0, sx1 = W - M - SIDE, W - M - 3
     p.line((sx0 - 4, M), (sx0 - 4, H - M), INK, 25)
     tb = _title(p, sheet, what, scale, n, of, sx0, sx1, M + 3)
+    tb = _revs(p, sheet, sx0, sx1, tb)
     side_fill(p, sx0, sx1, H - M - 4, tb + 6)
     return scale
 
