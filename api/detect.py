@@ -298,16 +298,20 @@ def detect(name, scale=1.0, page=None):
 
 def export(name, scale, elements, page=None):
     """The uploaded drawing with the placed elements, as a gzipped DXF. -> bytes
-    elements may also be {"items": [...], "format": "pdf", "sheet": {...}}: then the submission sheet, as PDF (api/sheet.py)."""
-    pdf = isinstance(elements, dict) and elements.get("format") == "pdf"
-    sheet_data = elements.get("sheet") or {} if pdf else None
-    elements = elements.get("items") if isinstance(elements, dict) else elements
+    elements may also be {"items": [...], "format": "pdf" | "dxf", "sheet": {...}, "only": "omer"}:
+    "pdf" = the submission sheet, as PDF (api/sheet.py); with a sheet, the DXF gets print sheets (api/cadsheets.py);
+    "only": "omer" = the OMER layers alone, to attach to the architect's drawing as an XREF."""
+    body = elements if isinstance(elements, dict) else {"items": elements}
+    pdf, only = body.get("format") == "pdf", body.get("only") == "omer"
+    sheet_data = body.get("sheet") if isinstance(body.get("sheet"), dict) else {}
+    elements = body.get("items")
     D.check(elements)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         doc = open_drawing(name, tmp, page)[0]
     u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
     place = lambda e: (D._num(e.get("x"), -1e7, 1e7) / u, -D._num(e.get("y"), -1e7, 1e7) / u)  # noqa: E731
+    before = {e.dxf.handle for e in doc.modelspace()}
     D.draw(doc, elements, place, 1 / u)
     if pdf:
         import sheet
@@ -315,7 +319,13 @@ def export(name, scale, elements, page=None):
         if len(data) > MAX_ANSWER:
             raise Refused("קובץ ה-PDF גדול מדי להפקה")
         return data
-    D.for_cad(doc)
+    import cadsheets
+    if only:
+        doc = cadsheets.omer_only(doc, [e for e in doc.modelspace() if e.dxf.handle not in before])
+    else:
+        D.for_cad(doc)
+        if sheet_data.get("rooms"):
+            cadsheets.add(doc, place, 1 / u, elements, sheet_data)
     styles = doc.rootdict.get("ACAD_TABLESTYLE")
     if styles is not None and not doc.query("ACAD_TABLE"):  # the converter writes a broken one; AutoCAD makes its own
         for name, style in list(styles.items()):

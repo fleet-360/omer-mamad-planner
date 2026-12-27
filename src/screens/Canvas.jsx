@@ -103,6 +103,7 @@ export default function Canvas({ v }) {
                       <g pointerEvents="none">
                         <line x1={m.note.leader[0]} y1={m.note.leader[1]} x2={m.note.leader[2]} y2={m.note.leader[3]} stroke={m.stroke} strokeWidth={m.sw * 0.9} />
                         <circle cx={m.note.leader[0]} cy={m.note.leader[1]} r={m.sw * 1.8} fill={m.stroke} />
+                        {m.note.box ? <rect x={m.note.box.x} y={m.note.box.y} width={m.note.box.w} height={m.note.box.h} rx={m.fs * 0.25} fill="#fff" fillOpacity="0.95" stroke={m.stroke} strokeWidth={m.sw * 0.6} /> : null}
                         <text x={m.note.x} y={m.note.y} fontSize={m.fs} textAnchor="middle" fontFamily="Rubik" direction="rtl" stroke="#fff" strokeWidth={m.sw * 2.6} paintOrder="stroke">
                           {m.note.lines.map((l, j) => <tspan key={j} x={m.note.x} dy={j ? m.fs * 1.25 : m.fs * 0.35} fill={j === m.note.issueAt ? m.stroke : j ? '#4A4943' : '#1A1A17'} fontWeight={j ? 400 : 600}>{l}</tspan>)}
                         </text>

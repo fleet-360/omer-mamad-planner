@@ -61,7 +61,7 @@ export default class OmerApp extends React.Component {
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     apt:{A:'idle', B:'idle'},
     scene:DEMO, sceneNote:'', saved:'', plans:JSON.parse(stored('omer-plans') || '[]'), // the plan on the drawing screen; the uploaded plans whose rooms are approved
-    layer:'all', exportDone:false, formats:{dxf:true, dwg:true, pdf:true}, dwgOk:false, exportedAs:'', exportRev:0,
+    layer:'all', preview:null, exportDone:false, formats:{dxf:true, dwg:true, omer:true, pdf:true}, dwgOk:false, exportedAs:'', exportRev:0,
     settings:{autoSpr:true, keepLayers:true, mm:true},
     // ---- חיבור לשרת (לא משנה את הנראות)
     loginEmail:'office@arch-studio.co.il', loginPass:'123456789',
@@ -382,39 +382,79 @@ export default class OmerApp extends React.Component {
       rows:rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt, acked:!!r.acked}))
     };
   }
+  /** The files' common name: project, drawing, OMER, revision, date ('מגדלי-הים-b2-OMER-R2-20261227'); extra after OMER. */
+  fileBase(rev, extra){
+    const {scene, f} = this.state, safe = s => String(s || '').trim().replace(/[\\/:*?"<>|.]+/g, ' ').trim().replace(/\s+/g, '-').slice(0, 40);
+    const d = new Date(), date = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    const plan = scene.id ? scene.file.replace(/\.(dwg|dxf|pdf)$/i, '') : EXPORT_NAME.replace(/-OMER\.dxf$/, '');
+    return [safe(f.projName), safe(plan), 'OMER', extra, 'R' + rev, date].filter(Boolean).join('-');
+  }
+  /** The last revision exported of this plan, kept on this computer, so a reload goes on from it. */
+  revOf(){ try { return JSON.parse(localStorage.getItem('omer-revs') || '{}')[this.state.scene.id || 'demo'] || 0; } catch(e) { return 0; } }
+  saveRev(rev){
+    try { const m = JSON.parse(localStorage.getItem('omer-revs') || '{}'); m[this.state.scene.id || 'demo'] = rev; localStorage.setItem('omer-revs', JSON.stringify(m)); } catch(e) { /* private mode */ }
+  }
   async doExportFiles(rows){
-    const {scene, apt, placed, formats} = this.state, {ceiling} = this.ruleOpts(), rev = this.state.exportRev + 1;
+    const {scene, apt, placed, formats, dwgOk} = this.state, {ceiling} = this.ruleOpts(), rev = Math.max(this.state.exportRev, this.revOf()) + 1;
     const keys = scene.keys.filter(k => scene.id ? apt[k] === 'approved' : true);
     const chosen = this.exportKinds().filter(k => formats[k]);
     if(!chosen.length) return this.setState({exportError:'יש לבחור לפחות פורמט אחד'});
     this.setState({exporting:true, exportError:''});
     try {
       const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
-      const base = scene.id ? scene.file.replace(/\.(dwg|dxf|pdf)$/i, '') + '-OMER' : EXPORT_NAME.replace(/\.dxf$/, '');
-      const name = base + (rev > 1 ? '-R' + rev : ''), files = [];
+      const sheet = this.sheetOf(keys, rows, rev), cad = dwgOk ? 'dwg' : 'dxf', files = [];
       for(const fmt of chosen){
-        const body = fmt === 'pdf' ? {elements, format:'pdf', sheet:this.sheetOf(keys, rows, rev)} : fmt === 'dwg' ? {elements, format:'dwg'} : {elements};
-        const blob = scene.id ? await api.exports.plan(scene.id, body) : await api.exports.dxf(body);
-        if(!(await isFormat(blob, fmt))) throw new Error('הקובץ שהתקבל אינו '+fmt.toUpperCase()+' תקין. נסו שוב');
-        files.push({fmt, name:name + '.' + fmt, blob});
+        // the OMER layers alone (an XREF for the architect's own drawing) come as DWG where the server makes DWG
+        const ext = fmt === 'omer' ? cad : fmt;
+        const body = fmt === 'omer' ? {elements, format:cad, only:'omer'} : {elements, format:fmt, sheet};
+        const pv = this.state.preview, ready = fmt === 'pdf' && pv && pv.blob && pv.sig === this.previewSig(rev);
+        const blob = ready ? pv.blob : scene.id ? await api.exports.plan(scene.id, body) : await api.exports.dxf(body);
+        if(!(await isFormat(blob, ext))) throw new Error('הקובץ שהתקבל אינו '+ext.toUpperCase()+' תקין. נסו שוב');
+        files.push({fmt, name:this.fileBase(rev, fmt === 'omer' ? 'XREF' : '') + '.' + ext, blob});
       }
+      const name = this.fileBase(rev);
       // every file on its own, and all of them as one ZIP: one download, so the browser asks nothing about several files
       const all = files.length > 1 ? {fmt:'zip', name:name + '.zip', blob:await zipBlobs(files)} : null;
       (this.state.outFiles || []).forEach(f => URL.revokeObjectURL(f.url));
       const outFiles = [...files, ...(all ? [all] : [])].map(f => ({fmt:f.fmt, name:f.name, size:f.blob.size, url:URL.createObjectURL(f.blob)}));
       this.saveFile(outFiles[outFiles.length - 1]);
+      this.saveRev(rev);
+      const pdf = files.find(f => f.fmt === 'pdf');
+      if(pdf && !(this.state.preview && this.state.preview.blob === pdf.blob)) this.showPreview(pdf.blob, this.previewSig(rev), keys);
       this.setState({exporting:false, exportDone:true, exportedAs:this.planSignature(), exportRev:rev, outFiles});
     } catch(e) {
       this.setState({exporting:false, exportError:e.message || 'ההפקה נכשלה'});
     }
   }
 
+  /** What the PDF depends on, so that a preview made for it can stand in for it at export. */
+  previewSig(rev){ return this.planSignature() + '|' + rev + '|' + JSON.stringify(this.state.acks) + '|' + JSON.stringify(this.state.f); }
+  /** The submission sheet as it will be exported, to leaf through page by page before downloading anything. */
+  async makePreview(rows){
+    const {scene, apt, placed} = this.state, {ceiling} = this.ruleOpts(), rev = Math.max(this.state.exportRev, this.revOf()) + 1;
+    const keys = scene.keys.filter(k => scene.id ? apt[k] === 'approved' : true);
+    this.setState(s => ({preview:{...(s.preview || {}), busy:true, error:''}}));
+    try {
+      const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
+      const body = {elements, format:'pdf', sheet:this.sheetOf(keys, rows, rev)};
+      const blob = scene.id ? await api.exports.plan(scene.id, body) : await api.exports.dxf(body);
+      if(!(await isFormat(blob, 'pdf'))) throw new Error('הגיליון שהתקבל אינו PDF תקין. נסו שוב');
+      this.showPreview(blob, this.previewSig(rev), keys);
+    } catch(e) {
+      this.setState(s => ({preview:{...(s.preview || {}), busy:false, error:e.message || 'התצוגה המקדימה נכשלה'}}));
+    }
+  }
+  showPreview(blob, sig, keys){
+    const old = this.state.preview;
+    if(old && old.url) URL.revokeObjectURL(old.url);
+    this.setState({preview:{sig, blob, url:URL.createObjectURL(blob), page:0, busy:false, error:'', pages:['ריכוז', ...sheetRooms(this.state.scene, keys).map(r => r.name)]}});
+  }
   /** the export formats this server can make: DWG only where a converter is set up (server/services/dwg.js) */
   /** Whether the server can make DWG. Asked again until it answers: a server restarting at that moment must not hide DWG. */
   checkDwg(tries = 20){
     api.health().then(h => this.setState({dwgOk:!!(h && h.dwg)}), () => tries > 1 && setTimeout(() => this.checkDwg(tries - 1), 3000));
   }
-  exportKinds(){ return this.state.dwgOk ? ['dxf', 'dwg', 'pdf'] : ['dxf', 'pdf']; }
+  exportKinds(){ return this.state.dwgOk ? ['dxf', 'dwg', 'omer', 'pdf'] : ['dxf', 'omer', 'pdf']; }
 
   toSvg(cx, cy){
     const el = this._sheet && this._sheet.current;
@@ -756,16 +796,30 @@ export default class OmerApp extends React.Component {
     const upx = 1000/(sheetPx*S.zoom); // sheet units per screen pixel
     const roomPx = a => SC.rooms[a] ? SC.rooms[a].w/SC.rooms[a].k/upx : 0;
     const ceilingNow = this.ruleOpts().ceiling;
+    // an element dragged in from the list stands on the nearest room's wall as it goes, just as one moved on the drawing does:
+    // the same zones, the same dimmed plan and the same tip beside the pointer
+    const probe = (() => {
+      const d = S.drag;
+      if(!d || d.kind !== 'palette' || !S.dragXY || !SC.keys.length) return null;
+      const p = this.toSvg(S.dragXY.x, S.dragXY.y);
+      const apt = p && nearestRoom(SC, p.x, p.y), room = apt && SC.rooms[apt];
+      if(!room) return null;
+      const inside = p.x >= room.x0 && p.x <= room.x0 + room.w/room.k && p.y >= room.y0 && p.y <= room.y0 + room.d/room.k;
+      if(!inside && nearestWall(room, p.x, p.y).off > 150) return null; // too far from every room: it would not be added
+      const m = {id:'probe', t:d.t, apt, manual:true};
+      return {...m, ...this.onWalls(m, p)};
+    })();
+    const P = probe ? [...S.placed, probe] : S.placed;
     const issuesOf = {};
     KEYS.forEach(a => {
-      const own = S.placed.filter(p => p.apt === a);
+      const own = P.filter(p => p.apt === a);
       const per = SC.rooms[a] ? elementProblems(SC.rooms[a], own, {ceiling:ceilingNow}) : [];
       own.forEach((p, i) => { issuesOf[p.id] = per[i] || []; });
     });
     const RED = '#E03131', ORANGE = '#E8590C';
-    const dragging = S.drag && S.drag.kind === 'marker' ? S.drag.id : null;
+    const dragging = S.drag && S.drag.kind === 'marker' ? S.drag.id : probe ? 'probe' : null;
     // while an element is dragged: where on its room's walls it may stand, the others staying put (rules.js wallZones)
-    const dragged = dragging && S.placed.find(p => p.id === dragging);
+    const dragged = dragging && P.find(p => p.id === dragging);
     let zones = [];
     if(dragged && dragged.t !== 'sprinkler' && SC.rooms[dragged.apt]){
       const others = S.placed.filter(p => p.apt === dragged.apt && p.id !== dragged.id);
@@ -792,11 +846,11 @@ export default class OmerApp extends React.Component {
       Object.values(byWall).forEach(list => list.sort((x, y) => x.s - y.s).forEach((e, i) => { dimAt[e.id] = 18 + 13*i; }));
     });
     // notes already placed, as boxes, so that the next one stands clear of them; the elements themselves are in the way too
-    const FS = 12.5*upx, notes = S.placed.filter(m => SC.rooms[m.apt]).map(m => { const r = 40/SC.rooms[m.apt].k; return {x:m.x, y:m.y, w:r, h:r}; });
+    const FS = 12.5*upx, notes = P.filter(m => SC.rooms[m.apt]).map(m => { const r = 40/SC.rooms[m.apt].k; return {x:m.x, y:m.y, w:r, h:r}; });
     const overlap = (x, y, w, h) => notes.reduce((a, b) => a + Math.max(0, (b.w + w)/2 - Math.abs(b.x - x)) * Math.max(0, (b.h + h)/2 - Math.abs(b.y - y)), 0);
     // where a note may stand, in cm from its element: into the room first, then to either side along the wall
     const SPOTS = [[0, 62], [0, 100], [55, 80], [-55, 80], [0, 140], [110, 100], [-110, 100], [0, 185], [110, 150], [-110, 150], [0, 230], [170, 120], [-170, 120], [0, 280]];
-    const markers = S.placed.filter(m => SC.rooms[m.apt]).map(m => {
+    const markers = P.filter(m => SC.rooms[m.apt]).map(m => {
       const c = meta(m.t), hovered = S.hover === m.id, issues = issuesOf[m.id] || [];
       const level = issues.some(i => i.level < 0) ? -1 : issues.length ? 0 : 1, color = level < 0 ? RED : level === 0 ? ORANGE : c.color;
       const near = roomPx(m.apt), focus = hovered || dragging === m.id || S.sel === m.id;
@@ -819,7 +873,8 @@ export default class OmerApp extends React.Component {
         hit:path(sym.hit, true),
         sw:1.4*upx, fs:FS,
         dim:(dragging ? dragging === m.id : focus || near > 380) && sym.dim ? {...sym.dim, bad:issues.some(i => i.rule === 'corner')} : null,
-        note:!dragging && (focus || level < 1 || near > 230) ? {x:sym.note.x, y:sym.note.y, lines, leader:sym.leader, issueAt:level < 1 ? lines.length - 1 : -1} : null,
+        note:!dragging && (focus || level < 1 || near > 230) ? {x:sym.note.x, y:sym.note.y, lines, leader:sym.leader, issueAt:level < 1 ? lines.length - 1 : -1,
+          box:{x:sym.note.x - w/2, y:sym.note.y - FS*0.8, w, h:(lines.length - 1)*FS*1.25 + FS*1.45}} : null,
         down:e => { e.stopPropagation(); e.preventDefault(); const p = this.toSvg(e.clientX, e.clientY); this.setState({drag:{kind:'marker', id:m.id, ox:m.x - p.x, oy:m.y - p.y, x0:m.x, y0:m.y}, hover:null}); },
         enter:e => {
           clearTimeout(this._ht);
@@ -1005,10 +1060,35 @@ export default class OmerApp extends React.Component {
     // the same symbols as on the drawing screen, in the plan's own units under one transform
     const sheetSw = 1.1/fitK;
     const sheetMarks = markers.map(m => ({key:m.id, color:m.level < 1 ? m.stroke : m.color, stroke:m.level < 1 ? m.stroke : '#1A1A17', shapes:m.shapes}));
+    // the review screen room by room: what holds for every room first, then each room with a picture of it, then what passed
+    const reviewGroups = (() => {
+      const per = Object.fromEntries(KEYS.map(k => [k, []])), general = [], passed = [];
+      checkRows.forEach(c => {
+        if(c.ok === 1) return passed.push(c);
+        const rs = String(c.apt || '').split(' · ').map(x => keyOf[x]).filter(k => per[k]);
+        if(!rs.length || (KEYS.length > 1 && rs.length === KEYS.length)) general.push(c); else rs.forEach(k => per[k].push(c));
+      });
+      const sum = rows => {
+        const b = rows.filter(c => c.ok < 0).length, w = rows.filter(c => c.ok === 0).length, o = rows.filter(c => c.warn && !c.acked).length;
+        return {summary:b ? b + ' חוסמות' + (w ? ' · ' + w + ' אזהרות' : '') : w ? w + ' אזהרות' + (o ? ' · ' + o + ' לטיפול' : ' · כולן אושרו') : 'אין הערות: הממ״ד עומד בכללים',
+          color:b ? '#C2255C' : o ? '#E8590C' : '#2F6F4E'};
+      };
+      const aptOf = Object.fromEntries(S.placed.map(p => [p.id, p.apt])), groups = [];
+      if(general.length) groups.push({key:'all', name:'כל הממ״דים', rows:general, ...sum(general)});
+      KEYS.forEach(k => {
+        const b = SC.boxes && SC.boxes[k], pad = b ? Math.max(b.w, b.h) * .3 : 0;
+        groups.push({key:k, name:SC.name[k], rows:per[k], ...sum(per[k]),
+          box:b ? [b.x - pad, b.y - pad, b.w + 2*pad, b.h + 2*pad].map(n => Math.round(n*10)/10).join(' ') : '', sw:b ? (b.w + 2*pad)/90 : 1,
+          marks:sheetMarks.filter(m => aptOf[m.key] === k),
+          go:!demo ? () => this.setState({screen:'canvas'}, () => { this.go('canvas'); this.focusRooms([k]); }) : null});
+      });
+      if(passed.length) groups.push({key:'pass', name:'בדיקות שעברו', rows:passed, summary:passed.length + ' בדיקות', color:'#2F6F4E'});
+      return groups;
+    })();
     const today = new Date(), todayText = [today.getDate(), today.getMonth() + 1, today.getFullYear()].map(n => String(n).padStart(2, '0')).join('.');
     const sheetTitle = [
       ['פרויקט', S.f.projName || '—'], ['שרטוט', demo ? 'B2 · תוכנית לדוגמה' : SC.file], ['ממ״דים', String(KEYS.length)],
-      ['תאריך', todayText], ['גרסה', S.exportRev ? 'R'+S.exportRev+(exportStale ? ' · השתנה מאז' : '') : 'טרם הופק'], ['בדיקות', checkCounts.block ? checkCounts.block+' חוסמות' : checkCounts.warn ? checkCounts.warn+' אזהרות' : 'כולן עברו'],
+      ['תאריך', todayText], ['גרסה', Math.max(S.exportRev, this.revOf()) ? 'R'+Math.max(S.exportRev, this.revOf())+(exportStale ? ' · השתנה מאז' : '') : 'טרם הופק'], ['בדיקות', checkCounts.block ? checkCounts.block+' חוסמות' : checkCounts.warn ? checkCounts.warn+' אזהרות' : 'כולן עברו'],
     ];
 
     return {
@@ -1157,7 +1237,7 @@ export default class OmerApp extends React.Component {
       markers, dragZones:zones, zoneSw:8*upx, omerSpots:dragging ? [] : omerSpots, palette, aptStatusList, scanZones, aptBadges,
       paletteDocked:S.vDraw === 'a', paletteFloating:S.vDraw === 'b',
       placedCount:S.placed.length,
-      dragging:!!dragging, dragTip, sheetImgOpacity:dragging ? .35 : 1,
+      dragging:!!dragging, dragTip, sheetImgOpacity:dragging ? .35 : SC.keys.some(a => roomPx(a) > 380) ? .6 : 1, // close in on a room: the plan steps back
       statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = אזהרה · אדום = אסור, והסיבה ליד הרכיב') : (S.sel ? 'חצים = הזזה ב-5 ס״מ לאורך הקיר · Delete = מחיקה · Esc = סגירה' : 'גרירת רכיב מזיזה אותו · לחיצה על רכיב פותחת את הפרטים שלו · גרירה מהסרגל מוסיפה רכיב · גלגלת לזום'),
       hoverCard:!dragging && !!hm && hm.id !== S.sel, hv, selCard:dragging ? null : selCard,
       moveHelp:S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging,
@@ -1165,7 +1245,7 @@ export default class OmerApp extends React.Component {
       keepHover:() => clearTimeout(this._ht),
       dropHover:() => { clearTimeout(this._ht); this._ht = setTimeout(() => this.setState({hover:null}), 140); },
       hoverCardStyle:'position:absolute;z-index:30;width:'+cardW+'px;background:#fff;border:1px solid #DEDCD5;box-shadow:0 14px 36px rgba(26,26,23,.16);left:'+cardLeft+'px;top:'+cardTop+'px;pointer-events:none;animation:fadeIn .16s ease both',
-      ghost:!!(S.drag && S.drag.kind === 'palette' && S.dragXY),
+      ghost:!!(S.drag && S.drag.kind === 'palette' && S.dragXY && !probe),
       ghostT:S.drag && S.drag.t || '', ghostColor:S.drag && S.drag.t ? meta(S.drag.t).color : '#1A1A17',
       ghostStyle:S.dragXY ? 'position:fixed;left:'+S.dragXY.x+'px;top:'+S.dragXY.y+'px;transform:translate(-50%,-50%);z-index:80;pointer-events:none;background:#fff;border:1px solid #C9D0F7;padding:4px;box-shadow:0 6px 18px rgba(26,26,23,.15)' : 'display:none',
       autoRunning:S.autoPhase === 'running',
@@ -1201,22 +1281,32 @@ export default class OmerApp extends React.Component {
       dismissResult:() => this.setState({autoPhase:'idle'}),
 
       // review
+      reviewGroups:reviewGroups.map(g => ({...g, rows:g.rows.map(c => ({...c, mark:'width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:'+(c.ok === 1 ? '#2F6F4E' : c.ok === 0 ? '#E8590C' : '#C2255C')}))})),
       exportWhy, checks:checkRows.map(c => ({...c, mark:'width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:'+(c.ok === 1 ? '#2F6F4E' : c.ok === 0 ? '#E8590C' : '#C2255C')})),
       checkCounts, legend, sheetMarks, sheetSw, sheetTitle, sheetT:'translate('+sheetBox.x+' '+sheetBox.y+') scale('+fitK+')',
 
       // export
       formats:[
         {k:'dxf', name:'DXF · לשרטוט באוטוקאד', desc:'שרטוט האדריכל עם הרכיבים בשכבות OMER, קווי מידה וגבהים, בס״מ'+(S.dwgOk ? '' : '. לשמירה כ‑DWG: Save As באוטוקאד'), size:''},
-        ...(S.dwgOk ? [{k:'dwg', name:'DWG · AutoCAD 2018', desc:'אותו שרטוט כקובץ DWG, נפתח ישירות באוטוקאד', size:''}] : []),
+        ...(S.dwgOk ? [{k:'dwg', name:'DWG · AutoCAD 2018', desc:'אותו שרטוט כקובץ DWG, נפתח ישירות באוטוקאד, עם גיליון A3 לכל ממ״ד בלשוניות ההדפסה', size:''}] : []),
+        {k:'omer', name:(S.dwgOk ? 'DWG' : 'DXF')+' · שכבת עומר בלבד (XREF)', desc:'רק הרכיבים, קווי המידה והכיתובים, באותן קואורדינטות. מצרפים לשרטוט של האדריכל ב‑XREF ‏(Attach)', size:''},
         {k:'pdf', name:'PDF · גיליון הגשה', desc:'ריכוז ודוח תאימות לפי סעיפי התקן, ודף A3 לכל ממ״ד בקנה מידה, עם טבלת הרכיבים', size:''}
       ].map(f => ({...f, checked:!!S.formats[f.k], toggle:() => this.setState(s => ({formats:{...s.formats, [f.k]:!s.formats[f.k]}, exportError:''})),
         style:'display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid '+(S.formats[f.k] ? '#C9D0F7' : '#EDEBE4')+';background:'+(S.formats[f.k] ? '#F7F8FF' : '#fff')+';margin-bottom:8px;cursor:pointer'})),
       exportLabel:S.exporting ? 'מפיק… (עד כדקה לכל קובץ)' : exportStale ? 'התכנון השתנה · הפק מחדש' : S.exportDone ? 'הופק · הפק שוב' : 'הפק והורד',
       exportStale,
+      preview:S.preview ? (() => {
+        const P = S.preview, n = (P.pages || []).length, at = i => this.setState(s => ({preview:{...s.preview, page:Math.max(0, Math.min(n - 1, i))}}));
+        return {busy:!!P.busy, error:P.error || '', src:P.url ? P.url + '#page=' + (P.page + 1) + '&toolbar=0&navpanes=0&view=Fit' : '',
+          stale:!!P.sig && P.sig !== this.previewSig(Math.max(S.exportRev, this.revOf()) + (S.exportDone && !exportStale ? 0 : 1)) && P.sig !== this.previewSig(Math.max(S.exportRev, this.revOf()) + 1),
+          pages:(P.pages || []).map((name, i) => ({name, on:i === P.page, go:() => at(i)})),
+          prev:P.page > 0 ? () => at(P.page - 1) : null, next:P.page < n - 1 ? () => at(P.page + 1) : null};
+      })() : null,
+      makePreview:() => S.preview && S.preview.busy ? null : !demo && notReady ? this.setState({exportError:notReady}) : this.makePreview(checkRows),
       dwfHelp:'צריך DWF להגשה? פותחים באוטוקאד את קובץ ה‑'+(S.dwgOk ? 'DWG' : 'DXF')+' שהופק, ובוחרים Publish (או Export ‏← DWF).',
-      exportFiles:(S.outFiles || []).map(f => ({fmt:f.fmt, name:f.name, label:f.fmt === 'zip' ? 'הכול בקובץ ZIP אחד' : f.fmt.toUpperCase(),
+      exportFiles:(S.outFiles || []).map(f => ({fmt:f.fmt, name:f.name, label:f.fmt === 'zip' ? 'הכול בקובץ ZIP אחד' : f.fmt === 'omer' ? 'XREF · שכבת עומר' : f.fmt.toUpperCase(),
         size:f.size > 1048576 ? (f.size/1048576).toFixed(1)+' MB' : Math.max(1, Math.round(f.size/1024))+' KB', save:() => this.saveFile(f)})),
-      exportDone:S.exportDone, exportError:S.exportError, exportName:(demo ? EXPORT_NAME.replace(/\.dxf$/, '') : SC.file.replace(/\.(dwg|dxf|pdf)$/i, '')+'-OMER')+(S.exportRev > 1 ? '-R'+S.exportRev : '')+'.'+this.exportKinds().filter(k => S.formats[k]).join(' + .'), doExport:() => S.exporting || (!demo && notReady ? this.setState({exportError:notReady}) : exportWhy ? this.setState({exportError:exportWhy}) : this.doExportFiles(checkRows)),
+      exportDone:S.exportDone, exportError:S.exportError, exportName:this.fileBase(Math.max(S.exportRev, this.revOf()) + (S.exportDone && !exportStale ? 0 : 1))+'.'+this.exportKinds().filter(k => S.formats[k]).map(k => k === 'omer' ? 'XREF' : k).join(' + .'), doExport:() => S.exporting || (!demo && notReady ? this.setState({exportError:notReady}) : exportWhy ? this.setState({exportError:exportWhy}) : this.doExportFiles(checkRows)),
 
       // library
       catalog:CAT,

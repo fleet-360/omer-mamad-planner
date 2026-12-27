@@ -1,0 +1,218 @@
+"""Print sheets inside the exported DXF/DWG, as AutoCAD layouts: one A3 sheet for the whole floor and one for each
+protected space, at a standard scale, with the elements' table, the legend and the title block (as in api/sheet.py's PDF),
+and a file with the OMER layers only, to attach to the architect's own drawing as an XREF.
+
+Texts are written in reading order (logical): AutoCAD lays Hebrew out right to left by itself.
+"""
+import re
+
+import ezdxf
+from ezdxf.enums import TextEntityAlignment as AL
+
+W, H, M = 420.0, 297.0, 10.0  # A3 landscape, mm; margin
+SIDE = 128.0  # the column of tables on the right of the sheet
+SCALES = (20, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500)
+TXT = 2.6  # mm on paper
+INK, GREY, LINE = 7, 8, 9
+MAX_SHEETS = 40
+BAD_NAME = re.compile(r'[<>/\\":;?*|,=`]')
+
+
+def _style(doc):
+    if "OMER" not in doc.styles:
+        doc.styles.new("OMER", dxfattribs={"font": "arial.ttf"})
+    return "OMER"
+
+
+def _layer(doc):
+    if "OMER-SHEET" not in doc.layers:
+        doc.layers.add("OMER-SHEET", color=INK)
+    return "OMER-SHEET"
+
+
+class Paper:
+    """Drawing on one layout in mm, y up from the sheet's bottom left corner."""
+
+    def __init__(self, doc, lay):
+        self.lay, self.style, self.layer = lay, _style(doc), _layer(doc)
+
+    def text(self, s, x, y, h=TXT, align=AL.MIDDLE_RIGHT, color=INK, bold=False):
+        s = str(s if s is not None else "—")
+        t = self.lay.add_text(s, height=h, dxfattribs={"style": self.style, "layer": self.layer, "color": color, "width": 0.92})
+        t.set_placement((x, y), align=align)
+        return t
+
+    def line(self, a, b, color=INK, lw=25):
+        self.lay.add_line(a, b, dxfattribs={"layer": self.layer, "color": color, "lineweight": lw})
+
+    def rect(self, x0, y0, x1, y1, color=INK, lw=25):
+        self.lay.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": self.layer, "color": color, "lineweight": lw})
+
+    def table(self, x0, x1, top, head, rows, widths, h=TXT, title=None):
+        """Columns from right to left, as the sheet is read. widths: parts of (x1 - x0). -> the y under it."""
+        y = top
+        if title:
+            self.text(title, x1, y - h * 0.9, h * 1.25, color=INK)
+            y -= h * 2.6
+        row_h = h * 2.0
+        total = sum(widths)
+        edges = [x1]
+        for w in widths:
+            edges.append(edges[-1] - (x1 - x0) * w / total)
+        for r, cells in enumerate([head] + rows):
+            yb = y - row_h
+            for c, v in enumerate(cells):
+                right, left = edges[c], edges[c + 1]
+                num = r > 0 and re.fullmatch(r"[-0-9 ./()=HR+]+", str(v or "")) is not None
+                if num:
+                    self.text(v, (right + left) / 2, (y + yb) / 2, h, AL.MIDDLE_CENTER, GREY if r == 0 else INK)
+                else:
+                    self.text(v, right - h * 0.5, (y + yb) / 2, h, AL.MIDDLE_RIGHT, GREY if r == 0 else INK)
+            self.line((x0, yb), (x1, yb), LINE if r else INK, 13 if r else 25)
+            y = yb
+        return y
+
+
+def _bbox(place, x, y, w, d):
+    (ax, ay), (bx, by) = place({"x": x, "y": y}), place({"x": x + w, "y": y + d})
+    return min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)
+
+
+def _scale(box, k, vw, vh):
+    """The smallest standard scale at which box (drawing units) fits a viewport of vw x vh mm. k = units per cm."""
+    bw, bh = (box[2] - box[0]) / k * 10, (box[3] - box[1]) / k * 10  # mm, real
+    for s in SCALES:
+        if bw / s <= vw and bh / s <= vh:
+            return s
+    return SCALES[-1]
+
+
+def _title(p, sheet, what, scale, n, of, x0, x1, y0):
+    pr = sheet.get("project") or {}
+    rev = str(sheet.get("rev") or "")
+    rows = [("פרויקט", pr.get("name")), ("כתובת", pr.get("address")), ("משרד אדריכלים", pr.get("office")), ("יזם", pr.get("developer")),
+            ("שרטוט", sheet.get("file")), ("תוכן הגיליון", what), ("קנה מידה", "1:%d" % scale if scale else "—"),
+            ("תאריך", sheet.get("date")), ("גרסה", ("R" + rev) if rev else "—"), ("גיליון", "%d מתוך %d" % (n, of))]
+    row_h, top = TXT * 2.0, y0 + TXT * 2.0 * (len(rows) + 1.6)
+    p.rect(x0, y0, x1, top, INK, 35)
+    split = x1 - (x1 - x0) * 0.36
+    y = top
+    for a, b in rows:
+        yb = y - row_h
+        p.text(a, x1 - TXT * 0.6, (y + yb) / 2, TXT * 0.9, AL.MIDDLE_RIGHT, GREY)
+        p.text(b or "—", split - TXT * 0.6, (y + yb) / 2, TXT, AL.MIDDLE_RIGHT, INK)
+        p.line((x0, yb), (x1, yb), LINE, 13)
+        y = yb
+    p.line((split, top), (split, y), LINE, 13)
+    p.text("התקן עומר · תכנון מעברים בממ״ד · אורנים מערכות מיגון", x1 - TXT * 0.6, y0 + TXT * 0.9, TXT * 0.85, AL.MIDDLE_RIGHT, GREY)
+    return top
+
+
+LEGEND = ["מקרא",
+          "שרוול: מלבן לרוחב הקיר, עם ציר הצינור",
+          "התקן עומר: מלבן מלא על פני הקיר הפנימיים, 110 × 20 ס״מ",
+          "קו מידה: מהפינה הקרובה למרכז הרכיב, מפני הבטון",
+          "H: גובה המרכז מפני הריצוף; בעומר גם המרחק מתחתית התקרה",
+          "כל המידות בס״מ"]
+
+
+def _legend(p, x1, top):
+    y = top
+    for i, s in enumerate(LEGEND):
+        p.text(s, x1, y - TXT, TXT * (1.25 if i == 0 else 0.95), AL.MIDDLE_RIGHT, INK if i == 0 else GREY)
+        y -= TXT * (2.6 if i == 0 else 1.8)
+    return y
+
+
+def _new_layout(doc, name, taken):
+    name = BAD_NAME.sub(" ", name).strip()[:60] or "OMER"
+    base, i = name, 2
+    while name in taken or name in doc.layouts:
+        name, i = "%s (%d)" % (base, i), i + 1
+    taken.add(name)
+    lay = doc.layouts.new(name)
+    lay.page_setup(size=(W, H), margins=(0, 0, 0, 0), units="mm", device="DWG To PDF.pc3", name="ISO_full_bleed_A3_(420.00_x_297.00_MM)")
+    for e in list(lay.query("VIEWPORT"))[1:]:  # a viewport ezdxf may add for the whole model: ours replaces it
+        lay.delete_entity(e)
+    return lay
+
+
+def _sheet(doc, lay, sheet, k, box, heading, what, n, of, side_fill):
+    p = Paper(doc, lay)
+    p.rect(M, M, W - M, H - M, INK, 50)
+    vx0, vx1, vy0, vy1 = M + 4, W - M - SIDE - 8, M + 4, H - M - 14
+    scale = _scale(box, k, vx1 - vx0, vy1 - vy0)
+    vw, vh = vx1 - vx0, vy1 - vy0
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    vp = lay.add_viewport(center=((vx0 + vx1) / 2, (vy0 + vy1) / 2), size=(vw, vh), view_center_point=(cx, cy),
+                          view_height=vh * scale / 10 * k, dxfattribs={"layer": p.layer})
+    vp.dxf.flags = vp.dxf.flags | 16384  # display locked: the scale stays as printed
+    p.rect(vx0, vy0, vx1, vy1, LINE, 13)
+    p.text("%s · קנ״מ 1:%d" % (heading, scale), vx1, H - M - 7, TXT * 1.5)
+    sx0, sx1 = W - M - SIDE, W - M - 3
+    p.line((sx0 - 4, M), (sx0 - 4, H - M), INK, 25)
+    tb = _title(p, sheet, what, scale, n, of, sx0, sx1, M + 3)
+    side_fill(p, sx0, sx1, H - M - 4, tb + 6)
+    return scale
+
+
+def add(doc, place, k, items, sheet):
+    """Layouts for the floor and for each room in sheet["rooms"] (boxes in the elements' units). k = drawing units per cm."""
+    rooms = [r for r in (sheet.get("rooms") or [])[:MAX_SHEETS] if all(isinstance(r.get(a), (int, float)) for a in ("x", "y", "w", "d"))]
+    if not rooms:
+        return 0
+    boxes = []
+    for r in rooms:
+        x0, y0, x1, y1 = _bbox(place, r["x"], r["y"], r["w"], r["d"])
+        pad = max(110.0, 0.35 * max((x1 - x0), (y1 - y0)) / k) * k
+        boxes.append((x0 - pad, y0 - pad, x1 + pad, y1 + pad))
+    whole = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    of, taken = 1 + len(rooms), set()
+    empty = [n for n in doc.layouts.names() if n != "Model" and re.fullmatch(r"Layout\d+", n)
+             and not [e for e in doc.layouts.get(n) if e.dxftype() != "VIEWPORT"]]
+
+    def floor_side(p, x0, x1, top, bottom):
+        rows = [[r.get("name"), r.get("size") or "%d/%d" % (round(r["w"]), round(r["d"])), str(sum(1 for e in items if e.get("room") == r.get("name"))), str(i + 2)]
+                for i, r in enumerate(rooms)]
+        y = p.table(x0, x1, top, ["ממ״ד", "מידות", "רכיבים", "גיליון"], rows, [3, 2, 1.3, 1.3], title="הממ״דים בגיליון")
+        _legend(p, x1, y - TXT * 2)
+
+    pr = sheet.get("project") or {}
+    lay = _new_layout(doc, "OMER כללי", taken)
+    _sheet(doc, lay, sheet, k, whole, "תכנון מעברים בממ״ד · " + str(pr.get("name") or sheet.get("file") or ""), "ריכוז", 1, of, floor_side)
+    for i, (r, box) in enumerate(zip(rooms, boxes)):
+        mine = [e for e in items if e.get("room") == r.get("name")]
+
+        def room_side(p, x0, x1, top, bottom, mine=mine):
+            rows = [[e.get("name") or e.get("code"), e.get("code"), e.get("wall") or "—", _n(e.get("cm")), _n(e.get("h")), _n(e.get("below"))] for e in mine]
+            y = p.table(x0, x1, top, ["רכיב", "קוד", "קיר", "מהפינה", "גובה", "מתחת לתקרה"], rows, [3.2, 2.4, 1.3, 1.4, 1.2, 1.6], h=TXT * 0.92, title="רכיבי הממ״ד")
+            _legend(p, x1, y - TXT * 2)
+
+        size = r.get("size") or "%d/%d" % (round(r["w"]), round(r["d"]))
+        lay = _new_layout(doc, "OMER %s" % r.get("name"), taken)
+        _sheet(doc, lay, sheet, k, box, "%s · %s ס״מ" % (r.get("name"), size), "פרט ממ״ד · %s" % r.get("name"), i + 2, of, room_side)
+    for n in empty:  # an empty "Layout1" the converter left behind goes; an architect's own sheets stay
+        doc.layouts.delete(n)
+    return of
+
+
+def _n(v):
+    if v is None or v == "":
+        return "—"
+    try:
+        return str(round(float(v)))
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def omer_only(doc, ours):
+    """A new drawing with only the elements we drew (ours), at the same coordinates and units: to attach as an XREF.
+    Oren's marks the converter copied from a PDF (OMER-NOTE and the like) stay out: they are his notes, not the plan."""
+    from ezdxf.addons.importer import Importer
+    out = ezdxf.new(doc.dxfversion, setup=False)
+    out.header["$INSUNITS"] = doc.header.get("$INSUNITS", 5)
+    out.header["$MEASUREMENT"] = doc.header.get("$MEASUREMENT", 1)
+    imp = Importer(doc, out)
+    imp.import_entities(ours, out.modelspace())
+    imp.finalize()
+    return out

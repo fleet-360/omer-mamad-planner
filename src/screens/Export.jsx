@@ -17,8 +17,37 @@ export default function Export({ v }) {
           {" "}
           <div style={sx("display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start")}>
             <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:16px")}>
-              {" "}
-              <div style={sx("border:1px solid #DEDCD5;background:#fff;padding:14px;display:flex;flex-direction:column;gap:10px")}>
+              <div data-preview-bar style={sx("display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px")}>
+                <button data-preview onClick={v.makePreview} className="hv-5" disabled={v.preview && v.preview.busy}
+                  style={sx("height:32px;padding:0 14px;background:#fff;border:1px solid #4C6EF5;color:#4C6EF5;font-size:12.5px;cursor:pointer")}>
+                  {v.preview && v.preview.busy ? 'מכין את הגיליונות…' : v.preview && v.preview.src ? (v.preview.stale ? 'התכנון השתנה · רענן תצוגה' : 'רענן תצוגה') : 'הצג את גיליונות ה‑PDF'}
+                </button>
+                {v.preview && v.preview.src ? (
+                  <>
+                    <button data-page-prev onClick={v.preview.prev || undefined} disabled={!v.preview.prev} className="hv-5"
+                      style={sx("height:32px;padding:0 10px;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #DEDCD5;font-size:12px;" + (v.preview.prev ? "cursor:pointer" : "opacity:.4"))}>
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+                      הקודם
+                    </button>
+                    {v.preview.pages.map((p) => (
+                      <button key={p.name} data-page-chip={p.name} onClick={p.go}
+                        style={sx("height:28px;padding:0 10px;font-size:12px;cursor:pointer;border:1px solid " + (p.on ? '#4C6EF5;background:#4C6EF5;color:#fff' : '#DEDCD5;background:#fff;color:#1A1A17'))}>
+                        {p.name}
+                      </button>
+                    ))}
+                    <button data-page-next onClick={v.preview.next || undefined} disabled={!v.preview.next} className="hv-5"
+                      style={sx("height:32px;padding:0 10px;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #DEDCD5;font-size:12px;" + (v.preview.next ? "cursor:pointer" : "opacity:.4"))}>
+                      הבא
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 2L4 6l4 4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+                    </button>
+                  </>
+                ) : null}
+                {v.preview && v.preview.error ? <span style={sx("font-size:12px;color:#C2255C")}>{v.preview.error}</span> : null}
+              </div>
+              {v.preview && v.preview.src ? (
+                <iframe key={v.preview.src} data-preview-pdf src={v.preview.src} title="גיליון ההגשה" style={sx("width:100%;height:620px;border:1px solid #DEDCD5;background:#fff;display:block")} />
+              ) : null}
+              <div style={sx("border:1px solid #DEDCD5;background:#fff;padding:14px;flex-direction:column;gap:10px;display:" + (v.preview && v.preview.src ? "none" : "flex"))}>
                 <div style={sx("border:1.5px solid #1A1A17;padding:10px")}>
                   {" "}
                   {/* direction:ltr: the sheet uses fixed coordinates; under the RTL page, textAnchor="end" would flip to the left edge */}

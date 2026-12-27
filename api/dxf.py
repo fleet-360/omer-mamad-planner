@@ -46,11 +46,18 @@ def build(body):
     with gzip.open(BASE, "rt", encoding="utf-8") as fh:
         doc = ezdxf.read(fh)
     place = lambda e: to_cm(_num(e.get("x"), -50, 1050), _num(e.get("y"), -50, 690))  # noqa: E731
+    before = {e.dxf.handle for e in doc.modelspace()}
     draw(doc, elements, place)
     if body.get("format") == "pdf":
         import sheet
         return sheet.build(doc, place, 1.0, elements, body.get("sheet") or {})
-    for_cad(doc)
+    import cadsheets
+    if body.get("only") == "omer":
+        doc = cadsheets.omer_only(doc, [e for e in doc.modelspace() if e.dxf.handle not in before])
+    else:
+        for_cad(doc)
+        if isinstance(body.get("sheet"), dict) and body["sheet"].get("rooms"):
+            cadsheets.add(doc, place, 1.0, elements, body["sheet"])
     out = io.StringIO()
     doc.write(out)
     return out.getvalue().encode("utf-8")

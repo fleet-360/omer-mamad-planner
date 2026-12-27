@@ -251,10 +251,11 @@ router.post('/uploads/:id/dxf', wrap(async (req, res) => {
   const row = await ownUpload(req);
   if (!row) return bad(res, 'not found', 404);
   if (!row.plan?.done) return bad(res, 'קודם צריך לאשר את הממ״דים בתוכנית', 409);
-  const elements = req.body?.elements, pdf = req.body?.format === 'pdf';
+  const elements = req.body?.elements, pdf = req.body?.format === 'pdf', only = req.body?.only === 'omer';
   if (!Array.isArray(elements) || !elements.length || elements.length > 500) return bad(res, 'נתוני ההצבה לא תקינים');
   const sheet = req.body?.sheet && typeof req.body.sheet === 'object' ? req.body.sheet : {};
-  const out = await exportDxf(row.storedAs, row.detected.scale, pdf ? { items: elements, format: 'pdf', sheet } : elements, row.detected.page);
+  // a DXF/DWG gets print sheets from the same sheet data (api/cadsheets.py); only = the OMER layers alone, for an XREF
+  const out = await exportDxf(row.storedAs, row.detected.scale, { items: elements, format: pdf ? 'pdf' : 'dxf', sheet, ...(only ? { only: 'omer' } : {}) }, row.detected.page);
   if (req.body?.format === 'dwg') {
     return res.set({ 'Content-Type': 'application/acad', 'Content-Disposition': 'attachment; filename="OMER-PLAN.dwg"' }).send(await dxfToDwg(out));
   }
