@@ -35,6 +35,10 @@ assert.deepEqual(fails([at('cable', 'S', 200), at('vent_out', 'S', 285), at('cab
 assert.deepEqual(fails([at('vent_in', 'N', 40), at('vent_out', 'W', 100)], only), ['inout']);
 assert.deepEqual(fails([at('vent_in', 'N', 40), at('vent_out', 'N', 350)], only), ['inout']);
 assert.deepEqual(fails([{ t: 'cable', x: 860, y: 210 }], only), ['wall']);
+// a pipe behind the Omer unit (110 cm from its pipe towards the corner): blocked, from the unit's size, not from a regulation
+assert.deepEqual(fails([at('omer', 'W', 156), at('vent_out', 'W', 230)], only), ['body']);
+assert.deepEqual(check(A, [at('omer', 'W', 156), at('vent_out', 'W', 230)], only).find(c => c.rule === 'body').tags, ['אורנים · התקן עומר']);
+assert.deepEqual(fails([at('omer', 'W', 156), at('vent_out', 'W', 100)], only), []); // beside it, 56 from its pipe
 assert.deepEqual(fails([], { needs: ['cable'] }), ['missing']);
 // Omer 20-24 cm from a corner warns (regulation 214(a)(5): 15 from the sleeve's edge; the guide: 25), under 20 blocks; on an outside wall it warns
 assert.deepEqual([fails([at('omer', 'S', 360)], only), warns([at('omer', 'S', 360)], only)], [[], ['corner']]);

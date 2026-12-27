@@ -18,6 +18,8 @@ export const RULES = {
   omerWarn: 20,                 // regulation 214(a)(5): 15 cm from the sleeve's edge, about 20 to the axis of the Ø110 sleeve;
                                 // the guide asks 25 to the axis. 20-24 warns with both sources, under 20 blocks
   omerBody: 115,                // the unit is about 110 long: from a corner to its pipe, with the unit in between
+  omerUnit: 110,                // the unit along the wall, from its pipe towards the corner (src/app/symbols.js draws the same)
+  sleeve: { vent_in: 11, vent_out: 11, omer: 11, cable: 12, ac8: 20 }, // cm across, from catalog.js dim
   omerDrop: 38,                 // Oren's usual H: 38 cm under the ceiling
   snap: 40, onWall: 6,
 };
@@ -42,7 +44,7 @@ const NAME = { vent_in: 'צינור כניסת אוויר 4״', vent_out: 'צי�
 const OPENING = { door: 'מהדלת', window: 'מפתח החלון', pocket: 'מכיס החלון' };
 const TITLE = {
   missing: 'רכיבים נדרשים', wall: 'מיקום על קיר הממ״ד', height: 'גובה הרכיב', corner: 'מרחק מקיר ניצב', opening: 'מרחק מדלת ומחלון',
-  between: 'מרחק בין רכיבים', inout: 'כניסת אוויר מול שחרור אוויר', inner: 'סוג הקיר', wet: 'חדר רטוב', overdoor: 'צינור אוורור מעל הדלת', leaf: 'רכיב מאחורי דלת פתוחה',
+  between: 'מרחק בין רכיבים', body: 'גוף התקן העומר', inout: 'כניסת אוויר מול שחרור אוויר', inner: 'סוג הקיר', wet: 'חדר רטוב', overdoor: 'צינור אוורור מעל הדלת', leaf: 'רכיב מאחורי דלת פתוחה',
 };
 // Where each rule comes from. The guide = Home Front Command, architectural design guide for protected spaces,
 // Sept 2024 (the binding version; the licensing system still shows May 2022). Read in the project's Notion knowledge
@@ -54,12 +56,14 @@ export const SOURCE = {
   wet: 'מפרט חדרים רטובים במרחבים מוגנים 5/2026 · סעיפים 4.2.2, 4.7.2 · איור 3', shared: 'תקנות ההתגוננות האזרחית 253א–ב, 254 · ' + GUIDE + ' · 6.1.2',
   inner: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', overdoor: GUIDE + ' · טבלה 4 · הנחיית אורנים', leaf: GUIDE + ' · סעיף 6.3',
   sprinkler: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', product: 'רשימת המוצרים המאושרים 06/2026',
+  // not in the guide nor in the specification: the unit stands on the wall's inner face and covers what passes behind it
+  body: 'מידות התקן עומר (אורנים) · כ‑110 ס״מ לאורך הקיר',
 };
 /** Who set a rule, in a word or two, read off its source: shown as tags before each warning (src/ui/Tags.jsx). */
 const AUTHORITY = [
   [/אוגדן פיקוד העורף|הנחיית אוורור|מפרט חדרים רטובים/, 'פיקוד העורף'],
   [/תקנה|תקנות ההתגוננות/, 'תקנות ההתגוננות'],
-  [/הנחיית אורנים/, 'אורנים · התקן עומר'],
+  [/הנחיית אורנים|מידות התקן עומר/, 'אורנים · התקן עומר'],
   [/רשימת המוצרים/, 'מוצרים מאושרים'],
 ];
 export function tagsOf(issue) {
@@ -73,7 +77,7 @@ const tag = o => ({ ...o, tags: tagsOf(o) });
 export const OREN = 'הנחיית אורנים';
 const PASS = {
   missing: 'כל הרכיבים הנדרשים הוצבו.', wall: 'כל הרכיבים על קירות הממ״ד.', height: 'הגבהים המוצעים בתחום המותר.', corner: 'כל המרחקים בתחום המותר.',
-  opening: 'כל הרכיבים במרחק הנדרש.', between: 'כל המרחקים בתחום המותר.', inout: 'על קירות נפרדים ובמרחק 2 מ׳ לפחות.', inner: 'המיזוג והכבילה על קיר פנימי.',
+  opening: 'כל הרכיבים במרחק הנדרש.', between: 'כל המרחקים בתחום המותר.', body: 'אין צינור או מעבר מאחורי גוף התקן העומר.', inout: 'על קירות נפרדים ובמרחק 2 מ׳ לפחות.', inner: 'המיזוג והכבילה על קיר פנימי.',
 };
 
 const wallLen = (room, wall) => (wall === 'N' || wall === 'S' ? room.w : room.d);
@@ -158,6 +162,15 @@ export function measure(room, el, ceiling = DEFAULT_CEILING) {
 }
 
 const pipes = el => (el.t === 'ac8' ? [el.s - RULES.between8 / 2, el.s + RULES.between8 / 2] : [el.s]);
+/** The stretch of wall the Omer unit covers, cm along the wall: from its pipe towards the corner its distance is measured
+ * from, or the other way when there is no room for it there (as src/app/symbols.js draws it). */
+export function omerBody(room, om) {
+  const p = partAt(room, om.wall, om.s), ends = [[p.real[0], p.a], [p.real[1], p.b]].filter(e => e[0]).map(e => e[1]);
+  const s0 = (ends.length ? ends : [p.a, p.b]).sort((a, b) => Math.abs(a - om.s) - Math.abs(b - om.s))[0];
+  let dir = Math.sign(s0 - om.s) || 1;
+  if (Math.abs(om.s - s0) < RULES.omerUnit - 0.5) dir = -dir;
+  return dir > 0 ? [om.s, om.s + RULES.omerUnit] : [om.s - RULES.omerUnit, om.s];
+}
 
 /** Everything wrong with one placed element: [{rule, level: -1 blocks | 0 warns, text}]. */
 function problems(room, el, others, ceiling) {
@@ -187,6 +200,13 @@ function problems(room, el, others, ceiling) {
     const dh = Math.hypot(h - heightOf(o.t, ceiling, room), part.deep - partAt(room, o.wall, o.s).deep);
     const d = Math.min(...pipes(el).flatMap(a => pipes(o).map(b => Math.hypot(a - b, dh))));
     if (d < K.between - 0.5) add('between', -1, `${name}: ${r(d)} ס״מ מ${/^\d/.test(NAME[o.t]) ? '-' : ''}${NAME[o.t]}, נדרש לפחות ${K.between}`);
+    // a sleeve behind the Omer unit: the unit covers its opening in the room (whichever of the two is checked)
+    const [om, sl] = el.t === 'omer' ? [el, o] : o.t === 'omer' ? [o, el] : [];
+    if (om && sl.t !== 'omer' && partAt(room, sl.wall, sl.s).a === partAt(room, om.wall, om.s).a) {
+      const [lo, hi] = omerBody(room, om), half = (RULES.sleeve[sl.t] || 11) / 2;
+      if (pipes(sl).some(s => s > lo - half && s < hi + half))
+        add('body', -1, `${NAME[sl.t]}: עובר מאחורי גוף התקן העומר, שתופס כ‑${RULES.omerUnit} ס״מ לאורך הקיר מצינור העומר`);
+    }
   }
   if (pipes(el).some(s => isExt(room, el.wall, s))) {
     if (el.t === 'omer') add('inner', 0, `${name}: מאושר לקיר פנימי בלבד. על קיר חוץ מותר רק דגם SA-3, שמאושר לקיר חוץ`);
@@ -249,7 +269,8 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
   for (const a of on.filter(e => e.t === 'vent_in')) for (const b of on.filter(e => e.t === 'vent_out')) bad.push(...pairProblems(room, a, b));
   const failed = new Set(bad.map(b => b.rule));
   const passed = Object.keys(PASS).filter(k => !failed.has(k) && (on.length || k === 'missing')
-    && (k !== 'inout' || (on.some(e => e.t === 'vent_in') && on.some(e => e.t === 'vent_out'))));
+    && (k !== 'inout' || (on.some(e => e.t === 'vent_in') && on.some(e => e.t === 'vent_out')))
+    && (k !== 'body' || (on.some(e => e.t === 'omer') && on.some(e => e.t !== 'omer'))));
   const shared = room.kind === 'mamak' || room.kind === 'mamam', src = rule => (shared && ['height', 'corner', 'between', 'missing'].includes(rule) ? SOURCE.shared : SOURCE[rule]);
   return [...bad.map(b => tag({ title: TITLE[b.rule], source: src(b.rule), ...b })), ...passed.map(rule => tag({ rule, level: 1, title: TITLE[rule], text: PASS[rule], source: src(rule) }))]
     .sort((a, b) => a.level - b.level);

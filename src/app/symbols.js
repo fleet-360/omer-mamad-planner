@@ -4,9 +4,9 @@
 // Pure functions, no React. Self-check: node src/app/symbols.check.js
 import { nearest, toPlan, measure, RULES } from './rules.js';
 
-const UNIT = 110;  // the Omer unit along the wall, cm, as Oren draws it; its pipe at one end (RULES.omerBody)
+const UNIT = RULES.omerUnit;  // the Omer unit along the wall, cm, as Oren draws it; its pipe at one end (rules.js omerBody)
 const DEPTH = 20;  // the unit off the wall, cm
-const SLEEVE = { vent_in: 11, vent_out: 11, omer: 11, cable: 12, ac8: 20 }; // cm across, from catalog.js dim
+const SLEEVE = RULES.sleeve; // cm across, from catalog.js dim
 const AXES = { N: [[1, 0], [0, 1]], S: [[1, 0], [0, -1]], W: [[0, 1], [1, 0]], E: [[0, 1], [-1, 0]] }; // along, into the room
 
 /** Short names for the notes, in the words used on the plans ("צ.א 4״ שחרור אויר", "מעבר כבילה H=2.25"). */
