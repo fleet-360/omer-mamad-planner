@@ -257,6 +257,11 @@ def build(doc, place, k, items, sheet):
         if walls.get(r.get("name")):
             _elev_page(out, sheet, walls[r.get("name")], 3 + per * i, of)
     out.set_metadata({"title": "תכנון מעברים בממ״ד · " + str((sheet.get("project") or {}).get("name") or sheet.get("file") or ""), "creator": "התקן עומר", "producer": "PyMuPDF"})
+    # each label page and HTML box embeds Rubik again: one subset of each font for the whole file (~1 MB less on 5 rooms)
+    try:
+        out.subset_fonts()
+    except Exception as ex:  # an older PyMuPDF: the file is only bigger
+        print(f"[sheet] subset_fonts: {ex}", file=__import__("sys").stderr)
     data = out.tobytes(garbage=3, deflate=True)
     print(f"[sheet] {len(rooms)} rooms, {len(data) // 1024} KB, {time.time() - t:.1f}s", file=__import__("sys").stderr)
     return data

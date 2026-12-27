@@ -71,7 +71,7 @@ export default class OmerApp extends React.Component {
     apt:{A:'idle', B:'idle'},
     scene:DEMO, sceneNote:'', saved:'', plans:JSON.parse(stored('omer-plans') || '[]'), // the plan on the drawing screen; the uploaded plans whose rooms are approved
     layer:'all', preview:null, inner:{}, exportDone:false, formats:{dxf:true, dwg:true, omer:true, pdf:true}, dwgOk:false, exportedAs:'', exportRev:0,
-    settings:{autoSpr:true, keepLayers:true, mm:true, layerPrefix:stored('omer-layer-prefix') || 'OMER-'},
+    settings:{autoSpr:true, keepLayers:true, mm:true, layerPrefix:(() => { try { return localStorage.getItem('omer-layer-prefix') || 'OMER-'; } catch(e) { return 'OMER-'; } })()},
     // ---- חיבור לשרת (לא משנה את הנראות)
     loginEmail:'office@arch-studio.co.il', loginPass:'123456789',
     uploads:[], uploadError:'', user:readUser(),
@@ -432,7 +432,7 @@ export default class OmerApp extends React.Component {
     if(!chosen.length) return this.setState({exportError:'יש לבחור לפחות פורמט אחד'});
     const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
     const sheet = {...this.sheetOf(keys, rows, rev), ...this.revSheet(rev, elements)}, cad = dwgOk ? 'dwg' : 'dxf';
-    const want = {elements, rooms:sheetRooms(scene, keys).map(r => r.name), prefix:this.state.settings.layerPrefix || 'OMER-', elev:!!(sheet.elev && sheet.elev.length)};
+    const want = {elements, rooms:sheetRooms(scene, keys).map(r => r.name), prefix:this.layerPrefix(), elev:!!(sheet.elev && sheet.elev.length)};
     const entry = fmt => { const ext = fmt === 'omer' ? cad : fmt; return {fmt, ext, name:this.fileBase(rev, fmt === 'omer' ? 'XREF' : '') + '.' + ext, state:'wait', info:'', problems:[], error:''}; };
     const job = retry ? {...old, files:old.files.map(f => f.fmt === only ? entry(only) : f)} : {rev, t0:Date.now(), files:chosen.map(entry)};
     this.setState({exporting:true, exportError:'', job, outSaved:null, now:Date.now()});
@@ -447,7 +447,7 @@ export default class OmerApp extends React.Component {
       set(fmt, {state:'make', t0:Date.now()});
       try {
         // the OMER layers alone (an XREF for the architect's own drawing) come as DWG where the server makes DWG
-        const layers = this.state.settings.layerPrefix || 'OMER-';
+        const layers = this.layerPrefix();
         const body = fmt === 'omer' ? {elements, format:cad, only:'omer', layers} : {elements, format:fmt, sheet, layers};
         const pv = this.state.preview, ready = fmt === 'pdf' && pv && pv.blob && pv.sig === this.previewSig(rev);
         const blob = ready ? pv.blob : scene.id ? await api.exports.plan(scene.id, body) : await api.exports.dxf(body);
@@ -491,6 +491,8 @@ export default class OmerApp extends React.Component {
     }
   }
   /** The elements of the last export of this plan, kept on this computer, to say what changed in the next one. */
+  /** The layer prefix the files are made with: the one in the settings when it is a valid one, else OMER-. */
+  layerPrefix(){ const p = String(this.state.settings.layerPrefix || '').trim(); return /^[A-Za-z0-9_-]{1,16}$/.test(p) ? p : 'OMER-'; }
   lastExport(){
     try { return JSON.parse(localStorage.getItem('omer-exports') || '{}')[this.state.scene.id || 'demo'] || null; } catch(e) { return null; }
   }
@@ -1626,7 +1628,7 @@ export default class OmerApp extends React.Component {
           {label:'הוסף ספרינקלר כברירת מחדל', desc:'כאשר לא צוין אחרת בשלב הבסיס', isToggle:true, key:'autoSpr'},
           {label:'תחילית לשמות השכבות', desc:'לפי תקן השכבות של המשרד: OMER-UNIT יופק כ‑'+(S.settings.layerPrefix || 'OMER-')+'UNIT. אותיות לטיניות, ספרות, ‑ ו‑_ בלבד',
             isInput:true, value:S.settings.layerPrefix || 'OMER-', field:'layerPrefix', bad:!/^[A-Za-z0-9_-]{1,16}$/.test(S.settings.layerPrefix || 'OMER-'),
-            set:e => { const v = e.target.value.trim(); if(/^[A-Za-z0-9_-]{1,16}$/.test(v)) store('omer-layer-prefix', v); this.setState(s => ({settings:{...s.settings, layerPrefix:v}})); }}
+            set:e => { const v = e.target.value.trim(); if(/^[A-Za-z0-9_-]{1,16}$/.test(v)) try { localStorage.setItem('omer-layer-prefix', v); } catch(e2) {} this.setState(s => ({settings:{...s.settings, layerPrefix:v}})); }}
         ]}
       ].map(g => ({...g, rows:g.rows.map(r => {
         const on = r.key ? S.settings[r.key] : false;

@@ -66,7 +66,7 @@ export function judge(kind, facts, want) {
   els.forEach(e => { byCode[e.code] = byCode[e.code] || { n: 0, name: e.name }; byCode[e.code].n++; });
   let found = 0;
   Object.entries(byCode).forEach(([code, { n, name }]) => {
-    const got = facts.labels[LAYER(code, want.prefix)] || 0;
+    const want1 = LAYER(code, want.prefix).toUpperCase(), got = Object.entries(facts.labels).filter(([l]) => l.toUpperCase() === want1).reduce((n, [, c]) => n + c, 0);
     found += Math.min(got, n);
     if (got < n) problems.push(`${name || code}: ${got} מתוך ${n} בשרטוט`);
   });
