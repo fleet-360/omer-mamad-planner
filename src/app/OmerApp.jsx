@@ -778,7 +778,7 @@ export default class OmerApp extends React.Component {
       const ms = measure(SC.rooms[dragged.apt], dragged, ceilingNow), iss = issuesOf[dragged.id] || [], worst = iss.find(i => i.level < 0) || iss[0];
       return {
         head:meta(dragged.t).name + (ms.cm != null && dragged.t !== 'sprinkler' ? ' · ' + ms.cm + ' ס״מ מהפינה' : ''),
-        why:worst ? worst.text.replace(/^[^:]*:\s*/, '') : '', level:worst ? worst.level : 1,
+        why:worst ? (worst.text.startsWith(meta(dragged.t).name + ': ') ? worst.text.slice(meta(dragged.t).name.length + 2) : worst.text) : '', level:worst ? worst.level : 1,
         style:'position:fixed;left:'+(S.dragXY.x + 18)+'px;top:'+(S.dragXY.y + 18)+'px;z-index:80;pointer-events:none;max-width:300px;background:#fff;border:1px solid '+(!worst ? '#2F9E44' : worst.level < 0 ? '#E03131' : '#E8590C')+';padding:6px 9px;font-size:12px;line-height:1.45;box-shadow:0 4px 14px rgba(0,0,0,.12)'
       };
     })() : null;

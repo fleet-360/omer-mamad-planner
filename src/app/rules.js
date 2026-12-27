@@ -156,8 +156,8 @@ function problems(room, el, others, ceiling) {
   const [min, max] = K.corner[el.t], gap = Math.min(...pipes(el).map(s => Math.min(s - part.a, part.b - s)));
   const far = Math.min(...pipes(el).flatMap(s => [part.real[0] ? s - part.a : Infinity, part.real[1] ? part.b - s : Infinity]));
   if (gap < min - 0.5 && el.t === 'omer' && gap >= K.omerWarn - 0.5) add('corner', 0, `${name}: ${r(gap)} ס״מ מהפינה. תקנה 214(א)(5) מתירה מ-20 לציר (15 מדופן השרוול), האוגדן דורש ${min}`);
-  else if (gap < min - 0.5) add('corner', -1, `${name}: ${r(gap)} ס״מ, נדרש לפחות ${el.t === 'omer' ? K.omerWarn + ' (תקנה 214(א)(5))' : min}`);
-  else if (far > max + 0.5) add('corner', -1, `${name}: ${r(far)} ס״מ, מותר עד ${max}`);
+  else if (gap < min - 0.5) add('corner', -1, `${name}: ${r(gap)} ס״מ מפינת הקיר, נדרש לפחות ${el.t === 'omer' ? K.omerWarn + ' (תקנה 214(א)(5))' : min}`);
+  else if (far > max + 0.5) add('corner', -1, `${name}: ${r(far)} ס״מ מפינת הקיר, מותר עד ${max}`);
 
   for (const o of w.openings || []) {
     const need = K.opening[o.type];
@@ -172,7 +172,7 @@ function problems(room, el, others, ceiling) {
     if (o.wall !== el.wall) continue;
     const dh = Math.hypot(h - heightOf(o.t, ceiling, room), part.deep - partAt(room, o.wall, o.s).deep);
     const d = Math.min(...pipes(el).flatMap(a => pipes(o).map(b => Math.hypot(a - b, dh))));
-    if (d < K.between - 0.5) add('between', -1, `${name} · ${NAME[o.t]}: ${r(d)} ס״מ, נדרש לפחות ${K.between}`);
+    if (d < K.between - 0.5) add('between', -1, `${name}: ${r(d)} ס״מ מ${/^\d/.test(NAME[o.t]) ? '-' : ''}${NAME[o.t]}, נדרש לפחות ${K.between}`);
   }
   if (pipes(el).some(s => isExt(room, el.wall, s))) {
     if (el.t === 'omer') add('inner', 0, `${name}: מאושר לקיר פנימי בלבד. על קיר חוץ מותר רק דגם SA-3, שמאושר לקיר חוץ`);

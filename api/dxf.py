@@ -67,7 +67,9 @@ def logical(text):
     if not HEB.search(text):
         return text
     rev = text[::-1].translate(MIRROR)
-    return LTR_RUN.sub(lambda m: m.group(0)[::-1], rev)
+    out = LTR_RUN.sub(lambda m: m.group(0)[::-1], rev)
+    # a room's short name, 'ח.' (room), comes off the PDF with its point in front: '. ח שינה2' -> 'ח. שינה2'
+    return re.sub(r"^\s*\.\s*([\u0590-\u05FF])\s+", r"\1. ", out)
 
 
 def for_cad(doc):
@@ -77,12 +79,46 @@ def for_cad(doc):
     if "PLAN-TEXT" not in doc.layers:
         return
     doc.layers.get("PLAN-TEXT").color = 250
+    msp = doc.modelspace()
+    _join_lines(msp)
     # the plan's texts, and Oren's notes the converter copied from the PDF (OMER-NOTE): each paragraph on its own
-    for e in doc.modelspace().query('TEXT MTEXT[layer=="PLAN-TEXT" | layer=="OMER-NOTE"]'):
+    for e in msp.query('TEXT MTEXT[layer=="PLAN-TEXT" | layer=="OMER-NOTE"]'):
         if e.dxftype() == "TEXT":
             e.dxf.text = logical(e.dxf.text)
         else:
             e.text = "\\P".join(logical(t) for t in e.text.split("\\P"))
+    # texts and the OMER layers drawn over the wall fills, whatever order the converter wrote them in
+    top = [e.dxf.handle for e in msp if e.dxf.layer == "PLAN-TEXT" or e.dxf.layer.startswith("OMER")]
+    last = max(int(e.dxf.handle, 16) for e in msp) + 1
+    msp.set_redraw_order((h, "%X" % (last + i)) for i, h in enumerate(top))
+
+
+def _join_lines(msp):
+    """The PDF converter writes a line of text as several pieces (\'2הניש\', \' . ח\'), each where the PDF drew it. Once
+    AutoCAD lays Hebrew out right to left the pieces fall on one another; one text per line, from its left end, does not."""
+    pieces = {}
+    for e in msp.query('TEXT[layer=="PLAN-TEXT"]'):
+        r, h = round(e.dxf.get("rotation", 0) or 0) % 360, e.dxf.height
+        a = math.radians(r)
+        ux, uy = math.cos(a), math.sin(a)
+        x, y = e.dxf.insert.x, e.dxf.insert.y
+        pieces.setdefault((r, round(h, 1)), []).append((x * ux + y * uy, -x * uy + y * ux, e))  # along and across the line
+    for (r, h), items in pieces.items():
+        items.sort(key=lambda t: (round(t[1] / (h * 0.3)), t[0]))
+        line = []
+        for it in items + [None]:
+            if line and (it is None or abs(it[1] - line[-1][1]) > h * 0.3 or it[0] - (line[-1][0] + len(line[-1][2].dxf.text) * h * 0.62) > h * 0.8):
+                if len(line) > 1 and any(HEB.search(t[2].dxf.text) for t in line):
+                    first = line[0][2]
+                    joined = ""
+                    for t in line:  # left to right, as drawn: logical() reorders it; a space where two pieces meet
+                        joined += t[2].dxf.text if not joined or joined[-1] == " " or t[2].dxf.text[:1] == " " else " " + t[2].dxf.text
+                    first.dxf.text = re.sub(" {2,}", " ", joined).strip()
+                    for t in line[1:]:
+                        msp.delete_entity(t[2])
+                line = []
+            if it is not None:
+                line.append(it)
 
 
 def check(elements):
@@ -228,7 +264,7 @@ def draw(doc, elements, place, k=1.0):
         msp.add_line((cx, cy), (ex, ey), dxfattribs=attr)
         mt = msp.add_mtext("\\P".join(lines), dxfattribs={**attr, "char_height": TH, "attachment_point": 5, "style": _style(doc)})
         mt.set_location((x, y))
-        mt.set_bg_color("canvas", scale=1.3)  # masks the drawing under it, so the label reads on any background
+        mt.set_bg_color((255, 255, 255), scale=1.3)  # white behind it: the drawing under it does not show through
 
 
 class handler(BaseHTTPRequestHandler):
