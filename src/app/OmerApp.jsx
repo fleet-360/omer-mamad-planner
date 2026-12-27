@@ -1489,6 +1489,11 @@ export default class OmerApp extends React.Component {
         go:() => this.set('layer', k)
       })),
       undo:() => this.undo(), canUndo:!!(this._hist && this._hist.length),
+      // the issue on show, named over the drawing: each step of "next issue" changes it, also when the view stays put
+      issueCallout:(() => { const c = checkRows.find(r => r.current); if(!c || dragging) return null;
+        const i = openRows.findIndex(r => r.key === c.key);
+        return {key:c.key + '|' + (S.issueAt || 0), n:i >= 0 ? (i + 1) + ' מתוך ' + openRows.length : '', title:c.title, text:c.desc, apt:c.apt, block:c.ok < 0,
+          where:c.ids.length ? 'מסומן במסגרת כתומה בשרטוט' : 'נוגע לממ״ד כולו: הממ״ד מסומן בשרטוט', close:() => this.setState({issueKey:null})}; })(),
       // an issue of the whole room (no element of its own): the room itself blinks
       issueRooms:(() => { const c = checkRows.find(r => r.current); return c && !c.ids.length && !dragging ? c.rooms.filter(a => SC.boxes && SC.boxes[a]).map(a => { const z = SC.boxes[a];
         return {key:a + '|' + (S.issueAt || 0), style:'position:absolute;'+pct(z)+';width:'+(z.w/10)+'%;height:'+(z.h/SC.h*100)+'%;border:3px solid '+(c.ok < 0 ? '#C2255C' : '#E8590C')+';background:'+(c.ok < 0 ? 'rgba(194,37,92,.10)' : 'rgba(232,89,12,.10)')+';animation:roomBlink .55s ease-in-out 4 alternate;pointer-events:none;z-index:9'}; }) : []; })(),

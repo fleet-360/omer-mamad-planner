@@ -76,6 +76,18 @@ export default function Canvas({ v }) {
         </div>
         <div style={sx("flex:1;display:flex;min-height:0;position:relative")}>
           <WheelDiv onPointerDown={v.onCanvasDown} style={sx(v.canvasWrapStyle)} onWheelNP={v.onWheel}>
+            {v.issueCallout ? (
+              <div key={v.issueCallout.key} data-issue-callout onPointerDown={e => e.stopPropagation()}
+                style={sx("position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:31;max-width:560px;background:#fff;border:1px solid " + (v.issueCallout.block ? "#C2255C" : "#E8590C") + ";border-right:5px solid " + (v.issueCallout.block ? "#C2255C" : "#E8590C") + ";box-shadow:0 6px 20px rgba(0,0,0,.14);padding:9px 12px;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .25s ease-out")}>
+                <div style={sx("flex:1;min-width:0")}>
+                  <div style={sx("font-size:11px;font-weight:600;color:" + (v.issueCallout.block ? "#C2255C" : "#E8590C"))}>{(v.issueCallout.block ? 'חוסם' : 'אזהרה') + (v.issueCallout.n ? ' · בעיה ' + v.issueCallout.n : '') + (v.issueCallout.apt ? ' · ' + v.issueCallout.apt : '')}</div>
+                  <div style={sx("font-size:13.5px;font-weight:600;margin-top:2px")}>{v.issueCallout.title}</div>
+                  <div style={sx("font-size:12px;color:#4A4943;margin-top:2px;line-height:1.45")}>{v.issueCallout.text}</div>
+                  <div style={sx("font-size:11px;color:#8C8A82;margin-top:3px")}>{v.issueCallout.where}</div>
+                </div>
+                <button onClick={v.issueCallout.close} aria-label="סגור" style={sx("border:none;background:none;cursor:pointer;font-size:16px;color:#8C8A82;line-height:1;padding:0 2px")}>×</button>
+              </div>
+            ) : null}
             {v.measureHint ? <div data-measure-hint style={sx("position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:30;background:#1A1A17;color:#fff;font-size:12px;padding:6px 12px;pointer-events:none;white-space:nowrap")}>{v.measureHint}</div> : null}
             {" "}
             <div style={sx("position:absolute;inset:0;background-image:linear-gradient(#EAE8E1 1px,transparent 1px),linear-gradient(90deg,#EAE8E1 1px,transparent 1px);background-size:24px 24px;opacity:.55")} />
