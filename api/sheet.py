@@ -153,7 +153,7 @@ def _summary(out, sheet, items, pages, rooms):
               "קו מידה: מהפינה הקרובה למרכז הרכיב, מפני הבטון · H: גובה המרכז מפני הריצוף; בעומר גם המרחק מתחתית התקרה. "
               "רכיב באדום מפר כלל, בכתום אזהרה.</p>")
     used = _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), listing + legend + _revs(sheet))
-    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "ריכוז ודוח תאימות", n=1, of=1 + len(pages))
+    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "ריכוז ודוח תאימות", n=1, of=max(pages.values(), default=1) + (1 if sheet.get("elev") else 0))
 
 
 def _room_page(out, sheet, room, items, src, at, n, of):
@@ -180,6 +180,60 @@ def _room_page(out, sheet, room, items, src, at, n, of):
     _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "פרט ממ״ד · " + str(room.get("name")), scale, n, of)
 
 
+MM = 72 / 25.4
+_HEB = re.compile(r"[\u0590-\u05FF]")
+COLORS = {"wall": (0.1, 0.1, 0.09), "thin": (0.35, 0.34, 0.32), "grey": (0.55, 0.54, 0.51), "open": (0.35, 0.34, 0.32), "dim": (0.3, 0.3, 0.3),
+          "el": (0.2, 0.33, 0.85), "omer": (0.2, 0.33, 0.85), "head": (0.1, 0.1, 0.09)}
+WIDTHS = {"wall": 1.6, "thin": 0.45, "grey": 0.45, "open": 0.7, "dim": 0.35, "el": 0.9, "omer": 0.6}
+
+
+_FONT_DIR = Path(__file__).parent / "_data" / "fonts"
+_ELEV_FONTS = (fitz.Font(fontfile=str(_FONT_DIR / "Rubik-400.ttf")), fitz.Font(fontfile=str(_FONT_DIR / "Rubik-600.ttf")))
+
+
+def _visual(text):
+    """Hebrew as PDF text wants it, in display order: the same turn api/dxf.py logical() makes the other way."""
+    import dxf
+    return dxf.logical(text)
+
+
+def _elev_page(out, sheet, room, n, of):
+    """The room's four walls seen from inside (api/elev.py), on the left of the page; the title block on the right."""
+    import elev
+    page = out.new_page(width=A3.width, height=A3.height)
+    _frame(page)
+    page.insert_font(fontname="rubik", fontfile=str(_FONT_DIR / "Rubik-400.ttf"))
+    page.insert_font(fontname="rubik-b", fontfile=str(_FONT_DIR / "Rubik-600.ttf"))
+    x1 = (A3.width - M - SIDE - 16) / MM
+    scale, shapes = elev.shapes(room, M / MM, M / MM, x1, (A3.height - M - 22) / MM, 3.0)
+    Y = lambda y: A3.height - y * MM  # noqa: E731  mm, y up -> pt, y down
+    for s in shapes:
+        if s[0] == "line":
+            page.draw_line(fitz.Point(s[1][0] * MM, Y(s[1][1])), fitz.Point(s[2][0] * MM, Y(s[2][1])), color=COLORS.get(s[3]), width=WIDTHS.get(s[3], 0.5))
+        elif s[0] == "circle":
+            page.draw_circle(fitz.Point(s[1][0] * MM, Y(s[1][1])), s[2] * MM, color=COLORS["el"], fill=(1, 1, 1), width=0.9)
+        else:
+            text, (x, y), h, align, kind = s[1], s[2], s[3], s[4], s[5]
+            size = h * MM * 1.15
+            # one embedded font for every label: an HTML box per label would embed the font each time
+            bold = kind == "head"
+            font = _ELEV_FONTS[1 if bold else 0]
+            if not _HEB.search(text):
+                font = None
+            shown = _visual(text) if font else text
+            tw = (font.text_length(shown, fontsize=size) if font else fitz.get_text_length(shown, fontname="helv", fontsize=size))
+            left = x * MM - (tw / 2 if align == "c" else tw if align == "r" else 0)
+            page.insert_text(fitz.Point(left, Y(y) + size * 0.35), shown, fontname=("rubik-b" if bold else "rubik") if font else "helv", fontsize=size,
+                             color=COLORS.get(kind, COLORS["thin"]))
+    _box(page, fitz.Rect(M, M, A3.width - M - SIDE - 16, M + 20), f"<h1>פריסות קירות · {_esc(room.get('room'))} · קנ״מ 1:{scale}</h1>")
+    side = fitz.Rect(A3.width - M - SIDE, M, A3.width - M, A3.height - M)
+    legend = ("<h2>פריסות</h2><p>כל קיר כפי שהוא נראה מתוך הממ״ד. עיגול: צינור בקוטרו, עם הקוד והגובה של מרכזו מפני הריצוף. "
+              "המספר מתחת לרצפה: המרחק מקצה הקיר השמאלי, בס״מ. מלבן מקווקו: גוף התקן העומר.</p>"
+              f"<p class='warn'>{_esc('לבדיקה: גיליון הפריסות נוסף לנוחות האדריכל, ועוד לא אומת מול דרישות ההגשה. גובה אדן החלון אינו נקרא מהשרטוט ומסומן בקו מקווקו (90 ס״מ).')}</p>")
+    _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), legend + _revs(sheet))
+    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "פריסות קירות · " + str(room.get("room")), scale, n, of)
+
+
 def build(doc, place, k, items, sheet):
     """-> PDF bytes. k = drawing units per cm."""
     t = time.time()
@@ -192,10 +246,16 @@ def build(doc, place, k, items, sheet):
     src, at_units = _plan_pdf(doc, 1 / k)
     at = lambda x, y: at_units(x * k, y * k)  # noqa: E731  cm -> points on the rendered page
     out = fitz.open()
-    pages = {r.get("id"): i + 2 for i, r in enumerate(rooms)}
+    import elev
+    walls = {e["room"]: e for e in elev.clean(sheet.get("elev"))}
+    per = 2 if walls else 1  # with elevations, each room has two pages: its plan, then its walls
+    pages = {r.get("id"): 2 + per * i for i, r in enumerate(rooms)}
+    of = 1 + per * len(rooms)
     _summary(out, sheet, items, pages, rooms)
     for i, r in enumerate(rooms):
-        _room_page(out, sheet, r, items, src, at, i + 2, 1 + len(rooms))
+        _room_page(out, sheet, r, items, src, at, 2 + per * i, of)
+        if walls.get(r.get("name")):
+            _elev_page(out, sheet, walls[r.get("name")], 3 + per * i, of)
     out.set_metadata({"title": "תכנון מעברים בממ״ד · " + str((sheet.get("project") or {}).get("name") or sheet.get("file") or ""), "creator": "התקן עומר", "producer": "PyMuPDF"})
     data = out.tobytes(garbage=3, deflate=True)
     print(f"[sheet] {len(rooms)} rooms, {len(data) // 1024} KB, {time.time() - t:.1f}s", file=__import__("sys").stderr)

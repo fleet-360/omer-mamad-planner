@@ -55,9 +55,9 @@ const LAYER = (code, prefix = 'OMER-') => String(code || '').replace(/^OM-/, pre
 export function judge(kind, facts, want) {
   const problems = [], els = want.elements || [], rooms = want.rooms || [];
   if (kind === 'pdf') {
-    const need = rooms.length + 1;
+    const need = rooms.length * (want.elev ? 2 : 1) + 1;
     if (facts.pages == null) return { info: 'לא ניתן לספור את העמודים בקובץ', problems: [] };
-    if (facts.pages !== need) problems.push(`${facts.pages} עמודים, צפויים ${need}: ריכוז ועמוד לכל ממ״ד`);
+    if (facts.pages !== need) problems.push(`${facts.pages} עמודים, צפויים ${need}: ריכוז ועמוד לכל ממ״ד` + (want.elev ? ' ועמוד פריסות לכל ממ״ד' : ''));
     const a3 = facts.sizes.length && facts.sizes.every(z => z === '1191x842' || z === '842x1191');
     return { info: `${facts.pages} עמודים` + (a3 ? ' · A3' : ''), problems };
   }
@@ -76,7 +76,7 @@ export function judge(kind, facts, want) {
     if (facts.foreign) problems.push(`${facts.foreign} ישויות שאינן של עומר: הקובץ צריך להכיל רק את שכבות עומר`);
     info += facts.foreign ? '' : ' · רק שכבות עומר';
   } else if (rooms.length) {
-    const sheets = ['OMER כללי', ...rooms.map(r => 'OMER ' + r)];
+    const sheets = ['OMER כללי', ...rooms.map(r => 'OMER ' + r), ...(want.elev ? rooms.map(r => 'OMER פריסות ' + r) : [])];
     const norm = s => s.replace(/[\u05F4"<>/\\:;?*|,=`]/g, ' ').replace(/\s+/g, ' ').trim(); // as api/cadsheets.py BAD_NAME, and ״
     const have = new Set(facts.layouts.map(norm)), missing = sheets.filter(s => !have.has(norm(s)));
     if (missing.length) problems.push('חסרים גיליונות: ' + missing.join(', '));

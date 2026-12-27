@@ -6,6 +6,7 @@ import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm, sheetRooms, withInne
 import { zipBlobs } from './zip.js';
 import { dxfFacts, pdfFacts, judge } from './verify.js';
 import { twinsOf, copyTo } from './twins.js';
+import { elevations } from './elev.js';
 import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productCheck, SOURCE, measure, toPlan } from './rules.js';
 import { WALL_NAME } from './plan.js';
 import { symbol, path } from './symbols.js';
@@ -400,6 +401,8 @@ export default class OmerApp extends React.Component {
       file:scene.id ? scene.file : 'B2 · תוכנית לדוגמה', date, rev:String(rev),
       ceiling:'גובה תקרת הבטון '+opts.ceilingCm+' ס״מ'+(opts.assumed ? ' (לא הוזן; ברירת מחדל)' : '')+(opts.low ? ' · הנמכה '+opts.low+' ס״מ' : ''),
       rooms:sheetRooms(scene, keys),
+      // the walls of each room seen from inside (api/elev.py): only for a drawing the architect uploaded
+      elev:scene.id ? elevations(scene, keys, this.state.placed.filter(p => keys.includes(p.apt)), t => meta(t), opts.ceiling) : [],
       rows:[...rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt, acked:!!r.acked})),
         ...keys.flatMap(k => (this.state.inner[k] || []).map(m => ({level:1, title:'סוג קיר', text:'קיר '+WALL_NAME[m.wall]+' ('+Math.round(m.a)+'–'+Math.round(m.b)+' ס״מ מהפינה) סומן כקיר פנימי על ידי האדריכל. הזיהוי האוטומטי סימן אותו כקיר חוץ.', source:'', apts:scene.short[k], acked:true})))]
     };
@@ -429,7 +432,7 @@ export default class OmerApp extends React.Component {
     if(!chosen.length) return this.setState({exportError:'יש לבחור לפחות פורמט אחד'});
     const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
     const sheet = {...this.sheetOf(keys, rows, rev), ...this.revSheet(rev, elements)}, cad = dwgOk ? 'dwg' : 'dxf';
-    const want = {elements, rooms:sheetRooms(scene, keys).map(r => r.name), prefix:this.state.settings.layerPrefix || 'OMER-'};
+    const want = {elements, rooms:sheetRooms(scene, keys).map(r => r.name), prefix:this.state.settings.layerPrefix || 'OMER-', elev:!!(sheet.elev && sheet.elev.length)};
     const entry = fmt => { const ext = fmt === 'omer' ? cad : fmt; return {fmt, ext, name:this.fileBase(rev, fmt === 'omer' ? 'XREF' : '') + '.' + ext, state:'wait', info:'', problems:[], error:''}; };
     const job = retry ? {...old, files:old.files.map(f => f.fmt === only ? entry(only) : f)} : {rev, t0:Date.now(), files:chosen.map(entry)};
     this.setState({exporting:true, exportError:'', job, outSaved:null, now:Date.now()});

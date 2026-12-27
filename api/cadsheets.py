@@ -169,6 +169,38 @@ def _sheet(doc, lay, sheet, k, box, heading, what, n, of, side_fill):
     return scale
 
 
+ELEV_COLOR = {"wall": (INK, 50), "thin": (LINE, 13), "grey": (GREY, 13), "open": (GREY, 18), "dim": (GREY, 9), "el": (5, 25), "omer": (5, 13)}
+
+
+def _elev_sheet(doc, lay, sheet, room, n, of):
+    """The room's four walls seen from inside (api/elev.py), drawn on the layout itself in mm, at their own scale."""
+    import elev
+    p = Paper(doc, lay)
+    p.rect(M, M, W - M, H - M, INK, 50)
+    vx1 = W - M - SIDE - 8
+    scale, shapes = elev.shapes(room, M + 4, M + 4, vx1, H - M - 14, TXT)
+    for s in shapes:
+        if s[0] == "line":
+            c, lw = ELEV_COLOR.get(s[3], (LINE, 13))
+            p.line(s[1], s[2], c, lw)
+        elif s[0] == "circle":
+            lay.add_circle(s[1], s[2], dxfattribs={"layer": p.layer, "color": 5, "lineweight": 25})
+        else:
+            align = {"c": AL.MIDDLE_CENTER, "r": AL.MIDDLE_RIGHT, "l": AL.MIDDLE_LEFT}[s[4]]
+            p.text(s[1], s[2][0], s[2][1], s[3], align, 5 if s[5] in ("el", "omer") else GREY if s[5] in ("grey", "dim") else INK)
+    p.text("פריסות קירות · %s · קנ״מ 1:%d" % (room.get("room"), scale), vx1, H - M - 7, TXT * 1.5)
+    sx0, sx1 = W - M - SIDE, W - M - 3
+    p.line((sx0 - 4, M), (sx0 - 4, H - M), INK, 25)
+    tb = _title(p, sheet, "פריסות קירות · %s" % room.get("room"), scale, n, of, sx0, sx1, M + 3)
+    tb = _revs(p, sheet, sx0, sx1, tb)
+    y = H - M - 4
+    for i, line in enumerate(["פריסות", "כל קיר כפי שהוא נראה מתוך הממ״ד.", "עיגול: צינור בקוטרו, עם הקוד והגובה של מרכזו.",
+                              "המספר מתחת לרצפה: המרחק מקצה הקיר השמאלי, בס״מ.", "מלבן מקווקו: גוף התקן העומר.",
+                              "לבדיקה: הגיליון עוד לא אומת מול דרישות ההגשה.", "גובה אדן החלון אינו נקרא מהשרטוט (קו מקווקו, 90 ס״מ)."]):
+        p.text(line, sx1, y - TXT, TXT * (1.25 if i == 0 else 0.95), AL.MIDDLE_RIGHT, INK if i == 0 else GREY)
+        y -= TXT * (2.6 if i == 0 else 1.8)
+
+
 def add(doc, place, k, items, sheet):
     """Layouts for the floor and for each room in sheet["rooms"] (boxes in the elements' units). k = drawing units per cm."""
     rooms = [r for r in (sheet.get("rooms") or [])[:MAX_SHEETS] if all(isinstance(r.get(a), (int, float)) for a in ("x", "y", "w", "d"))]
@@ -180,12 +212,15 @@ def add(doc, place, k, items, sheet):
         pad = max(110.0, 0.35 * max((x1 - x0), (y1 - y0)) / k) * k
         boxes.append((x0 - pad, y0 - pad, x1 + pad, y1 + pad))
     whole = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
-    of, taken = 1 + len(rooms), set()
+    import elev
+    walls = {e["room"]: e for e in elev.clean(sheet.get("elev"))}
+    per = 2 if walls else 1  # with elevations, each room has two sheets: its plan, then its walls
+    of, taken = 1 + per * len(rooms), set()
     empty = [n for n in doc.layouts.names() if n != "Model" and re.fullmatch(r"Layout\d+", n)
              and not [e for e in doc.layouts.get(n) if e.dxftype() != "VIEWPORT"]]
 
     def floor_side(p, x0, x1, top, bottom):
-        rows = [[r.get("name"), r.get("size") or "%d/%d" % (round(r["w"]), round(r["d"])), str(sum(1 for e in items if e.get("room") == r.get("name"))), str(i + 2)]
+        rows = [[r.get("name"), r.get("size") or "%d/%d" % (round(r["w"]), round(r["d"])), str(sum(1 for e in items if e.get("room") == r.get("name"))), str(2 + per * i)]
                 for i, r in enumerate(rooms)]
         y = p.table(x0, x1, top, ["ממ״ד", "מידות", "רכיבים", "גיליון"], rows, [3, 2, 1.3, 1.3], title="הממ״דים בגיליון")
         _legend(p, x1, y - TXT * 2)
@@ -203,7 +238,9 @@ def add(doc, place, k, items, sheet):
 
         size = r.get("size") or "%d/%d" % (round(r["w"]), round(r["d"]))
         lay = _new_layout(doc, "OMER %s" % r.get("name"), taken)
-        _sheet(doc, lay, sheet, k, box, "%s · %s ס״מ" % (r.get("name"), size), "פרט ממ״ד · %s" % r.get("name"), i + 2, of, room_side)
+        _sheet(doc, lay, sheet, k, box, "%s · %s ס״מ" % (r.get("name"), size), "פרט ממ״ד · %s" % r.get("name"), 2 + per * i, of, room_side)
+        if walls.get(r.get("name")):
+            _elev_sheet(doc, _new_layout(doc, "OMER פריסות %s" % r.get("name"), taken), sheet, walls[r.get("name")], 3 + per * i, of)
     for n in empty:  # an empty "Layout1" the converter left behind goes; an architect's own sheets stay
         doc.layouts.delete(n)
     return of
