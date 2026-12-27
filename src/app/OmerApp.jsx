@@ -2,7 +2,7 @@
 import React from 'react';
 import Layout from './Layout.jsx';
 import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
-import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm, sheetRooms } from './scene.js';
+import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm, sheetRooms, withInner, wallStretch } from './scene.js';
 import { zipBlobs } from './zip.js';
 import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productCheck, SOURCE, measure, toPlan } from './rules.js';
 import { WALL_NAME } from './plan.js';
@@ -61,7 +61,7 @@ export default class OmerApp extends React.Component {
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     apt:{A:'idle', B:'idle'},
     scene:DEMO, sceneNote:'', saved:'', plans:JSON.parse(stored('omer-plans') || '[]'), // the plan on the drawing screen; the uploaded plans whose rooms are approved
-    layer:'all', preview:null, exportDone:false, formats:{dxf:true, dwg:true, omer:true, pdf:true}, dwgOk:false, exportedAs:'', exportRev:0,
+    layer:'all', preview:null, inner:{}, exportDone:false, formats:{dxf:true, dwg:true, omer:true, pdf:true}, dwgOk:false, exportedAs:'', exportRev:0,
     settings:{autoSpr:true, keepLayers:true, mm:true},
     // ---- חיבור לשרת (לא משנה את הנראות)
     loginEmail:'office@arch-studio.co.il', loginPass:'123456789',
@@ -132,18 +132,18 @@ export default class OmerApp extends React.Component {
   }
   componentDidUpdate(_, was){
     // what stands on an uploaded plan is saved a moment after every change
-    const S = this.state, same = ['placed','apt','blocked','autoPhase'].every(k => S[k] === was[k]);
-    if(same || !S.scene.id || !S.scene.keys.length || S.scene !== was.scene || S.autoPhase === 'running' || (S.drag && S.drag.kind === 'marker')) return;
+    const S = this.state, same = ['placed','apt','blocked','autoPhase','inner'].every(k => S[k] === was[k]);
+    if(same || !S.scene.id || !S.scene.keys.length || (S.scene !== was.scene && S.inner === was.inner) || S.autoPhase === 'running' || (S.drag && S.drag.kind === 'marker')) return;
     clearTimeout(this._ps);
     this._ps = setTimeout(() => this.savePlacement(), 700);
   }
   savePlacement(){
     clearTimeout(this._ps); this._ps = 0;
-    const {scene, placed, blocked, apt, autoPhase} = this.state;
+    const {scene, placed, blocked, apt, autoPhase, inner} = this.state;
     if(!scene.id || !scene.keys.length) return;
     this.setState({saved:'שומר…'});
     // one at a time, so an older state never lands on a newer one
-    this._pq = (this._pq || Promise.resolve()).then(() => api.uploads.savePlacement(scene.id, {placed:placed.map(({t, apt, x, y, manual}) => ({t, apt, x, y, manual})), blocked, apt, result:autoPhase === 'result'}))
+    this._pq = (this._pq || Promise.resolve()).then(() => api.uploads.savePlacement(scene.id, {placed:placed.map(({t, apt, x, y, manual}) => ({t, apt, x, y, manual})), blocked, apt, result:autoPhase === 'result', inner}))
       .then(() => this.setState({saved:'נשמר'})).catch(e => this.setState({saved:'השמירה נכשלה: '+e.message}));
   }
   componentWillUnmount(){
@@ -328,7 +328,7 @@ export default class OmerApp extends React.Component {
       this._work[S.scene.id] = {scene:S.scene, placed:S.placed, blocked:S.blocked, apt:S.apt, autoPhase:S.autoPhase, resultHidden:S.resultHidden};
     store('omer-plan', id);
     const show = (scene, work, note = '') => turn === this._turn && this.setState({
-      scene, sceneNote:note, saved:'', placed:[], blocked:{}, autoPhase:'idle', autoStep:0, resultHidden:false, hover:null, drag:null, exportDone:false, exportError:'',
+      scene, sceneNote:note, saved:'', placed:[], blocked:{}, inner:{}, autoPhase:'idle', autoStep:0, resultHidden:false, hover:null, drag:null, exportDone:false, exportError:'',
       apt:Object.fromEntries(scene.keys.map(k => [k, 'idle'])), zoom:1, pan:{x:0,y:0}, ...work
     }, () => { if(scene.id && scene.keys.length) this.focusRooms(scene.keys); });
     if(!id || this._work[id]) { const w = this._work[id] || {}; show(w.scene || DEMO, w); return; }
@@ -343,7 +343,7 @@ export default class OmerApp extends React.Component {
         return {plans};
       });
       const kept = row.placement;
-      show(fromPlan(id, row.name, row.detected.image, row.plan, img), kept && {placed:kept.placed.map((p,i) => ({id:'s'+i, step:STEP_OF[p.t], ...p})), apt:kept.apt, blocked:kept.blocked, autoPhase:kept.result ? 'result' : 'idle'});
+      show(withInner(fromPlan(id, row.name, row.detected.image, row.plan, img), kept && kept.inner), kept && {placed:kept.placed.map((p,i) => ({id:'s'+i, step:STEP_OF[p.t], ...p})), apt:kept.apt, blocked:kept.blocked, inner:kept.inner || {}, autoPhase:kept.result ? 'result' : 'idle'});
     } catch(e) { show(blank(id), null, 'התוכנית לא נטענה'); }
   }
   openCanvas(id){ this.setState({screen:'canvas'}, () => { this.go('canvas'); this.openPlan(id); }); }
@@ -379,7 +379,8 @@ export default class OmerApp extends React.Component {
       file:scene.id ? scene.file : 'B2 · תוכנית לדוגמה', date, rev:String(rev),
       ceiling:'גובה תקרת הבטון '+opts.ceilingCm+' ס״מ'+(opts.assumed ? ' (לא הוזן; ברירת מחדל)' : '')+(opts.low ? ' · הנמכה '+opts.low+' ס״מ' : ''),
       rooms:sheetRooms(scene, keys),
-      rows:rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt, acked:!!r.acked}))
+      rows:[...rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt, acked:!!r.acked})),
+        ...keys.flatMap(k => (this.state.inner[k] || []).map(m => ({level:1, title:'סוג קיר', text:'קיר '+WALL_NAME[m.wall]+' ('+Math.round(m.a)+'–'+Math.round(m.b)+' ס״מ מהפינה) סומן כקיר פנימי על ידי האדריכל. הזיהוי האוטומטי סימן אותו כקיר חוץ.', source:'', apts:scene.short[k], acked:true})))]
     };
   }
   /** The files' common name: project, drawing, OMER, revision, date ('מגדלי-הים-b2-OMER-R2-20261227'); extra after OMER. */
@@ -427,6 +428,27 @@ export default class OmerApp extends React.Component {
     }
   }
 
+  /** The architect marks the stretch of wall an element stands on as inner (a room behind it, not open air), or takes it back. */
+  markInner(apt, at, on = true){
+    this.setState(s => {
+      const room = s.scene.rooms[apt], mine = (s.inner[apt] || []), w = wallStretch(room, at, mine);
+      if(!w || w.a === undefined) return null;
+      const rest = mine.filter(m => !(m.wall === w.wall && m.a === w.a && m.b === w.b));
+      const inner = {...s.inner, [apt]:on ? [...rest, {wall:w.wall, a:w.a, b:w.b}] : rest};
+      return {inner, scene:withInner(s.scene, inner), exportError:''};
+    });
+  }
+  /** From a review row: every element of these rooms that the outer-wall rule stops, its stretch marked as inner. */
+  innerRow(rooms, rule){
+    const S = this.state, {ceiling} = this.ruleOpts();
+    rooms.forEach(a => {
+      const room = S.scene.rooms[a], own = S.placed.filter(p => p.apt === a);
+      if(!room) return;
+      elementProblems(room, own, {ceiling}).forEach((list, i) => {
+        if(list.some(p => p.rule === rule) && wallStretch(room, own[i], S.inner[a]) && wallStretch(room, own[i], S.inner[a]).ext) this.markInner(a, own[i]);
+      });
+    });
+  }
   /** What the PDF depends on, so that a preview made for it can stand in for it at export. */
   previewSig(rev){ return this.planSignature() + '|' + rev + '|' + JSON.stringify(this.state.acks) + '|' + JSON.stringify(this.state.f); }
   /** The submission sheet as it will be exported, to leaf through page by page before downloading anything. */
@@ -896,7 +918,7 @@ export default class OmerApp extends React.Component {
       if(!room) return [];
       const m = measure(room, p, ceilingNow), n = nearestWall(room, p.x, p.y);
       return [
-        ...(p.t !== 'sprinkler' && n.off <= 10 ? [['קיר', WALL_NAME[n.wall]]] : []),
+        ...(p.t !== 'sprinkler' && n.off <= 10 ? [['קיר', WALL_NAME[n.wall] + (() => { const w = wallStretch(room, p, S.inner[p.apt]); return !w ? '' : w.marked ? ' · פנימי (סימון האדריכל)' : w.ext ? ' · קיר חוץ' : ' · פנימי'; })()]] : []),
         ...(m.cm != null ? [['מהפינה', m.cm+' ס״מ']] : []),
         ...(m.h != null ? [['גובה מרכז', m.h+' ס״מ'+(m.below ? ' · '+m.below+' מתחת ל'+(m.lowered ? 'הנמכה' : 'תקרה') : '')]] : []),
       ];
@@ -913,6 +935,12 @@ export default class OmerApp extends React.Component {
       const c = meta(sm.t), ms = measure(SC.rooms[sm.apt], sm, ceilingNow);
       return {id:sm.id, t:sm.t, name:c.name, code:c.code, color:c.color, apt:SC.name[sm.apt], facts:hoverFacts(sm), issues:issuesOf[sm.id] || [],
         cm:ms.cm, canMove:ms.cm != null, manual:!!sm.manual, msg:S.selMsg,
+        wallMark:(() => {
+          const w = wallStretch(SC.rooms[sm.apt], sm, S.inner[sm.apt]);
+          if(!w || w.a === undefined || nearestWall(SC.rooms[sm.apt], sm.x, sm.y).off > 10) return null;
+          return w.marked ? {label:'בטל את הסימון: קיר חוץ, כפי שזוהה', act:() => this.markInner(sm.apt, sm, false), on:true}
+            : {label:'הקיר הזה פנימי (מאחוריו חדר, לא חוץ)', act:() => this.markInner(sm.apt, sm, true), on:false};
+        })(),
         setCm:n => this.moveSel({d:n}), nudge:by => this.moveSel({by}), del:() => this.removeSel(), auto:() => this.autoSel(), close:() => this.setState({sel:null, selMsg:''})};
     })() : null;
     // the hover card stands beside the element, never on it: right, left, below or above, where there is room
@@ -994,6 +1022,7 @@ export default class OmerApp extends React.Component {
         key, warn, acked:warn && !!S.acks[key], ack:on => this.ackRow(key, on),
         input:inp && {label:inp.label, ph:inp.ph, value:S.f[inp.key] || '', set:v => this.setF(inp.key, v)},
         fix:warn && FIXABLE.includes(c.rule) && rooms.length ? () => this.fixRow(key, rooms, c.text) : null, fixMsg:S.fixMsg[key] || '',
+        inner:c.level < 1 && ['inner', 'sprinkler', 'inout'].includes(c.rule) && rooms.length && !demo ? () => this.innerRow(rooms, c.rule) : null,
         go:c.level < 1 && rooms.length && !demo ? () => this.setState({screen:'canvas'}, () => { this.go('canvas'); this.focusRooms(rooms); }) : null};
     });
     const countOf = l => checkRows.filter(c => c.ok === l).length;

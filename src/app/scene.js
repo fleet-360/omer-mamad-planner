@@ -28,6 +28,32 @@ export function fromPlan(id, file, image, plan, img) {
     marks: ok.map((r) => ({ t: 'sprinkler', apt: r.id, ...middle(r, box(r)) })), // illustration only, as in the demo
   };
 }
+/**
+ * Stretches of wall the architect marked as inner (a room behind them, not open air), over what the plan reading found.
+ * inner = {room: [{wall, a, b}]}; each wall keeps what was found as extAuto, so a mark can be taken back.
+ */
+export function withInner(scene, inner) {
+  if (!scene.rooms) return scene;
+  const rooms = Object.fromEntries(Object.entries(scene.rooms).map(([k, r]) => {
+    if (!r.walls) return [k, r];
+    const marks = (inner && inner[k]) || [];
+    const walls = Object.fromEntries(Object.entries(r.walls).map(([w, v]) => {
+      const auto = v.extAuto || v.ext || [];
+      return [w, { ...v, extAuto: auto, ext: auto.filter(([a, b]) => !marks.some((m) => m.wall === w && m.a === a && m.b === b)) }];
+    }));
+    return [k, { ...r, walls }];
+  }));
+  return { ...scene, rooms };
+}
+/** The stretch of the room's wall that a point of the plan stands on, as found by the plan reading: {wall, s, a, b, ext, marked}. */
+export function wallStretch(room, at, inner) {
+  if (!room || !room.walls) return null;
+  const n = nearestWall(room, at.x, at.y), v = room.walls[n.wall] || {};
+  const hit = (v.extAuto || v.ext || []).find(([a, b]) => n.s >= a - 0.5 && n.s <= b + 0.5);
+  if (!hit) return { wall: n.wall, s: n.s, ext: false, marked: false };
+  const marked = !!(inner || []).find((m) => m.wall === n.wall && m.a === hit[0] && m.b === hit[1]);
+  return { wall: n.wall, s: n.s, a: hit[0], b: hit[1], ext: !marked, marked };
+}
 /** The middle of the room, or of its wider part when a corner is missing. */
 function middle(r, b) {
   const n = r.notch;

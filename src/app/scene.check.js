@@ -1,7 +1,7 @@
 // node src/app/scene.check.js
 import assert from 'node:assert/strict';
-import { DEMO, fromPlan, nearestRoom, focusOn, toCm } from './scene.js';
-import { check, propose, proposeOmer, required, snap } from './rules.js';
+import { DEMO, fromPlan, nearestRoom, focusOn, toCm, withInner, wallStretch } from './scene.js';
+import { check, propose, proposeOmer, required, snap, elementProblems, toPlan } from './rules.js';
 import { cleanPlacement } from '../../server/services/placement.js';
 
 const W = (o = {}) => ({ thick: 25, ext: [], openings: [], holes: [], behind: [], ...o });
@@ -33,6 +33,18 @@ const demo = toCm(DEMO, [{ t: 'cable', apt: 'A', x: 900, y: 205 }, { t: 'cable',
 assert.deepEqual([demo[0].h, demo[1]], [220, { code: 'OM-CBL', color: undefined, shape: undefined, dim: undefined, x: 1, y: 2 }]); // the demo stays in sheet units
 // what the server keeps of a placement
 const plan = { rooms: [{ id: 'r1', status: 'ok' }, { id: 'r2', status: 'no' }] }, el = { t: 'omer', apt: 'r1', x: 1, y: 2 };
-assert.deepEqual(cleanPlacement({ placed: [{ ...el, evil: 1 }], apt: { r1: 'approved', r9: 'approved' }, result: true }, plan), { placed: [el], apt: { r1: 'approved' }, blocked: { r1: [] }, result: true });
+assert.deepEqual(cleanPlacement({ placed: [{ ...el, evil: 1 }], apt: { r1: 'approved', r9: 'approved' }, result: true }, plan), { placed: [el], apt: { r1: 'approved' }, blocked: { r1: [] }, result: true, inner: { r1: [] } });
+assert.deepEqual(cleanPlacement({ placed: [el], inner: { r1: [{ wall: 'W', a: 0, b: 67, evil: 1 }] } }, plan).inner, { r1: [{ wall: 'W', a: 0, b: 67 }] });
+assert.equal(cleanPlacement({ placed: [el], inner: { r1: [{ wall: 'X', a: 0, b: 67 }] } }, plan), null);
 for (const bad of [{}, { placed: [{ ...el, apt: 'r2' }] }, { placed: [{ ...el, t: 'x' }] }, { placed: [{ ...el, x: 1e9 }] }, { placed: [{ ...el, x: '1' }] }]) assert.equal(cleanPlacement(bad, plan), null);
+// the architect marks a stretch the plan reading took for an outer wall as inner: the rule for inner walls is then met
+{
+  const at = toPlan(s.rooms.r1, { wall: 'N', s: 100 }), cable = { t: 'cable', ...at };
+  assert.ok(elementProblems(s.rooms.r1, [cable])[0].some((p) => p.rule === 'inner'));
+  assert.deepEqual(wallStretch(s.rooms.r1, at, []), { wall: 'N', s: 100, a: 0, b: 350, ext: true, marked: false });
+  const inner = { r1: [{ wall: 'N', a: 0, b: 350 }] }, m = withInner(s, inner);
+  assert.ok(!elementProblems(m.rooms.r1, [cable])[0].some((p) => p.rule === 'inner'));
+  assert.deepEqual([m.rooms.r1.walls.N.ext, m.rooms.r1.walls.N.extAuto, wallStretch(m.rooms.r1, at, inner.r1).marked], [[], [[0, 350]], true]);
+  assert.deepEqual(withInner(m, {}).rooms.r1.walls.N.ext, [[0, 350]]); // taken back
+}
 console.log('scene ok');

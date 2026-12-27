@@ -184,6 +184,14 @@ export default function Canvas({ v }) {
                   <div style={sx("padding:10px 14px;border-bottom:1px solid #EDEBE4;font-size:11.5px;color:#8C8A82")}>אפשר לגרור את הרכיב למיקום אחר.</div>
                 )}
                 {v.selCard.msg ? <div style={sx("padding:8px 14px;font-size:12px;color:#C92A2A;border-bottom:1px solid #EDEBE4")}>{v.selCard.msg}</div> : null}
+                {v.selCard.wallMark ? (
+                  <div style={sx("padding:10px 14px 0")}>
+                    <button data-wall-inner={v.selCard.wallMark.on ? 'on' : 'off'} onClick={v.selCard.wallMark.act}
+                      style={sx("width:100%;height:32px;background:" + (v.selCard.wallMark.on ? '#fff;color:#6B6A63' : '#F7F8FF;color:#4C6EF5') + ";border:1px solid " + (v.selCard.wallMark.on ? '#DEDCD5' : '#C9D0F7') + ";cursor:pointer;font-size:12.5px;font-family:inherit")}>
+                      {v.selCard.wallMark.label}
+                    </button>
+                  </div>
+                ) : null}
                 <div style={sx("padding:12px 14px;display:flex;gap:6px")}>
                   <button data-sel-auto onClick={v.selCard.auto} style={sx("flex:1;height:32px;background:#fff;border:1px solid #DEDCD5;cursor:pointer;font-size:12.5px;font-family:inherit")}>חזרה להצעה האוטומטית</button>
                   <button data-sel-del onClick={v.selCard.del} title="מחיקה (Delete)" style={sx("height:32px;padding:0 12px;background:#fff;border:1px solid #DEDCD5;cursor:pointer;font-size:12.5px;color:#C2255C;font-family:inherit")}>מחיקה</button>

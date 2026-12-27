@@ -153,6 +153,7 @@ function CheckRow({ c }) {
         ) : null}
         {c.warn || c.go ? (
           <div style={sx("display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px")}>
+            {c.inner ? <button data-row-inner onClick={c.inner} className="hv-5" style={sx("height:28px;padding:0 12px;background:#F7F8FF;color:#4C6EF5;border:1px solid #C9D0F7;font-size:12px;cursor:pointer")}>הקיר פנימי, לא קיר חוץ</button> : null}
             {c.fix ? <button data-row-fix onClick={c.fix} className="hv-1" style={sx("height:28px;padding:0 12px;background:#4C6EF5;color:#fff;border:0;font-size:12px;cursor:pointer")}>תקן אוטומטית</button> : null}
             {c.go ? <button data-row-go onClick={c.go} className="hv-5" style={sx("height:28px;padding:0 12px;background:#fff;border:1px solid #DEDCD5;font-size:12px;cursor:pointer")}>הצג בשרטוט</button> : null}
             {c.warn ? (

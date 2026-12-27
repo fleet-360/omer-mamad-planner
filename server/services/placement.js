@@ -23,6 +23,11 @@ export function cleanPlacement(body, plan) {
       apt: Object.fromEntries(keys.map((k) => [k, state(body.apt?.[k])])),
       blocked: Object.fromEntries(keys.map((k) => [k, list(body.blocked?.[k] ?? [], 20, (b) => ({ t: type(b.t), name: text(b.name), why: text(b.why) }))])),
       result: body.result === true,
+      // stretches of wall the architect marked as inner, over what the plan reading found (src/app/scene.js withInner)
+      inner: Object.fromEntries(keys.map((k) => [k, list(body.inner?.[k] ?? [], 20, (w) => {
+        if (!['N', 'E', 'S', 'W'].includes(w.wall)) throw new Error('wall');
+        return { wall: w.wall, a: num(w.a, -10, 10000), b: num(w.b, -10, 10000) };
+      })])),
     };
   } catch {
     return null;
