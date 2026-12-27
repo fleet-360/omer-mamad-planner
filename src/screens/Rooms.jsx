@@ -59,7 +59,8 @@ export default function Rooms({ v }) {
       const url = await api.uploads.picture(id, row.detected.scale);
       setPic((old) => { if (old) URL.revokeObjectURL(old); return url; });
       setFound(row.detected); setView(null); setEnds([]); setReal(''); setMode('');
-      const list = row.plan ? row.plan.rooms : fromDetected(row.detected);
+      // a room found now takes the kind the questionnaire gives this drawing; the architect can change it
+      const list = row.plan ? row.plan.rooms : fromDetected(row.detected).map((r) => ({ ...r, kind: v.kindFor ? v.kindFor(id) : 'mamad' }));
       setRooms(list); setScaleOk(!!row.plan?.scaleOk); setSel(null);
       setSaved(row.plan ? 'נשמר' : '');
       v.roomsFound(id, row.detected, row.plan);
@@ -298,7 +299,7 @@ export default function Rooms({ v }) {
                         <span>רוחב</span><Num label="רוחב" value={room.w} onCommit={(n) => change(moveWall(room, 'E', n - room.w))} />
                         <span>אורך</span><Num label="אורך" value={room.d} onCommit={(n) => change(moveWall(room, 'S', n - room.d))} />
                       </div>
-                      <div style={sx("font-size:12px;font-weight:600;margin-bottom:6px")}>סוג המרחב</div>
+                      <div style={sx("font-size:12px;font-weight:600;margin-bottom:6px")}>סוג המרחב <span style={sx("font-weight:400;color:#8C8A82")}>{v.kindFor ? '· לפי השאלון: ' + KINDS[v.kindFor(id)] : ''}</span></div>
                       <div data-kind style={sx("display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px")}>
                         {Object.entries(KINDS).map(([k, n]) => (
                           <label key={k} style={sx("display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer")}>

@@ -61,4 +61,10 @@ flow.prosBlocks().forEach(g => assert.deepEqual(g.blocks[0].items.map(x => x.lab
 assert.ok(titles(flow.hvacBlocks({})).includes('האם קיימת הנמכת תקרה בממ״ד / ממ״מ / ממ״ק?'));
 assert.deepEqual(flow.summarize(flow.introBlocks(), { uFirst: 'דנה' })[4], ['איש קשר מטפל · שם', 'דנה']);
 
+{
+  // the kind of protected space for each plan to upload, as plansNeeded counts them
+  assert.deepEqual(flow.spacesByPlan({}, {}), ['ממ״ד']);
+  assert.deepEqual(flow.spacesByPlan({ ressub: 'בנייה רוויה', rest0space: 'ממ״ד רטוב', rest1space: 'ממ״ק' }, { restypes: '2' }), ['ממ״ד רטוב', 'ממ״ק']);
+  assert.equal(flow.spacesByPlan({ ressub: 'בנייה רוויה' }, { restypes: '3' }).length, flow.plansNeeded({ ressub: 'בנייה רוויה' }, { restypes: '3' }));
+}
 console.log('flow: ok');

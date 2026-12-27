@@ -277,6 +277,14 @@ export default class OmerApp extends React.Component {
     this.setState({roomsId:id}, () => this.go('rooms'));
   }
   /** The rooms screen found again (another scale) or approved: the upload list says so. */
+  /** The kind of protected space the questionnaire gives this drawing: its floor type, by upload order; or the one kind
+   *  all floor types share. 'mamad' when the questionnaire does not say. */
+  kindFor(id){
+    const KIND = {'ממ״ד':'mamad', 'ממ״ד רטוב':'wet', 'ממ״ק':'mamak', 'ממ״מ':'mamam'};
+    const sp = flow.spacesByPlan(this.state.q, this.state.f).map(x => KIND[x] || null), i = this.state.uploads.findIndex(u => u.id === id);
+    const same = sp.length && sp.every(x => x === sp[0]) ? sp[0] : null;
+    return (i >= 0 && sp[i]) || same || 'mamad';
+  }
   roomsFound(id, detected, plan){
     const n = plan && plan.done ? plan.rooms.filter(r => r.status === 'ok').length : 0, hits = detected.rooms.filter(r => r.found).length;
     const found = n === 1 ? 'אושר ממ״ד אחד' : n ? 'אושרו '+n+' ממ״דים' : hits === 0 ? 'לא זוהה ממ״ד' : hits === 1 ? 'זוהה ממ״ד אחד' : 'זוהו '+hits+' ממ״דים';
@@ -1018,7 +1026,7 @@ export default class OmerApp extends React.Component {
       onDrawingInput:e => { this.onDrawingFiles(e.target.files); e.target.value = ''; },
       onDrawingDragOver:e => e.preventDefault(),
       onDrawingDrop:e => { e.preventDefault(); this.onDrawingFiles(e.dataTransfer.files); },
-      roomsId:S.roomsId, roomsFound:(...a) => this.roomsFound(...a),
+      roomsId:S.roomsId, roomsFound:(...a) => this.roomsFound(...a), kindFor:id => this.kindFor(id),
       uploads:S.uploads.map(u => ({...u, openRooms:u.id && u.detected ? () => this.openRooms(u.id) : null, openCanvas:u.planned ? () => this.openCanvas(u.id) : null, statusText:u.status === 'uploading' ? 'מעלה…' : u.found || 'נקרא בהצלחה',
         statusStyle:'font-size:12px;font-weight:500;color:'+(u.status === 'uploading' || u.finding ? acc : !u.found || (u.detected && u.detected.rooms.some(x => x.found)) ? '#2F6F4E' : '#C2255C'), remove:() => this.removeDrawing(u.key)})),
       uploadCount:S.uploads.length+' מתוך '+plansNeeded+' שרטוטים',

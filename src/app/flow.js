@@ -200,6 +200,17 @@ export function plansNeeded(q, f) {
   return n;
 }
 
+/** The protected space the questionnaire gives each plan, in upload order (as plansNeeded counts them); null when not asked. */
+export function spacesByPlan(q, f) {
+  const out = [];
+  for (const b of builds(q)) {
+    const blocks = buildBlocks(b, q, f), groups = blocks.filter(x => x.kind === 'group'), space = list => (list.find(x => x.kind === 'choice' && /space$/.test(x.key)) || {}).value || null;
+    if (groups.length) for (const g of groups) out.push(space(g.blocks));
+    else for (let i = Math.max(1, parseInt(f[PREFIX[b] + 'houseTypes'], 10) || 1); i > 0; i--) out.push(space(blocks)); // one kind for every house type
+  }
+  return out;
+}
+
 /** Summary rows [label, value] of a block list, in order. */
 export function summarize(blocks, f) {
   const rows = [];
