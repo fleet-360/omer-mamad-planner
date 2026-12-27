@@ -430,8 +430,8 @@ export default class OmerApp extends React.Component {
     if(d.kind === 'marker'){
       const p = this.toSvg(e.clientX, e.clientY);
       if(!p) return;
-      const edge = 20*Math.min(1, this.state.scene.m), h = this.state.scene.h;
-      this.setState(s => ({placed:s.placed.map(m => m.id === d.id ? {...m, x:Math.max(edge,Math.min(1000 - edge,p.x + d.ox)), y:Math.max(edge,Math.min(h - edge,p.y + d.oy))} : m)}));
+      const at = {x:p.x + d.ox, y:p.y + d.oy};
+      this.setState(s => ({dragXY:{x:e.clientX, y:e.clientY}, placed:s.placed.map(m => m.id === d.id ? {...m, ...this.onWalls(m, at)} : m)}));
       return;
     }
     if(d.kind === 'pan'){
@@ -449,18 +449,32 @@ export default class OmerApp extends React.Component {
     clearInterval(this._t);
     this.setState({placed:last.placed, apt:last.apt, blocked:last.blocked, hover:null, drag:null, autoPhase:last.phase});
   }
+  /** Where an element may stand while dragged: on the nearest wall of its own room (it never leaves the wall or the room);
+   * a sprinkler, in the ceiling, anywhere inside its room. at = where the pointer would put it. */
+  onWalls(m, at){
+    const room = this.state.scene.rooms[m.apt];
+    if(!room) return at;
+    if(m.t === 'sprinkler') return {x:Math.max(room.x0, Math.min(room.x0 + room.w/room.k, at.x)), y:Math.max(room.y0, Math.min(room.y0 + room.d/room.k, at.y))};
+    return toPlan(room, nearestWall(room, at.x, at.y));
+  }
   onUp(e){
     const d = this.state.drag;
     if(d && d.kind === 'palette'){
       const p = this.toSvg(e.clientX, e.clientY);
-      if(p && this.state.scene.keys.length && p.x > 8 && p.x < 992 && p.y > 8 && p.y < this.state.scene.h - 8){
+      const apt = p && this.state.scene.keys.length ? nearestRoom(this.state.scene, p.x, p.y) : null, room = apt && this.state.scene.rooms[apt];
+      // far from every protected space (more than 1.5 m outside its walls): not added
+      const inside = room && p.x >= room.x0 && p.x <= room.x0 + room.w/room.k && p.y >= room.y0 && p.y <= room.y0 + room.d/room.k;
+      if(room && (inside || nearestWall(room, p.x, p.y).off <= 150)){
         this.remember();
-        this.setState(s => ({placed:[...s.placed, this.land({id:'m'+s.nextId, t:d.t, x:p.x, y:p.y, manual:true})], nextId:s.nextId+1}));
+        this.setState(s => {
+          const m = {id:'m'+s.nextId, t:d.t, apt, manual:true};
+          return {placed:[...s.placed, {...m, ...this.onWalls(m, p)}], nextId:s.nextId+1, sel:m.id, selMsg:''};
+        });
       }
     }
     if(d && d.kind === 'marker' && this.state.placed.some(m => m.id === d.id && (m.x !== d.x0 || m.y !== d.y0)))
       this.remember(this.state.placed.map(m => m.id === d.id ? {...m, x:d.x0, y:d.y0} : m));
-    if(d && d.kind === 'marker') this.setState(s => ({sel:d.id, selMsg:'', placed:s.placed.map(m => m.id === d.id && (m.x !== d.x0 || m.y !== d.y0) ? {...this.land(m), manual:true} : m)}));
+    if(d && d.kind === 'marker') this.setState(s => ({sel:d.id, selMsg:'', placed:s.placed.map(m => m.id === d.id && (m.x !== d.x0 || m.y !== d.y0) ? {...m, manual:true} : m)}));
     if(d && d.kind === 'pan' && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) this.setState({sel:null, selMsg:''});
     if(d) this.setState({drag:null, dragXY:null});
   }
@@ -759,6 +773,15 @@ export default class OmerApp extends React.Component {
       if(!this._zones || this._zones.key !== key) this._zones = {key, list:wallZones(SC.rooms[dragged.apt], others, dragged.t, {ceiling:ceilingNow})};
       zones = this._zones.list.map(z => ({...z, color:z.level < 0 ? '#E03131' : z.level === 0 ? '#E8590C' : '#2F9E44'}));
     }
+    // beside the pointer while an element is dragged: its distance from the corner, and why the spot is orange or red
+    const dragTip = dragged && S.dragXY && SC.rooms[dragged.apt] ? (() => {
+      const ms = measure(SC.rooms[dragged.apt], dragged, ceilingNow), iss = issuesOf[dragged.id] || [], worst = iss.find(i => i.level < 0) || iss[0];
+      return {
+        head:meta(dragged.t).name + (ms.cm != null && dragged.t !== 'sprinkler' ? ' · ' + ms.cm + ' ס״מ מהפינה' : ''),
+        why:worst ? worst.text.replace(/^[^:]*:\s*/, '') : '', level:worst ? worst.level : 1,
+        style:'position:fixed;left:'+(S.dragXY.x + 18)+'px;top:'+(S.dragXY.y + 18)+'px;z-index:80;pointer-events:none;max-width:300px;background:#fff;border:1px solid '+(!worst ? '#2F9E44' : worst.level < 0 ? '#E03131' : '#E8590C')+';padding:6px 9px;font-size:12px;line-height:1.45;box-shadow:0 4px 14px rgba(0,0,0,.12)'
+      };
+    })() : null;
     // dimensions on the same wall stand one above the other, nearest element nearest the wall, as on a drawing
     const dimAt = {};
     KEYS.forEach(a => {
@@ -794,8 +817,8 @@ export default class OmerApp extends React.Component {
         shapes:sym.shapes.map(s => s.kind === 'circle' ? {circle:true, cx:s.cx, cy:s.cy, r:s.r, dash:s.dash} : {d:path(s.pts, s.kind === 'poly'), closed:s.kind === 'poly', fill:s.fill, axis:s.axis, dash:s.dash}),
         hit:path(sym.hit, true),
         sw:1.4*upx, fs:FS,
-        dim:(focus || near > 380) && sym.dim ? {...sym.dim, bad:issues.some(i => i.rule === 'corner')} : null,
-        note:focus || level < 1 || near > 230 ? {x:sym.note.x, y:sym.note.y, lines, leader:sym.leader, issueAt:level < 1 ? lines.length - 1 : -1} : null,
+        dim:(dragging ? dragging === m.id : focus || near > 380) && sym.dim ? {...sym.dim, bad:issues.some(i => i.rule === 'corner')} : null,
+        note:!dragging && (focus || level < 1 || near > 230) ? {x:sym.note.x, y:sym.note.y, lines, leader:sym.leader, issueAt:level < 1 ? lines.length - 1 : -1} : null,
         down:e => { e.stopPropagation(); e.preventDefault(); const p = this.toSvg(e.clientX, e.clientY); this.setState({drag:{kind:'marker', id:m.id, ox:m.x - p.x, oy:m.y - p.y, x0:m.x, y0:m.y}, hover:null}); },
         enter:e => {
           clearTimeout(this._ht);
@@ -803,7 +826,7 @@ export default class OmerApp extends React.Component {
           const wrapEl = this._sheet.current && this._sheet.current.parentElement;
           const w = wrapEl ? wrapEl.getBoundingClientRect() : {left:0, top:0, width:900, height:600};
           this.setState({hover:m.id, hoverPos:{
-            cx:r.left + r.width/2 - w.left, below:r.bottom - w.top, above:r.top - w.top,
+            cx:r.left + r.width/2 - w.left, below:r.bottom - w.top, above:r.top - w.top, l:r.left - w.left, r:r.right - w.left,
             ww:w.width, wh:w.height
           }});
         },
@@ -836,12 +859,18 @@ export default class OmerApp extends React.Component {
         cm:ms.cm, canMove:ms.cm != null, manual:!!sm.manual, msg:S.selMsg,
         setCm:n => this.moveSel({d:n}), nudge:by => this.moveSel({by}), del:() => this.removeSel(), auto:() => this.autoSel(), close:() => this.setState({sel:null, selMsg:''})};
     })() : null;
-    const HP = S.hoverPos || {cx:0, below:0, above:0, ww:900, wh:600};
-    const cardW = 262, cardH = 372, midY = (HP.above + HP.below)/2;
-    let cardLeft = HP.cx + 28;
-    if(cardLeft + cardW + 8 > HP.ww) cardLeft = HP.cx - 28 - cardW;
-    cardLeft = Math.max(8, Math.min(HP.ww - cardW - 8, cardLeft));
-    const cardTop = Math.max(8, Math.min(HP.wh - cardH - 8, midY - cardH/2));
+    // the hover card stands beside the element, never on it: right, left, below or above, where there is room
+    const HP = S.hoverPos || {cx:0, below:0, above:0, l:0, r:0, ww:900, wh:600};
+    const cardW = 262, cardH = 372, gap = 16, midY = (HP.above + HP.below)/2;
+    const clampY = y => Math.max(8, Math.min(HP.wh - cardH - 8, y)), clampX = x => Math.max(8, Math.min(HP.ww - cardW - 8, x));
+    const sides = [
+      {room:HP.ww - HP.r - gap - 8 - cardW, left:HP.r + gap, top:clampY(midY - cardH/2)},
+      {room:HP.l - gap - 8 - cardW, left:HP.l - gap - cardW, top:clampY(midY - cardH/2)},
+      {room:HP.wh - HP.below - gap - 8 - cardH, left:clampX(HP.cx - cardW/2), top:HP.below + gap},
+      {room:HP.above - gap - 8 - cardH, left:clampX(HP.cx - cardW/2), top:HP.above - gap - cardH}
+    ];
+    const side = sides.find(c => c.room >= 0) || sides.reduce((a, b) => (b.room > a.room ? b : a));
+    const cardLeft = side.left, cardTop = side.top;
 
     // ---- palette
     const counts = {};
@@ -963,9 +992,9 @@ export default class OmerApp extends React.Component {
     const scanZones = KEYS.map(k => SC.boxes[k]).map(z => ({
       style:'position:absolute;'+pct(z)+';width:'+(z.w/10)+'%;height:'+(z.h/SC.h*100)+'%;border:'+1.5*Math.min(1, SC.m)+'px solid '+acc+';background:rgba(76,110,245,.07)'
     }));
-    const aptBadges = S.autoPhase === 'result' ? KEYS.map(a => ({
+    const aptBadges = S.autoPhase === 'result' && !dragging ? KEYS.map(a => ({
       text:aptName(a) + ' · ' + stLabel[S.apt[a]],
-      style:'position:absolute;'+pct(SC.boxes[a])+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:#fff;border:1px solid '+stColor[S.apt[a]]+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap'+';transform-origin:0 0'+sized,
+      style:'position:absolute;'+pct(SC.boxes[a])+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:#fff;border:1px solid '+stColor[S.apt[a]]+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;pointer-events:none'+';transform-origin:0 0'+sized,
       dotStyle:'width:7px;height:7px;border-radius:50%;background:'+stColor[S.apt[a]]
     })) : [];
 
@@ -1124,16 +1153,17 @@ export default class OmerApp extends React.Component {
         go:() => this.set('layer', k)
       })),
       undo:() => this.undo(), canUndo:!!(this._hist && this._hist.length),
-      markers, dragZones:zones, zoneSw:5*upx, omerSpots, palette, aptStatusList, scanZones, aptBadges,
+      markers, dragZones:zones, zoneSw:8*upx, omerSpots:dragging ? [] : omerSpots, palette, aptStatusList, scanZones, aptBadges,
       paletteDocked:S.vDraw === 'a', paletteFloating:S.vDraw === 'b',
       placedCount:S.placed.length,
+      dragging:!!dragging, dragTip, sheetImgOpacity:dragging ? .35 : 1,
       statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = אזהרה · אדום = אסור, והסיבה ליד הרכיב') : (S.sel ? 'חצים = הזזה ב-5 ס״מ לאורך הקיר · Delete = מחיקה · Esc = סגירה' : 'גרירת רכיב מזיזה אותו · לחיצה על רכיב פותחת את הפרטים שלו · גרירה מהסרגל מוסיפה רכיב · גלגלת לזום'),
-      hoverCard:!!hm && hm.id !== S.sel, hv, selCard,
-      moveHelp:S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running',
+      hoverCard:!dragging && !!hm && hm.id !== S.sel, hv, selCard:dragging ? null : selCard,
+      moveHelp:S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging,
       closeMoveHelp:() => { store('omer-move-help', '1'); this.setState({moveHelp:false}); },
       keepHover:() => clearTimeout(this._ht),
       dropHover:() => { clearTimeout(this._ht); this._ht = setTimeout(() => this.setState({hover:null}), 140); },
-      hoverCardStyle:'position:absolute;z-index:30;width:'+cardW+'px;background:#fff;border:1px solid #DEDCD5;box-shadow:0 14px 36px rgba(26,26,23,.16);left:'+cardLeft+'px;top:'+cardTop+'px;pointer-events:auto;animation:fadeIn .16s ease both',
+      hoverCardStyle:'position:absolute;z-index:30;width:'+cardW+'px;background:#fff;border:1px solid #DEDCD5;box-shadow:0 14px 36px rgba(26,26,23,.16);left:'+cardLeft+'px;top:'+cardTop+'px;pointer-events:none;animation:fadeIn .16s ease both',
       ghost:!!(S.drag && S.drag.kind === 'palette' && S.dragXY),
       ghostT:S.drag && S.drag.t || '', ghostColor:S.drag && S.drag.t ? meta(S.drag.t).color : '#1A1A17',
       ghostStyle:S.dragXY ? 'position:fixed;left:'+S.dragXY.x+'px;top:'+S.dragXY.y+'px;transform:translate(-50%,-50%);z-index:80;pointer-events:none;background:#fff;border:1px solid #C9D0F7;padding:4px;box-shadow:0 6px 18px rgba(26,26,23,.15)' : 'display:none',

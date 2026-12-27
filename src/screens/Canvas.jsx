@@ -64,7 +64,7 @@ export default function Canvas({ v }) {
               {" "}
               <svg viewBox={`0 0 1000 ${v.scene.h}`} style={sx("position:absolute;inset:0;width:100%;height:100%;display:block")}>
                 {/* Real plan: B2, floor 5 (lot 115), 1:50, cropped to the two lower apartments. See OmerApp.jsx PLAN. */}
-                {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" /> : null}
+                {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" opacity={v.sheetImgOpacity} style={{ transition: 'opacity .15s' }} /> : null}
               </svg>
               {" "}
               {/* The elements, to scale, as marked on the architects' plans: sleeves across the wall, the Omer unit on its face,
@@ -84,14 +84,14 @@ export default function Canvas({ v }) {
                 {(v.markers || []).map((m) => (
                   <g key={m.id} onPointerDown={m.down} onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ cursor: 'grab', pointerEvents: 'auto', touchAction: 'none' }}>
                     <title>גרור להזזה · לחיצה לפרטים</title>
-                    <path d={m.hit} fill={m.focus ? 'rgba(76,110,245,.08)' : 'transparent'} pointerEvents="all" />
+                    <path data-el={m.id} d={m.hit} fill={m.focus ? 'rgba(76,110,245,.08)' : 'transparent'} pointerEvents="all" />
                     {m.selected ? <path d={m.hit} fill="none" stroke="#4C6EF5" strokeWidth={m.sw * 1.6} strokeDasharray={`${4 * m.sw} ${2.5 * m.sw}`} /> : null}
                     {m.level < 1 ? <path d={m.hit} fill="none" stroke={m.stroke} strokeWidth={m.sw * 1.2} strokeDasharray={`${3 * m.sw} ${2 * m.sw}`} /> : null}
                     {m.shapes.map((s, j) => s.circle
                       ? <circle key={j} cx={s.cx} cy={s.cy} r={s.r} fill="none" stroke={m.stroke} strokeWidth={m.sw} strokeDasharray={s.dash ? `${3 * m.sw} ${2 * m.sw}` : undefined} />
                       : <path key={j} d={s.d} fill={s.fill === true ? recolor(m.level < 1 ? m.stroke : m.color) : s.fill === 'soft' ? '#fff' : 'none'} stroke={m.stroke} strokeWidth={s.axis ? m.sw * 1.6 : m.sw} strokeLinecap="round" />)}
                     {m.dim ? (
-                      <g stroke={m.dim.bad ? '#E03131' : '#1A1A17'} strokeWidth={m.sw * 0.8} fill={m.dim.bad ? '#E03131' : '#1A1A17'}>
+                      <g pointerEvents="none" stroke={m.dim.bad ? '#E03131' : '#1A1A17'} strokeWidth={m.sw * 0.8} fill={m.dim.bad ? '#E03131' : '#1A1A17'}>
                         {m.dim.ext.map((e, j) => <line key={j} x1={e[0]} y1={e[1]} x2={e[2]} y2={e[3]} strokeOpacity=".55" />)}
                         <line x1={m.dim.x1} y1={m.dim.y1} x2={m.dim.x2} y2={m.dim.y2} />
                         {[[m.dim.x1, m.dim.y1], [m.dim.x2, m.dim.y2]].map(([x, y], j) => <line key={'t' + j} x1={x - 3 * m.sw} y1={y + 3 * m.sw} x2={x + 3 * m.sw} y2={y - 3 * m.sw} strokeWidth={m.sw * 1.3} />)}
@@ -99,7 +99,7 @@ export default function Canvas({ v }) {
                       </g>
                     ) : null}
                     {m.note ? (
-                      <g>
+                      <g pointerEvents="none">
                         <line x1={m.note.leader[0]} y1={m.note.leader[1]} x2={m.note.leader[2]} y2={m.note.leader[3]} stroke={m.stroke} strokeWidth={m.sw * 0.9} />
                         <circle cx={m.note.leader[0]} cy={m.note.leader[1]} r={m.sw * 1.8} fill={m.stroke} />
                         <text x={m.note.x} y={m.note.y} fontSize={m.fs} textAnchor="middle" fontFamily="Rubik" direction="rtl" stroke="#fff" strokeWidth={m.sw * 2.6} paintOrder="stroke">
@@ -556,6 +556,12 @@ export default function Canvas({ v }) {
                 {" "}
               </div>
             </>
+          ) : null}
+          {v.dragTip ? (
+            <div data-drag-tip style={sx(v.dragTip.style)}>
+              <div style={sx("font-weight:600")}>{tx(v.dragTip.head)}</div>
+              {v.dragTip.why ? <div style={sx("color:" + (v.dragTip.level < 0 ? "#C92A2A" : "#D9480F"))}>{tx(v.dragTip.why)}</div> : null}
+            </div>
           ) : null}
           {v.ghost ? (
             <>
