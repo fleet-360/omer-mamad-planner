@@ -3,6 +3,7 @@ import React from 'react';
 import Layout from './Layout.jsx';
 import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
 import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm, sheetRooms } from './scene.js';
+import { zipBlobs } from './zip.js';
 import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productCheck, SOURCE, measure, toPlan } from './rules.js';
 import { WALL_NAME } from './plan.js';
 import { symbol, path } from './symbols.js';
@@ -55,6 +56,7 @@ export default class OmerApp extends React.Component {
     choice:{mamad:'רגיל', build:'תוספת ממ״ד למבנה קיים', lobby:'כולל מבואה', door:'הדף רסיסים', light:'80 ס״מ', win:'דו כנפי', hvac:'מיני מרכזי כללי', gas:'תשתיות גז מלאות', spr:'נדרש', cbl:'נדרש', scale:'1:50', motor:'מסתור', omerN:'2', omerP:'2.5'},
     parties:{exec:true, pm:false},
     placed:[], blocked:{}, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null, sel:null, selMsg:'', moveHelp:!stored('omer-move-help'),
+    acks:JSON.parse(stored('omer-acks') || '{}'), fixMsg:{}, // warnings the architect checked and approved, by row; why a fix found no place
     drag:null, dragXY:null,
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     apt:{A:'idle', B:'idle'},
@@ -76,7 +78,7 @@ export default class OmerApp extends React.Component {
     window.addEventListener('pointerup', this._up);
     this._hash = () => { const s = screenFromHash(); if(s && s !== this.state.screen) this.setState({screen:s, hover:null}); };
     window.addEventListener('hashchange', this._hash);
-    api.health().then(h => this.setState({dwgOk:!!(h && h.dwg)})).catch(() => {});
+    this.checkDwg();
     // drawings approved earlier, also in another browser session: they open on the drawing screen without waiting
     api.uploads.list().then(r => r && r.plans && this.setState(s => {
       const plans = [...s.plans, ...r.plans.filter(p => !s.plans.some(x => x.id === p.id)).map(p => ({id:p.id, name:p.name}))];
@@ -367,6 +369,8 @@ export default class OmerApp extends React.Component {
     return JSON.stringify([placed.map(p => [p.t, p.apt, Math.round(p.x*10), Math.round(p.y*10)]), apt, f.ceilBottom, f.floorCeil, f.lowInH, q.lowIn, q.hvac]);
   }
   /** The submission sheet's own data (api/sheet.py): project, rooms, and the check rows shown on the review screen. */
+  /** One produced file to the user's downloads. */
+  saveFile(f){ if(f) Object.assign(document.createElement('a'), {href:f.url, download:f.name}).click(); }
   sheetOf(keys, rows, rev){
     const {f, scene} = this.state, opts = this.ruleOpts();
     const d = new Date(), date = [d.getDate(), d.getMonth() + 1, d.getFullYear()].map(n => String(n).padStart(2, '0')).join('.');
@@ -375,7 +379,7 @@ export default class OmerApp extends React.Component {
       file:scene.id ? scene.file : 'B2 · תוכנית לדוגמה', date, rev:String(rev),
       ceiling:'גובה תקרת הבטון '+opts.ceilingCm+' ס״מ'+(opts.assumed ? ' (לא הוזן; ברירת מחדל)' : '')+(opts.low ? ' · הנמכה '+opts.low+' ס״מ' : ''),
       rooms:sheetRooms(scene, keys),
-      rows:rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt}))
+      rows:rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt, acked:!!r.acked}))
     };
   }
   async doExportFiles(rows){
@@ -387,21 +391,29 @@ export default class OmerApp extends React.Component {
     try {
       const elements = toCm(scene, scene.id ? placed.filter(p => apt[p.apt] === 'approved') : placed, k => meta(k) || {}, ceiling);
       const base = scene.id ? scene.file.replace(/\.(dwg|dxf|pdf)$/i, '') + '-OMER' : EXPORT_NAME.replace(/\.dxf$/, '');
+      const name = base + (rev > 1 ? '-R' + rev : ''), files = [];
       for(const fmt of chosen){
         const body = fmt === 'pdf' ? {elements, format:'pdf', sheet:this.sheetOf(keys, rows, rev)} : fmt === 'dwg' ? {elements, format:'dwg'} : {elements};
         const blob = scene.id ? await api.exports.plan(scene.id, body) : await api.exports.dxf(body);
         if(!(await isFormat(blob, fmt))) throw new Error('הקובץ שהתקבל אינו '+fmt.toUpperCase()+' תקין. נסו שוב');
-        const a = Object.assign(document.createElement('a'), {href:URL.createObjectURL(blob), download:base + (rev > 1 ? '-R' + rev : '') + '.' + fmt});
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        files.push({fmt, name:name + '.' + fmt, blob});
       }
-      this.setState({exporting:false, exportDone:true, exportedAs:this.planSignature(), exportRev:rev});
+      // every file on its own, and all of them as one ZIP: one download, so the browser asks nothing about several files
+      const all = files.length > 1 ? {fmt:'zip', name:name + '.zip', blob:await zipBlobs(files)} : null;
+      (this.state.outFiles || []).forEach(f => URL.revokeObjectURL(f.url));
+      const outFiles = [...files, ...(all ? [all] : [])].map(f => ({fmt:f.fmt, name:f.name, size:f.blob.size, url:URL.createObjectURL(f.blob)}));
+      this.saveFile(outFiles[outFiles.length - 1]);
+      this.setState({exporting:false, exportDone:true, exportedAs:this.planSignature(), exportRev:rev, outFiles});
     } catch(e) {
       this.setState({exporting:false, exportError:e.message || 'ההפקה נכשלה'});
     }
   }
 
   /** the export formats this server can make: DWG only where a converter is set up (server/services/dwg.js) */
+  /** Whether the server can make DWG. Asked again until it answers: a server restarting at that moment must not hide DWG. */
+  checkDwg(tries = 20){
+    api.health().then(h => this.setState({dwgOk:!!(h && h.dwg)}), () => tries > 1 && setTimeout(() => this.checkDwg(tries - 1), 3000));
+  }
   exportKinds(){ return this.state.dwgOk ? ['dxf', 'dwg', 'pdf'] : ['dxf', 'pdf']; }
 
   toSvg(cx, cy){
@@ -495,6 +507,46 @@ export default class OmerApp extends React.Component {
     const cm = Math.max(0, d != null ? d : ms.cm + by), p = snap(room, {...m, ...toPlan(room, {wall:n.wall, s:s0 + dir*cm})});
     this.remember();
     this.setState(s => ({selMsg:'', placed:s.placed.map(x => x.id === m.id ? {...x, x:p.x, y:p.y, manual:true} : x)}));
+  }
+  /** A warning approved by the architect, or taken back. key = the row's own text, so a change makes it a new warning. */
+  ackRow(key, on){
+    this.setState(s => {
+      const acks = {...s.acks};
+      if(on) acks[key] = new Date().toISOString().slice(0, 10); else delete acks[key];
+      store('omer-acks', JSON.stringify(acks));
+      return {acks};
+    });
+  }
+  /** The elements of a warning row moved to the nearest place where they raise nothing, the rest staying where they are.
+   * rooms: the apartments of the row; text: the warning as the rules wrote it. */
+  fixRow(key, rooms, text){
+    const S = this.state, {ceiling} = this.ruleOpts(), bad = l => l.filter(p => p.level < 1).length;
+    let placed = S.placed, moved = 0, failed = 0;
+    for(const a of rooms){
+      const room = S.scene.rooms[a];
+      if(!room) continue;
+      const own = () => placed.filter(p => p.apt === a);
+      own().forEach((el, i) => {
+        if(el.t === 'sprinkler' || !elementProblems(room, own(), {ceiling})[i].some(p => p.level === 0 && p.text === text)) return;
+        const before = elementProblems(room, own(), {ceiling}).reduce((n, l, j) => n + (j === i ? 0 : bad(l)), 0);
+        const here = nearestWall(room, el.x, el.y), spots = [];
+        for(const wall of ['N', 'E', 'S', 'W']) for(let s = 0; s <= 1500; s += 5) {
+          const p = toPlan(room, {wall, s}), n = nearestWall(room, p.x, p.y);
+          if(n.wall === wall && Math.abs(n.s - s) < 1 && n.off < 1) spots.push({...p, d:wall === here.wall ? Math.abs(s - here.s) : 10000 + Math.hypot(p.x - el.x, p.y - el.y)});
+        }
+        spots.sort((x, y) => x.d - y.d);
+        const ok = spots.find(p => {
+          const trial = own().map(x => x.id === el.id ? {...x, x:p.x, y:p.y} : x), per = elementProblems(room, trial, {ceiling});
+          return !per[i].some(q => q.level < 1) && per.reduce((n, l, j) => n + (j === i ? 0 : bad(l)), 0) <= before;
+        });
+        if(!ok) { failed++; return; }
+        placed = placed.map(x => x.id === el.id ? {...x, x:ok.x, y:ok.y, manual:true} : x);
+        moved++;
+      });
+    }
+    if(!moved) return this.setState(s => ({fixMsg:{...s.fixMsg, [key]:failed ? 'לא נמצא מקום שבו הרכיב עומד בכל הכללים כשהשאר נשארים במקומם. אפשר להזיז בשרטוט או לאשר.' : 'אין רכיב לתיקון'}}));
+    this.remember();
+    this.setState(s => ({placed, fixMsg:{...s.fixMsg, [key]:''}}));
   }
   removeSel(){
     const id = this.state.sel;
@@ -846,13 +898,22 @@ export default class OmerApp extends React.Component {
       else if(!had.apts.includes(apt)) had.apts.push(apt);
     }));
     const keyOf = Object.fromEntries(KEYS.map(a => [SC.short[a], a]));
+    // a missing height is typed right on the row; a misplaced element can be moved by itself; any warning can be approved
+    const INPUT = {'גובה התקרה לא הוזן':{key:'floorCeil', label:'גובה תקרת הבטון מפני הריצוף (ס״מ)', ph:'260'},
+      'הנמכת תקרה בממ״ד':{key:'lowInH', label:'גובה הנמכת התקרה מפני הריצוף (ס״מ)', ph:'252'}};
+    const FIXABLE = ['corner', 'opening', 'leaf', 'inner'], plan = SC.id || 'demo';
     const checkRows = [...merged.values()].sort((x,y) => x.level - y.level).map(c => {
-      const rooms = c.apts.map(x => keyOf[x]).filter(Boolean);
+      const rooms = c.apts.map(x => keyOf[x]).filter(Boolean), key = plan + '|' + c.title + '|' + c.text + '|' + c.apts.join(','), warn = c.level === 0;
+      const inp = warn && INPUT[c.title] && !c.source ? INPUT[c.title] : null;
       return {ok:c.level, icon:c.level > 0 ? '✓' : c.level === 0 ? '!' : '×', title:c.title, desc:c.text, source:c.source, apt:c.apts.join(' · '),
+        key, warn, acked:warn && !!S.acks[key], ack:on => this.ackRow(key, on),
+        input:inp && {label:inp.label, ph:inp.ph, value:S.f[inp.key] || '', set:v => this.setF(inp.key, v)},
+        fix:warn && FIXABLE.includes(c.rule) && rooms.length ? () => this.fixRow(key, rooms, c.text) : null, fixMsg:S.fixMsg[key] || '',
         go:c.level < 1 && rooms.length && !demo ? () => this.setState({screen:'canvas'}, () => { this.go('canvas'); this.focusRooms(rooms); }) : null};
     });
     const countOf = l => checkRows.filter(c => c.ok === l).length;
-    const checkCounts = {pass:countOf(1), warn:countOf(0), block:countOf(-1)};
+    const checkCounts = {pass:countOf(1), warn:countOf(0), block:countOf(-1), open:checkRows.filter(c => c.warn && !c.acked).length};
+    const exportWhy = checkCounts.block ? 'יש לתקן את הבדיקות החוסמות לפני ההפקה' : checkCounts.open ? 'יש לטפל בכל אזהרה לפני ההפקה: לתקן, או לסמן "בדקתי ואני מאשר"' : '';
     const exportStale = S.exportDone && S.exportedAs !== this.planSignature();
     const countIn = a => S.placed.filter(p => p.apt === a).length;
     const notesFor = a => [
@@ -1109,7 +1170,7 @@ export default class OmerApp extends React.Component {
       dismissResult:() => this.setState({autoPhase:'idle'}),
 
       // review
-      checks:checkRows.map(c => ({...c, mark:'width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:'+(c.ok === 1 ? '#2F6F4E' : c.ok === 0 ? '#E8590C' : '#C2255C')})),
+      exportWhy, checks:checkRows.map(c => ({...c, mark:'width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:'+(c.ok === 1 ? '#2F6F4E' : c.ok === 0 ? '#E8590C' : '#C2255C')})),
       checkCounts, legend, sheetMarks, sheetSw, sheetTitle, sheetT:'translate('+sheetBox.x+' '+sheetBox.y+') scale('+fitK+')',
 
       // export
@@ -1121,8 +1182,10 @@ export default class OmerApp extends React.Component {
         style:'display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid '+(S.formats[f.k] ? '#C9D0F7' : '#EDEBE4')+';background:'+(S.formats[f.k] ? '#F7F8FF' : '#fff')+';margin-bottom:8px;cursor:pointer'})),
       exportLabel:S.exporting ? 'מפיק… (עד כדקה לכל קובץ)' : exportStale ? 'התכנון השתנה · הפק מחדש' : S.exportDone ? 'הופק · הפק שוב' : 'הפק והורד',
       exportStale,
-      dwfHelp:'צריך DWF להגשה? פותחים באוטוקאד את קובץ ה‑'+(S.dwgOk ? 'DWG' : 'DXF')+' שהופק, ובוחרים Publish (או Export ‏← DWF). המערכת לא מייצרת DWF ישירות: אין כלי פתוח שמייצר אותו באמינות.',
-      exportDone:S.exportDone, exportError:S.exportError, exportName:(demo ? EXPORT_NAME.replace(/\.dxf$/, '') : SC.file.replace(/\.(dwg|dxf|pdf)$/i, '')+'-OMER')+(S.exportRev > 1 ? '-R'+S.exportRev : '')+'.'+this.exportKinds().filter(k => S.formats[k]).join(' + .'), doExport:() => S.exporting || (!demo && notReady ? this.setState({exportError:notReady}) : checkCounts.block ? this.setState({exportError:'יש לתקן את הבדיקות החוסמות לפני ההפקה'}) : this.doExportFiles(checkRows)),
+      dwfHelp:'צריך DWF להגשה? פותחים באוטוקאד את קובץ ה‑'+(S.dwgOk ? 'DWG' : 'DXF')+' שהופק, ובוחרים Publish (או Export ‏← DWF).',
+      exportFiles:(S.outFiles || []).map(f => ({fmt:f.fmt, name:f.name, label:f.fmt === 'zip' ? 'הכול בקובץ ZIP אחד' : f.fmt.toUpperCase(),
+        size:f.size > 1048576 ? (f.size/1048576).toFixed(1)+' MB' : Math.max(1, Math.round(f.size/1024))+' KB', save:() => this.saveFile(f)})),
+      exportDone:S.exportDone, exportError:S.exportError, exportName:(demo ? EXPORT_NAME.replace(/\.dxf$/, '') : SC.file.replace(/\.(dwg|dxf|pdf)$/i, '')+'-OMER')+(S.exportRev > 1 ? '-R'+S.exportRev : '')+'.'+this.exportKinds().filter(k => S.formats[k]).join(' + .'), doExport:() => S.exporting || (!demo && notReady ? this.setState({exportError:notReady}) : exportWhy ? this.setState({exportError:exportWhy}) : this.doExportFiles(checkRows)),
 
       // library
       catalog:CAT,

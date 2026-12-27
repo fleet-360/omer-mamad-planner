@@ -115,9 +115,20 @@ export default function Export({ v }) {
                     {" "}
                     <div style={sx("margin-top:14px;border:1px solid #EDEBE4;background:#FBFAF8;padding:12px 14px;animation:fadeUp .3s ease both")}>
                       {" "}
-                      <div style={sx("font-size:12.5px;font-weight:500;margin-bottom:5px;color:" + (v.exportStale ? "#D9480F" : "#2F6F4E"))}>{v.exportStale ? 'התכנון השתנה מאז ההורדה האחרונה. כדאי להפיק שוב' : 'הקבצים הופקו והורדו'}</div>
+                      <div style={sx("font-size:12.5px;font-weight:500;margin-bottom:5px;color:" + (v.exportStale ? "#D9480F" : "#2F6F4E"))}>{v.exportStale ? 'התכנון השתנה מאז ההורדה האחרונה. כדאי להפיק שוב' : (v.exportFiles || []).length > 1 ? 'הקבצים הופקו. ירד קובץ ZIP אחד עם כולם' : 'הקובץ הופק והורד'}</div>
                       {" "}
-                      <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6B6A63;line-height:1.7")}>{v.exportName}</div>
+                      {(v.exportFiles || []).length ? (
+                        <div data-files style={sx("display:flex;flex-direction:column;gap:6px;margin-top:8px")}>
+                          {v.exportFiles.map((f) => (
+                            <button key={f.name} data-file={f.fmt} onClick={f.save} className="hv-5"
+                              style={sx("display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;background:#fff;border:1px solid " + (f.fmt === 'zip' ? '#4C6EF5' : '#DEDCD5') + ";cursor:pointer;font-size:12.5px;text-align:start")}>
+                              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" style={sx("flex:none")}><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" /></svg>
+                              <span style={sx("font-weight:500;" + (f.fmt === 'zip' ? 'color:#4C6EF5' : ''))}>{f.label}</span>
+                              <span dir="ltr" style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6B6A63;margin-inline-start:auto")}>{f.name} · {f.size}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6B6A63;line-height:1.7")}>{v.exportName}</div>}
                       {" "}
                     </div>
                     {" "}

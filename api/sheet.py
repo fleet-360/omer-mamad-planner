@@ -9,6 +9,7 @@ build(doc, place, k, items, sheet) -> PDF bytes. `place` and `k` are the ones ap
 what the browser knows (src/app/OmerApp.jsx sheetOf): project details, rooms (box in the elements' own units, y down),
 check rows. Hebrew is set in Rubik (SIL Open Font License 1.1, from public/fonts), right to left.
 """
+import re
 import html, math, time
 from pathlib import Path
 
@@ -47,9 +48,19 @@ def _esc(v):
     return html.escape(str(v if v is not None else "—"))
 
 
+_ROW = re.compile(r"<tr>(.*?)</tr>", re.S)
+_CELL = re.compile(r"<(td|th)\b[^>]*>.*?</\1>", re.S)
+
+
+def _rtl_tables(body):
+    """MuPDF lays table columns out left to right whatever the direction: the cells of each row are written in reverse,
+    so that the first column stands on the right, as a Hebrew reader expects."""
+    return _ROW.sub(lambda m: "<tr>" + "".join(reversed([c.group(0) for c in _CELL.finditer(m.group(1))])) + "</tr>", body)
+
+
 def _box(page, rect, body, size=None):
     """Right-to-left HTML into rect; shrinks to fit. -> how much of rect it used (pt)."""
-    spare, _ = page.insert_htmlbox(rect, f'<div dir="rtl">{body}</div>', css=CSS + (f"* {{ font-size: {size}pt; }}" if size else ""), archive=FONTS, scale_low=0.5)
+    spare, _ = page.insert_htmlbox(rect, f'<div dir="rtl">{_rtl_tables(body)}</div>', css=CSS + (f"* {{ font-size: {size}pt; }}" if size else ""), archive=FONTS, scale_low=0.5)
     return rect.height - spare if spare >= 0 else rect.height
 
 
@@ -100,7 +111,9 @@ def _title(page, sheet, rect, what, scale=None, n=None, of=None):
     _box(page, rect, body)
 
 
-def _level(lv):
+def _level(lv, acked=False):
+    if lv == 0 and acked:  # a warning the architect checked and approved on the review screen
+        return "<span class='warn'>אזהרה</span><br/><span class='muted'>אושר על ידי האדריכל</span>"
     return ("<span class='bad'>חוסם</span>" if lv < 0 else "<span class='warn'>אזהרה</span>" if lv == 0 else "<span class='ok'>תקין</span>")
 
 
@@ -119,7 +132,7 @@ def _summary(out, sheet, items, pages, rooms):
             f"<p class='muted'>{_esc(sheet.get('ceiling'))}</p>")
     used = _box(page, fitz.Rect(M, M, A3.width - M - SIDE - 16, M + 70), head)
     report = "<h2>דוח תאימות לתקנות פיקוד העורף</h2><table><tr><th>מצב</th><th>בדיקה</th><th>פירוט</th><th>מקור</th><th>ממ״ד</th></tr>"
-    report += "".join(f"<tr><td>{_level(r.get('level', 1))}</td><td>{_esc(r.get('title'))}</td><td>{_esc(r.get('text'))}</td><td class='muted'>{_esc(r.get('source') or '')}</td><td class='n'>{_esc(r.get('apts'))}</td></tr>" for r in rows[:80])
+    report += "".join(f"<tr><td>{_level(r.get('level', 1), r.get('acked'))}</td><td>{_esc(r.get('title'))}</td><td>{_esc(r.get('text'))}</td><td class='muted'>{_esc(r.get('source') or '')}</td><td class='n'>{_esc(r.get('apts'))}</td></tr>" for r in rows[:80])
     report += "</table><p class='muted'>הבדיקה אוטומטית, לפי אוגדן ההנחיות לתכנון אדריכלי למרחבים מוגנים של פיקוד העורף (ספטמבר 2024), הנחיית ענף הנדסה לאוורור וסינון (ספטמבר 2025) ורשימת המוצרים המאושרים (יוני 2026). היא אינה מחליפה את אישור הרשות המוסמכת.</p>"
     _box(page, fitz.Rect(M, M + used + 6, A3.width - M - SIDE - 16, A3.height - M), report)
     side = fitz.Rect(A3.width - M - SIDE, M, A3.width - M, A3.height - M)
@@ -151,7 +164,7 @@ def _room_page(out, sheet, room, items, src, at, n, of):
                        f"<td class='n'>{_esc(e.get('cm', '—'))}</td><td class='n'>{_esc(e.get('h', '—'))}</td><td class='n'>{_esc(e.get('below', '—'))}</td></tr>" for e in mine)
              + "</table><p class='muted'>כל המידות בס״מ. המרחק מהפינה נמדד לאורך פני הבטון; הגובה ממפלס הריצוף הגמור.</p>")
     mine_rows = [r for r in sheet.get("rows") or [] if r.get("level", 1) < 1 and room.get("short") in str(r.get("apts", "")).split(" · ")]
-    checks = "<h2>בדיקות</h2>" + ("<table>" + "".join(f"<tr><td>{_level(r['level'])}</td><td>{_esc(r.get('title'))}: {_esc(r.get('text'))}<br/><span class='muted'>{_esc(r.get('source') or '')}</span></td></tr>" for r in mine_rows) + "</table>"
+    checks = "<h2>בדיקות</h2>" + ("<table>" + "".join(f"<tr><td>{_level(r['level'], r.get('acked'))}</td><td>{_esc(r.get('title'))}: {_esc(r.get('text'))}<br/><span class='muted'>{_esc(r.get('source') or '')}</span></td></tr>" for r in mine_rows) + "</table>"
                                   if mine_rows else "<p class='ok'>כל הבדיקות עברו.</p>")
     _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), table + checks)
     _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "פרט ממ״ד · " + str(room.get("name")), scale, n, of)
