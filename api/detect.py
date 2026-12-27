@@ -315,6 +315,7 @@ def export(name, scale, elements, page=None):
         if len(data) > MAX_ANSWER:
             raise Refused("קובץ ה-PDF גדול מדי להפקה")
         return data
+    D.for_cad(doc)
     styles = doc.rootdict.get("ACAD_TABLESTYLE")
     if styles is not None and not doc.query("ACAD_TABLE"):  # the converter writes a broken one; AutoCAD makes its own
         for name, style in list(styles.items()):

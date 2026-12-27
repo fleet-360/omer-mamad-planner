@@ -50,9 +50,39 @@ def build(body):
     if body.get("format") == "pdf":
         import sheet
         return sheet.build(doc, place, 1.0, elements, body.get("sheet") or {})
+    for_cad(doc)
     out = io.StringIO()
     doc.write(out)
     return out.getvalue().encode("utf-8")
+
+
+HEB = re.compile(r"[\u0590-\u05FF]")
+LTR_RUN = re.compile(r"[A-Za-z0-9]+(?:[.,:/=+%\-]+[A-Za-z0-9]+)*(?: +[A-Za-z0-9]+(?:[.,:/=+%\-]+[A-Za-z0-9]+)*)*")  # numbers and Latin words; signs only inside them
+MIRROR = str.maketrans("()[]{}<>", ")(][}{><")
+
+
+def logical(text):
+    """Hebrew read off a PDF comes in display order ('2הניש'); AutoCAD lays Hebrew out right to left by itself, so the
+    text is stored in reading order ('שינה2'): reversed, numbers and Latin runs kept as they were, brackets mirrored."""
+    if not HEB.search(text):
+        return text
+    rev = text[::-1].translate(MIRROR)
+    return LTR_RUN.sub(lambda m: m.group(0)[::-1], rev)
+
+
+def for_cad(doc):
+    """What AutoCAD needs that the drawing screen and the PDF do not. Only a drawing our PDF converter made (its texts on
+    PLAN-TEXT, engine/pdf2dwg.py) is touched: its Hebrew into reading order, its texts dark grey instead of white (ACI 7
+    shows white on a light background in some settings). An architect's own DWG keeps its texts as they are."""
+    if "PLAN-TEXT" not in doc.layers:
+        return
+    doc.layers.get("PLAN-TEXT").color = 250
+    # the plan's texts, and Oren's notes the converter copied from the PDF (OMER-NOTE): each paragraph on its own
+    for e in doc.modelspace().query('TEXT MTEXT[layer=="PLAN-TEXT" | layer=="OMER-NOTE"]'):
+        if e.dxftype() == "TEXT":
+            e.dxf.text = logical(e.dxf.text)
+        else:
+            e.text = "\\P".join(logical(t) for t in e.text.split("\\P"))
 
 
 def check(elements):
@@ -69,6 +99,13 @@ def _dimstyle(doc, k):
         doc.dimstyles.new("OMER", dxfattribs={
             "dimtxt": 8 * k, "dimasz": 5 * k, "dimtsz": 3 * k, "dimexe": 4 * k, "dimexo": 3 * k, "dimgap": 2 * k,
             "dimlfac": 1 / k, "dimdec": 0, "dimtad": 1, "dimtih": 0, "dimtoh": 0, "dimclrd": 256, "dimclre": 256, "dimclrt": 256})
+    return "OMER"
+
+
+def _style(doc):
+    """A plain TrueType style for the OMER labels."""
+    if "OMER" not in doc.styles:
+        doc.styles.new("OMER", dxfattribs={"font": "arial.ttf"})
     return "OMER"
 
 
@@ -102,6 +139,10 @@ def draw(doc, elements, place, k=1.0):
     Optional, from src/app/rules.js measure: "h" and "below" = heights in cm, written under the code; "ref" (the corner),
     "at" (the element on the wall) and "inside" = a dimension from the corner, drawn inside the room."""
     msp = doc.modelspace()
+    TH = 10 * k  # text height: 10 cm on the drawing, 2 mm at 1:50
+    taken = []  # boxes (x0, y0, x1, y1) that a label must stay clear of: the elements, the dimensions, other labels
+    labels = []  # (element centre, lines, attr, inside vector or None, room)
+    corners = {}  # room -> points on its walls
     for e in elements:
         code = re.sub(r"[^A-Z0-9-]", "", str(e.get("code", "")).upper())[:24] or "OM-EL"
         layer = "OMER-" + re.sub(r"^OM-", "", code)
@@ -134,17 +175,60 @@ def draw(doc, elements, place, k=1.0):
         if not shapes:
             msp.add_line((cx - 15 * k, cy), (cx + 15 * k, cy), dxfattribs=attr)  # centre mark
             msp.add_line((cx, cy - 15 * k), (cx, cy + 15 * k), dxfattribs=attr)
-        msp.add_text(code, height=8 * k, dxfattribs=attr).set_placement((cx + 18 * k, cy + 6 * k))
-        height = _height(e)
-        if height:
-            msp.add_text(height, height=8 * k, dxfattribs=attr).set_placement((cx + 18 * k, cy - 6 * k))
-        if isinstance(e.get("ref"), dict) and isinstance(e.get("at"), dict) and tuple(e.get("inside") or ()) in INSIDE:
+        pts = [p for _, ps, _ in shapes for p in ps] or [(cx - 20 * k, cy - 20 * k), (cx + 20 * k, cy + 20 * k)]
+        taken.append((min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)))
+        inside = tuple(e.get("inside") or ()) if tuple(e.get("inside") or ()) in INSIDE else None
+        labels.append(((cx, cy), [t for t in (code, _height(e)) if t], attr, inside, str(e.get("room", ""))))
+        for key in ("ref", "at"):  # the corners the distances are measured from: the room's inner box, roughly
+            if isinstance(e.get(key), dict):
+                corners.setdefault(str(e.get("room", "")), []).append(place(e[key]))
+        if isinstance(e.get("ref"), dict) and isinstance(e.get("at"), dict) and inside:
             p1, p2 = place(e["ref"]), place(e["at"])
-            dx, dy = e["inside"]
-            off = 35 * k  # inside the room, clear of the element and its texts
+            dx, dy = inside
+            off = 22 * k  # inside the room, close to the wall; the labels keep clear of it
             base = ((p1[0] + p2[0]) / 2 + dx * off, (p1[1] + p2[1]) / 2 - dy * off)  # the sheet's y runs down, the drawing's up
             if math.dist(p1, p2) >= 1 * k:
                 msp.add_linear_dim(base=base, p1=p1, p2=p2, angle=0 if dx == 0 else 90, dimstyle=_dimstyle(doc, k), dxfattribs=attr).render()
+                a, b = (p1[0] + dx * off, p1[1] - dy * off), (p2[0] + dx * off, p2[1] - dy * off)
+                pad = 9 * k
+                taken.append((min(a[0], b[0]) - pad, min(a[1], b[1]) - pad, max(a[0], b[0]) + pad, max(a[1], b[1]) + pad))
+    # the architect's texts near the elements are in the way too
+    near = [(cx, cy) for (cx, cy), *_ in labels]
+    for t in msp.query("TEXT"):
+        if t.dxf.layer.startswith("OMER"):
+            continue
+        x, y, th = t.dxf.insert.x, t.dxf.insert.y, t.dxf.height
+        if any(abs(x - a) < 400 * k and abs(y - b) < 400 * k for a, b in near):
+            taken.append((x, y, x + len(t.dxf.text) * th * 0.62, y + th))
+    rooms = {r: (min(p[0] for p in ps), min(p[1] for p in ps), max(p[0] for p in ps), max(p[1] for p in ps))
+             for r, ps in corners.items() if len(ps) >= 3}
+    for (cx, cy), lines, attr, inside, room in labels:
+        w, h = max(len(t) for t in lines) * TH * 0.62 + TH, len(lines) * TH * 1.45 + TH * 0.4
+        ix, iy = (inside[0], -inside[1]) if inside else (0.7, 0.7)  # into the room, in drawing axes (y up)
+        jx, jy = -iy, ix  # along the wall
+        best = None
+        for d in (55, 85, 120, 160, 210):
+            for u in (0, 55, -55, 110, -110):
+                x, y = cx + (ix * d + jx * u) * k, cy + (iy * d + jy * u) * k
+                box = (x - w / 2, y - h / 2, x + w / 2, y + h / 2)
+                hit = sum(max(0, min(box[2], t[2]) - max(box[0], t[0])) * max(0, min(box[3], t[3]) - max(box[1], t[1])) for t in taken)
+                rb = rooms.get(room)
+                if rb and not (rb[0] <= x <= rb[2] and rb[1] <= y <= rb[3]):
+                    hit += w * h * 4  # outside its own room: only when nothing inside is free
+                if best is None or hit < best[0]:
+                    best = (hit, x, y, box)
+                if hit == 0:
+                    break
+            if best[0] == 0:
+                break
+        _, x, y, box = best
+        taken.append(box)
+        # the leader: from the element to the near edge of the label
+        ex, ey = max(box[0], min(box[2], cx)), max(box[1], min(box[3], cy))
+        msp.add_line((cx, cy), (ex, ey), dxfattribs=attr)
+        mt = msp.add_mtext("\\P".join(lines), dxfattribs={**attr, "char_height": TH, "attachment_point": 5, "style": _style(doc)})
+        mt.set_location((x, y))
+        mt.set_bg_color("canvas", scale=1.3)  # masks the drawing under it, so the label reads on any background
 
 
 class handler(BaseHTTPRequestHandler):
