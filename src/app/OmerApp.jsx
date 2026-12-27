@@ -1550,7 +1550,8 @@ export default class OmerApp extends React.Component {
       issues:{open:openRows.length, block:checkCounts.block, next:nextIssue, at:atIssue >= 0 ? atIssue + 1 : 0,
         text:checkCounts.block ? checkCounts.block + ' חוסמות' + (checkCounts.open ? ' · ' + checkCounts.open + ' לטיפול' : '') : checkCounts.open ? checkCounts.open + ' אזהרות לטיפול' : S.placed.length ? 'כל הבדיקות עברו' : 'אין עדיין רכיבים',
         color:checkCounts.block ? '#C2255C' : checkCounts.open ? '#E8590C' : '#2F6F4E',
-        toggle:() => openRows.length ? openRows[0].show() : this.setState({side:'checks', resultHidden:false})},
+        toggle:() => { const at = openRows.find(r => r.key === this.state.issueKey) || openRows.find(r => r.ok < 0) || openRows[0];
+          at ? at.show() : this.setState({side:'checks', resultHidden:false}); }},
       panelChip:'לוח הבדיקה' + (openRows.length ? ' · ' + openRows.length + ' לטיפול' : notReady && !demo ? ' · ממ״דים לאישור' : ''),
       exporting:!!S.exporting,
       // the steps of the work, at the top of the screen, and the one button that leads to the next one

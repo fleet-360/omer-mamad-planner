@@ -69,7 +69,7 @@ export default function Canvas({ v }) {
           {v.issues.next ? (
             <button data-next-issue onClick={v.issues.next} className="hv-9"
               style={sx("height:32px;padding:0 12px;display:flex;align-items:center;gap:6px;background:#1A1A17;color:#fff;border:0;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>
-              {v.issues.at ? 'לבעיה הבאה (' + (v.issues.at % v.issues.open + 1) + ' מתוך ' + v.issues.open + ')' : 'לבעיה הראשונה'}
+              {v.issues.at ? (v.issues.open > 1 ? 'לבעיה הבאה: ' + (v.issues.at % v.issues.open + 1) + ' מתוך ' + v.issues.open : 'חזרה לבעיה') : 'לבעיה הראשונה מתוך ' + v.issues.open}
               {NEXT}
             </button>
           ) : null}
