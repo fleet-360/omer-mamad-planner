@@ -57,7 +57,7 @@ export default function Canvas({ v }) {
           <button className="hv-5" onClick={v.undo} disabled={!v.canUndo} title="Ctrl+Z" style={sx("height:28px;padding:0 11px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;font-size:12px;white-space:nowrap;flex:none" + (v.canUndo ? "" : ";opacity:.45;cursor:default"))}>
             ביטול פעולה
           </button>
-          <button className="hv-1" onClick={v.startAuto} style={sx("height:32px;padding:0 16px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;white-space:nowrap;flex:none")}>
+          <button data-auto className="hv-1" onClick={v.startAuto} style={sx("height:32px;padding:0 16px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;white-space:nowrap;flex:none")}>
             <span style={sx("width:6px;height:6px;background:#fff;border-radius:50%")} />
             {"תכנון ממ״דים אוטומטי "}
           </button>
@@ -80,7 +80,7 @@ export default function Canvas({ v }) {
             {" "}
             <div style={sx("position:absolute;inset:0;background-image:linear-gradient(#EAE8E1 1px,transparent 1px),linear-gradient(90deg,#EAE8E1 1px,transparent 1px);background-size:24px 24px;opacity:.55")} />
             {" "}
-            <div ref={v.sheetRef} style={sx(v.sheetStyle)}>
+            <div data-sheet ref={v.sheetRef} style={sx(v.sheetStyle)}>
               {" "}
               <svg viewBox={`0 0 1000 ${v.scene.h}`} style={sx("position:absolute;inset:0;width:100%;height:100%;display:block")}>
                 {/* Real plan: B2, floor 5 (lot 115), 1:50, cropped to the two lower apartments. See OmerApp.jsx PLAN. */}

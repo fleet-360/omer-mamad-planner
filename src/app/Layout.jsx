@@ -10,6 +10,7 @@ import Export from '../screens/Export.jsx';
 import Library from '../screens/Library.jsx';
 import Billing from '../screens/Billing.jsx';
 import Settings from '../screens/Settings.jsx';
+import Tour from '../ui/Tour.jsx';
 import { sx } from '../ui/dom.jsx';
 import { useSyncExternalStore } from 'react';
 import { getLang, subscribe } from './i18n.js';
@@ -28,6 +29,7 @@ export default function Layout({ v }) {
       {v.isWizard ? <Wizard v={v} /> : null}
       {v.screen === 'rooms' ? <Rooms v={v} /> : null}
       {v.isCanvas ? <Canvas v={v} /> : null}
+      {v.isCanvas && v.tour ? <Tour steps={v.tour} onDone={v.endTour} /> : null}
       {v.isExport ? <Export v={v} /> : null}
       {v.isLibrary ? <Library v={v} /> : null}
       {v.isBilling ? <Billing v={v} /> : null}

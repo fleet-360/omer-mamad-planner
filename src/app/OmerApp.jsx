@@ -62,6 +62,7 @@ export default class OmerApp extends React.Component {
     acks:JSON.parse(stored('omer-acks') || '{}'), fixMsg:{}, // warnings the architect checked and approved, by row; why a fix found no place
     drag:null, dragXY:null, measure:null, mHover:null,
     // where each drawing stands in the architect's own process: set by hand (draft and approved also follow the checks)
+    tourDone:(() => { try { return !!localStorage.getItem('omer-tour'); } catch(e) { return true; } })(),
     status:(() => { try { return JSON.parse(localStorage.getItem('omer-status') || '{}'); } catch(e) { return {}; } })(),
     autoPhase:'idle', autoStep:0, autoLeft:5, resultHidden:false,
     side:'rooms', passOpen:false, issueKey:null, // the panel beside the drawing: approving the rooms, or the checks; the issue shown
@@ -1369,6 +1370,14 @@ export default class OmerApp extends React.Component {
         if(S.measure){ const p = this.scenePoint(e); if(p) this.setState(s => ({measure:{pts:s.measure.pts.length === 1 ? [s.measure.pts[0], p] : [p]}, mHover:null})); return; }
         this.setState({drag:{kind:'pan', sx:e.clientX, sy:e.clientY, px:S.pan.x, py:S.pan.y}, hover:null});
       },
+      // the first time on a drawing the architect uploaded (not the sample): four tips over the real screen
+      tour:S.tourDone || !SC.id ? null : [
+        {sel:'[data-flow]', title:'איפה אני בתהליך', text:'ארבעת השלבים של העבודה. הכפתור הכחול שלידם אומר מה עוד חסר, ומוביל לשלב הבא כשהכול מוכן.'},
+        {sel:'[data-auto]', title:'תכנון אוטומטי', text:'מציב את כל המעברים בכל הממ״דים בשרטוט שלך, לפי התקן ולפי מה שענית בשאלון.'},
+        {sel:'[data-sheet]', title:'הזזה בגרירה', text:'כל רכיב אפשר לגרור. בזמן הגרירה הקירות נצבעים: ירוק מותר, כתום אזהרה, אדום אסור. M מודד בין שתי נקודות, Z ואז E מתאים למסך.'},
+        {sel:'[data-issues]', title:'בדיקות', text:'כל בעיה מופיעה כאן. "לבעיה הבאה" מוביל אליה בשרטוט, ושם מתקנים או מסמנים "בדקתי ואני מאשר". אחרי זה ממשיכים להגשה.'},
+      ],
+      endTour:() => { try { localStorage.setItem('omer-tour', '1'); } catch(e) {} store('omer-move-help', '1'); this.setState({tourDone:true, moveHelp:false}); }, // the tour said it already
       measureOn:!!S.measure, toggleMeasure:() => this.toggleMeasure(),
       measureLine:(() => {
         if(!S.measure || !S.measure.pts.length) return null;
@@ -1398,7 +1407,7 @@ export default class OmerApp extends React.Component {
       dragging:!!dragging, dragTip, sheetImgOpacity:dragging ? .35 : SC.keys.some(a => roomPx(a) > 380) ? .6 : 1, // close in on a room: the plan steps back
       statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = אזהרה · אדום = אסור, והסיבה ליד הרכיב') : (S.sel ? 'חצים = הזזה ב-5 ס״מ לאורך הקיר · Delete = מחיקה · Esc = סגירה' : 'גרירת רכיב מזיזה אותו · לחיצה על רכיב פותחת את הפרטים שלו · גרירה מהסרגל מוסיפה רכיב · גלגלת לזום'),
       hoverCard:!dragging && !!hm && hm.id !== S.sel, hv, selCard:dragging ? null : selCard,
-      moveHelp:S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging,
+      moveHelp:S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging && (S.tourDone || !SC.id),
       closeMoveHelp:() => { store('omer-move-help', '1'); this.setState({moveHelp:false}); },
       keepHover:() => clearTimeout(this._ht),
       dropHover:() => { clearTimeout(this._ht); this._ht = setTimeout(() => this.setState({hover:null}), 140); },
