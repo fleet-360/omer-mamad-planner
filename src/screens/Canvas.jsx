@@ -6,6 +6,10 @@ import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
 import ElementIcon from '../ui/ElementIcon.jsx';
 import Tags from '../ui/Tags.jsx';
+import CheckRow from '../ui/CheckRow.jsx';
+
+/** "Next" points left in Hebrew and stands to the left of its word (inline SVG: the browser never mirrors it). */
+const NEXT = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ flex: 'none' }}><path d="M8 2L4 6l4 4" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>;
 import { WheelDiv } from '../ui/WheelDiv.jsx';
 
 export default function Canvas({ v }) {
@@ -52,9 +56,18 @@ export default function Canvas({ v }) {
             <span style={sx("width:6px;height:6px;background:#fff;border-radius:50%")} />
             {"תכנון ממ״דים אוטומטי "}
           </button>
-          <button className="hv-9" onClick={v.goReview} style={sx("height:32px;padding:0 14px;background:#1A1A17;color:#fff;border:0;cursor:pointer;font-size:13px;font-weight:500;white-space:nowrap;flex:none")}>
-            לבדיקה ואישור
+          <button data-issues onClick={v.issues.toggle} title="לוח הבדיקה"
+            style={sx("height:32px;padding:0 12px;display:flex;align-items:center;gap:7px;background:#fff;border:1px solid " + v.issues.color + ";color:" + v.issues.color + ";cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>
+            <span style={sx("width:7px;height:7px;border-radius:50%;background:" + v.issues.color)} />
+            {v.issues.text}
           </button>
+          {v.issues.next ? (
+            <button data-next-issue onClick={v.issues.next} className="hv-9"
+              style={sx("height:32px;padding:0 12px;display:flex;align-items:center;gap:6px;background:#1A1A17;color:#fff;border:0;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>
+              {v.issues.at ? 'לבעיה הבאה (' + (v.issues.at % v.issues.open + 1) + ' מתוך ' + v.issues.open + ')' : 'לבעיה הראשונה'}
+              {NEXT}
+            </button>
+          ) : null}
         </div>
         <div style={sx("flex:1;display:flex;min-height:0;position:relative")}>
           <WheelDiv onPointerDown={v.onCanvasDown} style={sx(v.canvasWrapStyle)} onWheelNP={v.onWheel}>
@@ -107,6 +120,12 @@ export default function Canvas({ v }) {
                         <text x={m.note.x} y={m.note.y} fontSize={m.fs} textAnchor="middle" fontFamily="Rubik" direction="rtl" stroke="#fff" strokeWidth={m.sw * 2.6} paintOrder="stroke">
                           {m.note.lines.map((l, j) => <tspan key={j} x={m.note.x} dy={j ? m.fs * 1.25 : m.fs * 0.35} fill={j === m.note.issueAt ? m.stroke : j ? '#4A4943' : '#1A1A17'} fontWeight={j ? 400 : 600}>{l}</tspan>)}
                         </text>
+                      </g>
+                    ) : null}
+                    {m.badge ? (
+                      <g pointerEvents="none" data-badge={m.badge.n}>
+                        <circle cx={m.badge.x} cy={m.badge.y} r={m.badge.r} fill={m.stroke} stroke="#fff" strokeWidth={m.sw} />
+                        <text x={m.badge.x} y={m.badge.y} fontSize={m.badge.fs} textAnchor="middle" dominantBaseline="central" fill="#fff" fontWeight="700" fontFamily="IBM Plex Mono">{m.badge.n}</text>
                       </g>
                     ) : null}
                   </g>
@@ -453,19 +472,20 @@ export default function Canvas({ v }) {
             <>
               <div style={sx(v.resultPanelStyle)}>
                 {" "}
-                <div style={sx("padding:16px 18px;border-bottom:1px solid #EDEBE4;display:flex;align-items:flex-start;gap:10px")}>
-                  <div style={sx("flex:1;min-width:0")}>
-                    {" "}
-                    <div style={sx("font-size:15px;font-weight:600;margin-bottom:3px")}>ההצבה הושלמה</div>
-                    {" "}
-                    <div style={sx("font-size:12.5px;color:#6B6A63")}>{tx(v.resultSummary)}</div>
-                    {" "}
-                  </div>
-                  <button className="hv-5" onClick={v.hideResult} style={sx("height:28px;padding:0 10px;background:#fff;border:1px solid #DEDCD5;font-size:12px;cursor:pointer;flex:none")}>
-                    הסתר
-                  </button>
+                <div data-panel-tabs style={sx("display:flex;align-items:stretch;border-bottom:1px solid #EDEBE4;position:sticky;top:0;background:#fff;z-index:2")}>
+                  {[['rooms', 'אישור ממ״דים', v.roomsTab], ['checks', 'בדיקות', v.issues.open ? String(v.issues.open) : '✓']].map(([k, label, n]) => (
+                    <button key={k} data-tab={k} onClick={() => v.setSide(k)}
+                      style={sx("flex:1;height:42px;display:flex;align-items:center;justify-content:center;gap:7px;border:0;border-bottom:2px solid " + (v.side === k ? '#4C6EF5' : 'transparent') + ";background:#fff;cursor:pointer;font-size:13px;font-family:inherit;" + (v.side === k ? 'font-weight:600;color:#1A1A17' : 'color:#6B6A63'))}>
+                      {label}
+                      <span style={sx("min-width:18px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;font-family:'IBM Plex Mono',monospace;"
+                        + (k === 'checks' && v.issues.open ? 'background:' + v.issues.color + ';color:#fff' : 'background:#F1EFEA;color:#6B6A63'))}>{n}</span>
+                    </button>
+                  ))}
+                  <button className="hv-5" onClick={v.hideResult} title="הסתרת הלוח" style={sx("width:42px;border:0;border-inline-start:1px solid #EDEBE4;background:#fff;font-size:12px;cursor:pointer;color:#6B6A63")}>✕</button>
                 </div>
-                {" "}
+                {v.side === 'rooms' ? (
+                  <>
+                    <div style={sx("padding:10px 14px 0;font-size:12px;color:#6B6A63;line-height:1.5")}>{tx(v.resultSummary)}</div>
                 <div style={sx("padding:12px;display:flex;flex-direction:column;gap:10px")}>
                   {(v.resultApts || []).map((a, i11) => (
                     <Fragment key={i11}>
@@ -543,15 +563,67 @@ export default function Canvas({ v }) {
                   ))}
                 </div>
                 {" "}
-                <div style={sx("padding:12px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:flex;gap:8px")}>
+                <div style={sx("padding:12px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:flex;gap:8px;position:sticky;bottom:0")}>
                   <button className="hv-2" onClick={v.approveAll} style={sx("flex:1;height:36px;background:#1A1A17;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>
                     {tx(v.scene.approveAll)}
                   </button>
-                  <button className="hv-5" onClick={v.dismissResult} style={sx("height:36px;padding:0 14px;background:#fff;border:1px solid #DEDCD5;font-size:13px;cursor:pointer")}>
-                    ערוך ידנית
-                  </button>
                 </div>
                 {" "}
+                  </>
+                ) : (
+                  <>
+                    <div data-checks style={sx("padding:10px 14px;border-bottom:1px solid #EDEBE4;display:flex;flex-direction:column;gap:7px")}>
+                      <div style={sx("display:flex;gap:12px;font-size:11.5px;flex-wrap:wrap")}>
+                        <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#2F6F4E")} />{v.checkCounts.pass} עברו</span>
+                        <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#E8590C")} />{v.checkCounts.warn} אזהרות{v.checkCounts.open ? ' · ' + v.checkCounts.open + ' לטיפול' : ''}</span>
+                        <span style={sx("display:flex;align-items:center;gap:5px")}><span style={sx("width:8px;height:8px;background:#C2255C")} />{v.checkCounts.block} חוסמות</span>
+                      </div>
+                      {v.exportWhy
+                        ? <div data-export-why style={sx("font-size:11.5px;color:#8A3B0A;background:#FFF4E6;padding:6px 9px;line-height:1.45")}>{v.exportWhy}</div>
+                        : <div style={sx("font-size:11.5px;color:#2F6F4E;background:#EEF6F1;padding:6px 9px")}>הבדיקות הושלמו. אפשר להמשיך להפקה.</div>}
+                    </div>
+                    {(v.checkGroups || []).map((g) => (
+                      <div key={g.key} data-room-group={g.key}>
+                        <div onClick={g.toggle || g.go || undefined}
+                          style={sx("display:flex;gap:9px;align-items:center;padding:8px 14px;background:#F7F6F2;border-bottom:1px solid #EDEBE4;" + (g.toggle || g.go ? "cursor:pointer" : ""))}>
+                          {g.box ? (
+                            <svg viewBox={g.box} preserveAspectRatio="xMidYMid slice" style={sx("width:54px;height:40px;flex:none;background:#fff;border:1px solid #DEDCD5;display:block")}>
+                              {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" /> : null}
+                              {g.marks.map((m) => (
+                                <g key={m.key}>
+                                  {m.shapes.map((sh, j) => sh.circle
+                                    ? <circle key={j} cx={sh.cx} cy={sh.cy} r={sh.r} fill="none" stroke={m.stroke} strokeWidth={g.sw} />
+                                    : <path key={j} d={sh.d} fill={sh.fill === true ? recolor(m.color) : sh.fill === 'soft' ? '#fff' : 'none'} stroke={m.stroke} strokeWidth={g.sw} />)}
+                                </g>
+                              ))}
+                            </svg>
+                          ) : null}
+                          <div style={sx("flex:1;min-width:0")}>
+                            <div style={sx("font-size:12.5px;font-weight:600")}>{tx(g.name)}</div>
+                            <div style={sx("font-size:11px;color:" + g.color)}>{tx(g.summary)}</div>
+                          </div>
+                          {g.toggle ? <span style={sx("font-size:11.5px;color:#4C6EF5")}>{g.open ? 'הסתר' : 'הצג'}</span> : g.go ? <span data-group-go style={sx("font-size:11.5px;color:#4C6EF5")}>הצג בשרטוט</span> : null}
+                        </div>
+                        {g.open ? g.rows.map((c, i) => <CheckRow key={c.key + '|' + i} c={c} />) : null}
+                      </div>
+                    ))}
+                    <div style={sx("padding:12px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:flex;gap:8px;position:sticky;bottom:0")}>
+                      {v.issues.next ? (
+                        <button data-next-issue-panel onClick={v.issues.next} className="hv-2" style={sx("flex:1;height:36px;display:flex;align-items:center;justify-content:center;gap:7px;background:#1A1A17;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>
+                          {v.issues.at ? 'לבעיה הבאה' : 'לבעיה הראשונה'}
+                          {NEXT}
+                        </button>
+                      ) : v.flow && v.flow.cta && v.flow.cta.tone === 'go' ? (
+                        <button data-go-export onClick={v.flow.cta.go} className="hv-1" style={sx("flex:1;height:36px;display:flex;align-items:center;justify-content:center;gap:7px;background:#4C6EF5;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>
+                          המשך להפקה
+                          {NEXT}
+                        </button>
+                      ) : v.flow && v.flow.cta ? (
+                        <button onClick={v.flow.cta.go} className="hv-5" style={sx("flex:1;height:36px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer")}>{v.flow.cta.label}</button>
+                      ) : null}
+                    </div>
+                  </>
+                )}
               </div>
             </>
           ) : null}
@@ -561,7 +633,7 @@ export default function Canvas({ v }) {
                 {" "}
                 <button className="hv-2" onClick={v.showResult} style={sx("height:34px;padding:0 14px;background:#1A1A17;color:#fff;border:0;font-size:12.5px;font-weight:500;cursor:pointer;box-shadow:0 10px 28px rgba(26,26,23,.2);display:flex;align-items:center;gap:8px")}>
                   <span style={sx("width:7px;height:7px;border-radius:50%;background:#E8590C")} />
-                  {tx(v.scene.summary)}
+                  {tx(v.panelChip)}
                 </button>
                 {" "}
               </div>

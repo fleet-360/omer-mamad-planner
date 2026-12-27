@@ -12,21 +12,24 @@ const ODA = process.env.ODA_CONVERTER || '';
 export const dwgAvailable = () => !!ODA && fs.existsSync(ODA);
 
 /** dxf: Buffer, plain or gzipped -> Buffer of the DWG */
-export async function dxfToDwg(dxf) {
+export const dxfToDwg = (dxf) => convert(dxf[0] === 0x1f && dxf[1] === 0x8b ? zlib.gunzipSync(dxf) : dxf, 'dxf', 'DWG', 'ההמרה ל‑DWG נכשלה');
+/** dwg: Buffer -> Buffer of the same drawing as DXF: the DWG the export made, read back to check what it holds */
+export const dwgToDxf = (dwg) => convert(dwg, 'dwg', 'DXF', 'קריאת קובץ ה‑DWG נכשלה: ייתכן שהקובץ פגום');
+
+async function convert(buf, from, to, failText) {
   if (!dwgAvailable()) throw Object.assign(new Error('המרה ל‑DWG לא זמינה בשרת הזה'), { status: 501, expose: true });
-  const plain = dxf[0] === 0x1f && dxf[1] === 0x8b ? zlib.gunzipSync(dxf) : dxf;
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'omer-dwg-'));
   const src = path.join(dir, 'in'), dst = path.join(dir, 'out');
   try {
     await fs.promises.mkdir(src); await fs.promises.mkdir(dst);
-    await fs.promises.writeFile(path.join(src, 'plan.dxf'), plain);
+    await fs.promises.writeFile(path.join(src, 'plan.' + from), buf);
     await new Promise((resolve, reject) => {
-      const p = spawn(ODA, [src, dst, 'ACAD2018', 'DWG', '0', '1', '*.DXF'], { windowsHide: true, timeout: 180_000 });
+      const p = spawn(ODA, [src, dst, 'ACAD2018', to, '0', '1', '*.' + from.toUpperCase()], { windowsHide: true, timeout: 180_000 });
       p.on('error', reject);
       p.on('close', resolve);
     });
-    const out = path.join(dst, 'plan.dwg');
-    if (!fs.existsSync(out)) throw Object.assign(new Error('ההמרה ל‑DWG נכשלה'), { status: 500, expose: true });
+    const out = path.join(dst, 'plan.' + to.toLowerCase());
+    if (!fs.existsSync(out)) throw Object.assign(new Error(failText), { status: 500, expose: true });
     return await fs.promises.readFile(out);
   } finally {
     fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});

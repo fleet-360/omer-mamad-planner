@@ -7,12 +7,48 @@ import { LANGS, getLang, setLang } from '../app/i18n.js';
 import { THEMES, getTheme, setTheme, onDark } from '../app/theme.js';
 
 const GROUPS = [
-  ['עבודה', [['projects', 'פרויקטים'], ['canvas', 'שרטוט'], ['review', 'בדיקה ואישור'], ['export', 'הפקת קובץ']]],
+  ['עבודה', [['projects', 'פרויקטים'], ['canvas', 'תכנון ובדיקה'], ['export', 'הפקת קובץ']]],
   ['קטלוג', [['library', 'ספריית אלמנטים']]],
   ['חשבון', [['billing', 'חיוב'], ['settings', 'הגדרות תקן']]],
 ];
 const LABEL = Object.fromEntries(GROUPS.flatMap(([, items]) => items));
-const IN_PROJECT = ['canvas', 'review', 'export'];
+const IN_PROJECT = ['canvas', 'export'];
+const NEXT = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ flex: 'none' }}><path d="M8 2L4 6l4 4" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>;
+const TONE = {
+  go: 'background:#4C6EF5;color:#fff;border:1px solid #4C6EF5',
+  warn: 'background:#FFF4E6;color:#B84300;border:1px solid #F4D9B5',
+  block: 'background:#FFF0F3;color:#C2255C;border:1px solid #F0C2D0',
+};
+
+/** The steps of the work, the current one marked, and the one button that leads on from it. */
+function Flow({ flow }) {
+  return (
+    <>
+      <div data-flow style={sx("display:flex;align-items:center;gap:6px;flex:none")}>
+        {flow.steps.map((st, i) => (
+          <Fragment key={st.n}>
+            {i ? <span style={sx("width:16px;height:1px;background:" + (st.state === 'next' ? '#DEDCD5' : '#9AA8F5'))} /> : null}
+            <button data-step={st.n} data-state={st.state} onClick={st.go || undefined} disabled={!st.go} title={st.go ? 'מעבר לשלב הזה' : undefined}
+              style={sx("display:flex;align-items:center;gap:6px;height:30px;padding:0 9px 0 10px;border:0;background:" + (st.state === 'now' ? '#F2F4FF' : 'transparent')
+                + ";font-size:12.5px;font-family:inherit;white-space:nowrap;" + (st.go ? "cursor:pointer;" : "cursor:default;")
+                + (st.state === 'now' ? "color:#1A1A17;font-weight:600" : st.state === 'done' ? "color:#4A4943" : "color:#A8A69C"))}>
+              <span style={sx("width:19px;height:19px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;"
+                + (st.state === 'now' ? "background:#4C6EF5;color:#fff" : st.state === 'done' ? "background:#E4E8FD;color:#4C6EF5" : "background:#fff;color:#A8A69C;border:1px solid #DEDCD5"))}>{st.state === 'done' ? '✓' : st.n}</span>
+              {st.label}
+            </button>
+          </Fragment>
+        ))}
+      </div>
+      {flow.cta ? (
+        <button data-cta={flow.cta.tone} onClick={flow.cta.go || undefined} className={flow.cta.tone === 'go' ? 'hv-1' : 'hv-5'}
+          style={sx("height:34px;padding:0 14px;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;font-family:inherit;white-space:nowrap;cursor:pointer;flex:none;" + TONE[flow.cta.tone])}>
+          {flow.cta.label}
+          {NEXT}
+        </button>
+      ) : null}
+    </>
+  );
+}
 export const PREAUTH = ['login', 'signup', 'plans'];
 
 const ITEM = "display:flex;align-items:center;width:100%;min-height:38px;padding:0 12px;border:0;font-size:13.5px;cursor:pointer;font-family:inherit;text-align:start;";
@@ -58,6 +94,7 @@ export function Header({ v }) {
   const s = v.screen;
   const crumbs = s === 'wizard' ? ['פרויקטים', 'פרויקט חדש']
     : s === 'rooms' ? ['פרויקטים', 'פרויקט חדש', 'אישור ממ״דים']
+    : v.flow ? ['פרויקטים', v.project.name].filter(Boolean)
     : IN_PROJECT.includes(s) ? ['פרויקטים', v.project.name, LABEL[s]]
     : [LABEL[s] || ''];
   return (
@@ -72,7 +109,8 @@ export function Header({ v }) {
           </Fragment>
         ))}
       </div>
-      {IN_PROJECT.includes(s) ? (
+      {v.flow ? <Flow flow={v.flow} /> : null}
+      {IN_PROJECT.includes(s) && !v.flow ? (
         <span style={sx("display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#4A4943")}>
           <span style={sx("width:7px;height:7px;border-radius:50%;background:" + v.project.statusColor)} />{v.project.status}
         </span>

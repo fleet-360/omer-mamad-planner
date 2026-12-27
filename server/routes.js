@@ -8,7 +8,8 @@ import { hashPassword, verifyPassword, issueToken } from './auth.js';
 import { PLANS, quote } from './plans.js';
 import { paymentProvider } from './services/payments/index.js';
 import { sendEmail, notifyOffice } from './services/email/index.js';
-import { dxfToDwg, dwgAvailable } from './services/dwg.js';
+import zlib from 'node:zlib';
+import { dxfToDwg, dwgToDxf, dwgAvailable } from './services/dwg.js';
 import { useBlob, startUpload, blobUploadToken, readStored, removeDrawing, saveLocal, inspectDrawing, kindOf, isStoredName, isLocalName } from './services/drawings.js';
 import { detectRooms, exportDxf, readPicture } from './services/detect.js';
 import { cleanPlan } from './services/plan.js';
@@ -320,6 +321,13 @@ router.get('/notes/export.csv', wrap(async (req, res) => {
 }));
 
 // ------------------------------------------------------------------ exports
+// A DWG the export made, read back as DXF (gzipped), so the browser can check what it really holds (src/app/verify.js).
+// Only where ODA is installed, as the DWG export itself.
+router.post('/exports/read-dwg', express.raw({ type: () => true, limit: '80mb' }), wrap(async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || req.body.length < 16 || req.body.subarray(0, 4).toString('latin1') !== 'AC10') return bad(res, 'זה אינו קובץ DWG');
+  const dxf = await dwgToDxf(req.body);
+  res.set({ 'Content-Type': 'application/dxf', 'Content-Encoding': 'gzip' }).send(zlib.gzipSync(dxf));
+}));
 router.post('/exports', wrap(async (req, res) => {
   // The DWG/PDF generation engine plugs in here (e.g. AutoCAD / ODA worker). Queued for now.
   const job = await db.insert('exports', { userId: req.user?.sub || null, drawingId: req.body?.drawingId || null, formats: req.body?.formats || [], status: 'queued' });

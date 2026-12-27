@@ -13,7 +13,31 @@ export default function Export({ v }) {
           {" "}
           <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 4px")}>הפקת הקובץ</h1>
           {" "}
-          <p style={sx("font-size:13.5px;color:#6B6A63;margin:0 0 24px")}>{v.scene.exportTitle}</p>
+          <p style={sx("font-size:13.5px;color:#6B6A63;margin:0 0 16px")}>{v.scene.exportTitle}</p>
+          {v.exportSummary ? (
+            <div data-export-summary style={sx("background:#fff;border:1px solid #DEDCD5;padding:14px 18px;margin-bottom:16px;display:flex;gap:18px;align-items:flex-start")}>
+              <div style={sx("flex:1;min-width:0")}>
+                <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:6px")}>סיכום הבדיקה</div>
+                {v.exportSummary.lines.map((l) => <div key={l} style={sx("font-size:13px;line-height:1.6")}>{l}</div>)}
+                {v.exportSummary.acked.length ? (
+                  <div style={sx("margin-top:8px;display:flex;flex-direction:column;gap:4px")}>
+                    {v.exportSummary.acked.map((a) => (
+                      <div key={a.key} data-acked style={sx("font-size:12px;color:#4A4943;line-height:1.45")}>
+                        <span style={sx("color:#2F6F4E;font-weight:600")}>✓ אושרה אזהרה · </span>{a.title}{a.apt ? ' (' + a.apt + ')' : ''}: {a.text}
+                        {a.by ? <span style={sx("color:#8C8A82")}>{' · אושר ' + a.by}</span> : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {v.exportSummary.inner.map((t) => <div key={t} style={sx("font-size:12px;color:#4A4943;margin-top:4px")}><span style={sx("color:#4C6EF5;font-weight:600")}>סימון האדריכל · </span>{t}</div>)}
+                {v.exportSummary.why ? <div role="alert" style={sx("margin-top:8px;font-size:12.5px;color:#8A3B0A;background:#FFF4E6;padding:7px 10px")}>{v.exportSummary.why}</div> : null}
+              </div>
+              <button onClick={v.exportSummary.back} className="hv-5" style={sx("height:34px;padding:0 14px;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer;flex:none;white-space:nowrap")}>
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+                חזרה לתכנון ובדיקה
+              </button>
+            </div>
+          ) : null}
           {" "}
           <div style={sx("display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start")}>
             <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:16px")}>
@@ -139,29 +163,52 @@ export default function Export({ v }) {
                 </button>
                 {" "}
                 {v.exportError ? <div role="alert" style={sx("margin-top:12px;font-size:12.5px;color:#C2255C")}>{v.exportError}</div> : null}
-                {v.exportDone ? (
-                  <>
-                    {" "}
-                    <div style={sx("margin-top:14px;border:1px solid #EDEBE4;background:#FBFAF8;padding:12px 14px;animation:fadeUp .3s ease both")}>
-                      {" "}
-                      <div style={sx("font-size:12.5px;font-weight:500;margin-bottom:5px;color:" + (v.exportStale ? "#D9480F" : "#2F6F4E"))}>{v.exportStale ? 'התכנון השתנה מאז ההורדה האחרונה. כדאי להפיק שוב' : (v.exportFiles || []).length > 1 ? 'הקבצים הופקו. ירד קובץ ZIP אחד עם כולם' : 'הקובץ הופק והורד'}</div>
-                      {" "}
-                      {(v.exportFiles || []).length ? (
-                        <div data-files style={sx("display:flex;flex-direction:column;gap:6px;margin-top:8px")}>
-                          {v.exportFiles.map((f) => (
-                            <button key={f.name} data-file={f.fmt} onClick={f.save} className="hv-5"
-                              style={sx("display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;background:#fff;border:1px solid " + (f.fmt === 'zip' ? '#4C6EF5' : '#DEDCD5') + ";cursor:pointer;font-size:12.5px;text-align:start")}>
-                              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" style={sx("flex:none")}><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" /></svg>
-                              <span style={sx("font-weight:500;" + (f.fmt === 'zip' ? 'color:#4C6EF5' : ''))}>{f.label}</span>
-                              <span dir="ltr" style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6B6A63;margin-inline-start:auto")}>{f.name} · {f.size}</span>
-                            </button>
-                          ))}
+                {v.exportJob ? (
+                  <div data-job style={sx("margin-top:14px;border:1px solid #EDEBE4;background:#FBFAF8;padding:12px 14px;animation:fadeUp .3s ease both")}>
+                    <div style={sx("font-size:12.5px;font-weight:600;color:" + v.exportJob.headColor)}>{v.exportJob.head}</div>
+                    {v.exportStale && !v.exporting ? <div style={sx("font-size:12px;color:#D9480F;margin-top:4px")}>התכנון השתנה מאז ההפקה האחרונה. כדאי להפיק שוב</div> : null}
+                    {v.exportJob.rows.map((f) => (
+                      <div key={f.fmt} data-job-file={f.fmt} data-state={f.state} style={sx("display:flex;flex-direction:column;gap:3px;padding:10px 0 9px;border-top:1px solid #EDEBE4;margin-top:9px")}>
+                        <div style={sx("display:flex;align-items:center;gap:8px;font-size:12.5px")}>
+                          {f.busy
+                            ? <span style={sx("width:14px;height:14px;flex:none;border:2px solid #DDE3FD;border-top-color:" + f.color + ";border-radius:50%;animation:spin .9s linear infinite")} />
+                            : <span style={sx("width:16px;height:16px;flex:none;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;color:#fff;background:" + f.color + (f.state === 'wait' ? ";background:#fff;border:1px solid #DEDCD5;color:#A8A69C" : ""))}>{f.icon}</span>}
+                          <span style={sx("font-weight:600")}>{f.kind}</span>
+                          <span style={sx("color:" + f.color)}>{f.label}</span>
+                          <span style={sx("margin-inline-start:auto;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8C8A82")}>{f.time}</span>
                         </div>
-                      ) : <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#6B6A63;line-height:1.7")}>{v.exportName}</div>}
-                      {" "}
-                    </div>
-                    {" "}
-                  </>
+                        <div dir="ltr" style={sx("font-family:'IBM Plex Mono',monospace;font-size:10.5px;color:#8C8A82;text-align:right")}>{f.name}{f.size ? ' · ' + f.size : ''}</div>
+                        {f.info ? <div data-check-info style={sx("font-size:11.5px;color:" + (f.unchecked ? '#8C8A82' : f.state === 'ok' ? '#2F6F4E' : '#6B6A63'))}>{f.state === 'ok' && !f.unchecked ? 'נבדק: ' : ''}{f.info}</div> : null}
+                        {f.error ? <div role="alert" style={sx("font-size:11.5px;color:#C2255C")}>{f.error}</div> : null}
+                        {f.problems.map((pr) => <div key={pr} style={sx("font-size:11.5px;color:#C2255C")}>· {pr}</div>)}
+                        {f.save || f.retry ? (
+                          <div style={sx("display:flex;gap:6px;margin-top:3px")}>
+                            {f.save ? (
+                              <button data-file={f.fmt} onClick={f.save} className="hv-5" style={sx("height:28px;padding:0 10px;display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #DEDCD5;font-size:12px;cursor:pointer")}>
+                                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" /></svg>
+                                הורדה
+                              </button>
+                            ) : null}
+                            {f.retry ? <button data-retry={f.fmt} onClick={f.retry} className="hv-1" style={sx("height:28px;padding:0 12px;background:#4C6EF5;color:#fff;border:0;font-size:12px;cursor:pointer")}>נסה שוב</button> : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                    {v.exportJob.zip ? (
+                      <button data-file="zip" onClick={v.exportJob.zip.save} className="hv-5"
+                        style={sx("width:100%;display:flex;align-items:center;gap:10px;height:36px;margin-top:6px;padding:0 10px;background:#fff;border:1px solid #4C6EF5;color:#4C6EF5;cursor:pointer;font-size:12.5px;font-weight:500;text-align:start")}>
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" /></svg>
+                        הכול בקובץ ZIP אחד
+                        <span dir="ltr" style={sx("margin-inline-start:auto;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:400;color:#6B6A63")}>{v.exportJob.zip.size}</span>
+                      </button>
+                    ) : null}
+                    {v.exportSaved ? (
+                      <div data-saved style={sx("margin-top:10px;padding:9px 11px;background:#EEF6F1;border:1px solid #CFE3D6;font-size:12px;line-height:1.55;color:#1F5136")}>
+                        <div style={sx("font-weight:600")}>{v.exportSaved.text}</div>
+                        <div>{v.exportSaved.rev}{v.exportSaved.change ? ' · ' + v.exportSaved.change : ''}</div>
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
                 {" "}
               </div>

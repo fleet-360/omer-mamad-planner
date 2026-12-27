@@ -108,6 +108,12 @@ export const api = {
       return res.blob();
     },
     create: (body) => request('/exports', { method: 'POST', body }),
+    /** A produced DWG, read back by the server as DXF text: to check what it holds. */
+    readDwg: async (blob) => {
+      const res = await fetch(BASE + '/exports/read-dwg', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `שגיאת שרת (${res.status})`);
+      return res.text();
+    },
     /** The placed elements drawn on the plan, as a DXF file (Blob). */
     dxf: async (body) => {
       const res = await fetch(BASE + '/dxf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
