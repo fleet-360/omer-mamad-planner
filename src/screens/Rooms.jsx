@@ -51,11 +51,11 @@ export default function Rooms({ v }) {
   const svg = useRef(null), drag = useRef(null), timer = useRef(0), last = useRef(null), chain = useRef(Promise.resolve());
 
   // ---- load, and find the rooms again at another scale
-  async function load(scale) {
-    setNote(scale ? 'מזהה ממ״דים…' : 'טוען את התוכנית…'); setError('');
+  async function load(scale, page) {
+    setNote(scale || page != null ? 'מזהה ממ״דים…' : 'טוען את התוכנית…'); setError('');
     try {
-      let row = scale ? null : await api.uploads.get(id);
-      if (!row?.detected?.scale) row = { ...row, detected: await api.uploads.detect(id, scale), plan: null };
+      let row = scale || page != null ? null : await api.uploads.get(id);
+      if (!row?.detected?.scale) row = { ...row, detected: await api.uploads.detect(id, scale, page), plan: null };
       const url = await api.uploads.picture(id, row.detected.scale);
       setPic((old) => { if (old) URL.revokeObjectURL(old); return url; });
       setFound(row.detected); setView(null); setEnds([]); setReal(''); setMode('');
@@ -171,6 +171,8 @@ export default function Rooms({ v }) {
   const uniq = (type) => [...new Set(widths.filter((w) => w[0] === type).map((w) => w[1]))].sort((a, b) => a - b).join(', ');
   const accent = recolor('#4C6EF5');
   const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : (KINDS[r.kind] || 'ממ״ד') + ' ') + r.id.slice(1);
+  // a PDF of several pages: the architect picks the page of the plan (the biggest one is taken first)
+  const toPage = (p) => { clearTimeout(timer.current); last.current = null; chain.current.then(() => load(found.scale, p)); };
   const again = (s) => { if (!(s >= 0.01 && s <= 100)) { setError('קנה המידה לא תקין'); return; } clearTimeout(timer.current); last.current = null; chain.current.then(() => load(s)); };
 
   return (
@@ -234,6 +236,15 @@ export default function Rooms({ v }) {
               <section style={sx("padding:16px;border-bottom:1px solid #EDEBE4")}>
                 <div style={sx(H)}>1. קנה מידה</div>
                 {found.note ? <div style={sx("margin:0 0 8px;padding:8px 10px;background:#FFF4E6;border-inline-start:3px solid #E8590C;font-size:12px")}>{found.note}</div> : null}
+                {found.pages > 1 ? (
+                  <div data-pages style={sx("display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;font-size:12px")}>
+                    <span>עמוד התוכנית:</span>
+                    {Array.from({ length: found.pages }, (_, p) => (
+                      <button key={p} data-page={p} disabled={p === found.page || !!note} onClick={() => toPage(p)}
+                        style={sx("min-width:30px;height:28px;border:1px solid " + (p === found.page ? '#4C6EF5' : '#DEDCD5') + ";background:" + (p === found.page ? '#EEF1FE' : '#fff') + ";cursor:" + (p === found.page ? 'default' : 'pointer') + ";font-family:'IBM Plex Mono',monospace;font-size:12px")}>{p + 1}</button>
+                    ))}
+                  </div>
+                ) : null}
                 {uniq('door') ? <div style={sx(SMALL)}><span>רוחב הדלתות בס״מ:</span>{' '}<b dir="ltr">{uniq('door')}</b></div> : null}
                 {uniq('window') ? <div style={sx(SMALL)}><span>רוחב החלונות בס״מ:</span>{' '}<b dir="ltr">{uniq('window')}</b></div> : null}
                 {tries.length ? (

@@ -82,25 +82,27 @@ def converter():
     return tool
 
 
-def open_drawing(name, tmp):
+def open_drawing(name, tmp, page=None):
     """The stored drawing as an ezdxf document: a DWG through dwg2dxf, a DXF as it is, a vector PDF redrawn in cm
-    (engine/pdf2dwg.py; its scale is read from the dimension texts, and the architect approves it). -> (doc, note)"""
+    (engine/pdf2dwg.py; its scale is read from the dimension texts, and the architect approves it).
+    -> (doc, note, page, pages): page and pages only for a PDF"""
     kind = name.rsplit(".", 1)[-1].lower()
     src = tmp / f"plan.{kind}"
     load(name, src)
     if kind == "dwg":
-        return convert(src, tmp), ""
+        return convert(src, tmp), "", None, None
     if kind == "dxf":
         try:
             doc, auditor = ezdxf.recover.readfile(src)
         except (ezdxf.DXFError, OSError, ValueError, UnicodeError):
             raise Refused("לא ניתן לקרוא את קובץ ה-DXF")
-        return doc, ""
-    return pdf_drawing(src)
+        return doc, "", None, None
+    return pdf_drawing(src, page)
 
 
-def pdf_drawing(src):
-    """A vector PDF -> (doc in cm, note). Its biggest page is the plan; a scan (a picture, no lines) is refused."""
+def pdf_drawing(src, page=None):
+    """A vector PDF -> (doc in cm, note, page, pages). The page the architect chose, or else the biggest one; a scan
+    (a picture, no lines) is refused."""
     import pdf2dwg  # noqa: PLC0415 - only PDF uploads need it
     try:
         pdf = fitz.open(src)
@@ -109,14 +111,14 @@ def pdf_drawing(src):
     if pdf.needs_pass:
         raise Refused("קובץ ה-PDF מוגן בסיסמה")
     counts = [len(pg.get_cdrawings()) for pg in pdf]
-    best = int(np.argmax(counts)) if counts else 0
+    best = page if isinstance(page, int) and 0 <= page < len(counts) else int(np.argmax(counts)) if counts else 0
     if not counts or counts[best] < 300:
         raise Refused("ה-PDF הוא סריקה (תמונה) ולא שרטוט וקטורי. יש להעלות DWG, DXF או PDF שהופק ישירות מתוכנת השרטוט")
     doc, info = pdf2dwg.to_dxf(str(src), page_no=best, marks=False)
     note = f"עמוד {best + 1} מתוך {len(pdf)}" if len(pdf) > 1 else ""
     if not info["scale"].startswith("auto"):
         note = (note + " · " if note else "") + "קנה המידה לא זוהה מהמידות: הונח 1:50, יש לאשר במדידה"
-    return doc, note
+    return doc, note, best, len(pdf)
 
 
 def convert(dwg, tmp):
@@ -276,13 +278,13 @@ def flat_picture(doc, parts, u, found):
     return out.getvalue(), {"x": int(lo[0]), "y": int(lo[1]), "w": int(size[0]), "h": int(size[1]), "px": round(float(px), 4)}
 
 
-def detect(name, scale=1.0):
+def detect(name, scale=1.0, page=None):
     if not 0.01 <= scale <= 100:
         raise Refused("קנה המידה לא תקין")
     t = [time.time()]
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        doc, note = open_drawing(name, tmp)
+        doc, note, page, pages = open_drawing(name, tmp, page)
     t.append(time.time())
     u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
     parts = R.flatten(doc)
@@ -290,11 +292,11 @@ def detect(name, scale=1.0):
     t.append(time.time())
     png, image = picture(doc, parts, u, [r for r in found if r["found"]])
     t.append(time.time())
-    return {"scale": scale, "rooms": found, "image": image, "note": note, "png": base64.b64encode(png).decode(),
+    return {"scale": scale, "rooms": found, "image": image, "note": note, "page": page, "pages": pages, "png": base64.b64encode(png).decode(),
             "seconds": dict(zip(("convert", "rooms", "picture"), np.diff(t).round(1).tolist()))}
 
 
-def export(name, scale, elements):
+def export(name, scale, elements, page=None):
     """The uploaded drawing with the placed elements, as a gzipped DXF. -> bytes
     elements may also be {"items": [...], "format": "pdf", "sheet": {...}}: then the submission sheet, as PDF (api/sheet.py)."""
     pdf = isinstance(elements, dict) and elements.get("format") == "pdf"
@@ -303,7 +305,7 @@ def export(name, scale, elements):
     D.check(elements)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        doc, _ = open_drawing(name, tmp)
+        doc = open_drawing(name, tmp, page)[0]
     u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
     place = lambda e: (D._num(e.get("x"), -1e7, 1e7) / u, -D._num(e.get("y"), -1e7, 1e7) / u)  # noqa: E731
     D.draw(doc, elements, place, 1 / u)
@@ -340,14 +342,21 @@ def answer(run, failed="הזיהוי לא הצליח"):
 
 
 def signed(b):
-    want = hmac.new(TOKEN.encode(), f"{b['path']}\n{b['scale']}\n{b['exp']}\n{b.get('elements', '')}".encode(), hashlib.sha256).hexdigest()
+    page = f"\n{b['page']}" if b.get("page") is not None else ""  # the page of a PDF, when one was chosen
+    want = hmac.new(TOKEN.encode(), f"{b['path']}\n{b['scale']}\n{b['exp']}\n{b.get('elements', '')}{page}".encode(), hashlib.sha256).hexdigest()
     return bool(TOKEN) and hmac.compare_digest(want, str(b["sig"])) and int(b["exp"]) > time.time() * 1000
 
 
 def work(b):
     if b.get("elements"):
-        return answer(lambda: export(b["path"], float(b.get("scale", 1)), json.loads(b["elements"])), "ההפקה נכשלה")
-    return answer(lambda: detect(b["path"], float(b.get("scale", 1))))
+        return answer(lambda: export(b["path"], float(b.get("scale", 1)), json.loads(b["elements"]), page_of(b)), "ההפקה נכשלה")
+    return answer(lambda: detect(b["path"], float(b.get("scale", 1)), page_of(b)))
+
+
+def page_of(b):
+    """The PDF page asked for, counted from 0, or None."""
+    p = b.get("page")
+    return p if isinstance(p, int) and 0 <= p < 1000 else None
 
 
 class handler(BaseHTTPRequestHandler):

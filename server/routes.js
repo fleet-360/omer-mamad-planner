@@ -196,11 +196,13 @@ router.post('/uploads/:id/detect', wrap(async (req, res) => {
   if (!row) return bad(res, 'not found', 404);
   const scale = req.body?.scale === undefined ? row.detected?.scale ?? 1 : Number(req.body.scale);
   if (!(scale >= 0.01 && scale <= 100)) return bad(res, 'קנה המידה לא תקין');
-  if (row.detected?.scale === scale) return res.json({ status: 'done', ...row.detected });
+  // a PDF: the page the architect chose (from 0); otherwise the one already found
+  const page = Number.isInteger(req.body?.page) && req.body.page >= 0 && req.body.page < 1000 ? req.body.page : row.detected?.page ?? undefined;
+  if (row.detected?.scale === scale && (page === undefined || row.detected.page === page)) return res.json({ status: 'done', ...row.detected });
   if (Date.now() - (row.detectingSince || 0) < DETECT_MS) return res.status(202).json({ status: 'running' });
   await db.update('uploads', row.id, { detectingSince: Date.now() });
   try {
-    const detected = await detectRooms(row.storedAs, scale);
+    const detected = await detectRooms(row.storedAs, scale, page);
     await db.update('uploads', row.id, { detected, plan: null, placement: null, detectingSince: 0 }); // another scale: what was approved no longer holds
     res.json({ status: 'done', ...detected });
   } catch (e) {
@@ -241,7 +243,7 @@ router.post('/uploads/:id/dxf', wrap(async (req, res) => {
   const elements = req.body?.elements, pdf = req.body?.format === 'pdf';
   if (!Array.isArray(elements) || !elements.length || elements.length > 500) return bad(res, 'נתוני ההצבה לא תקינים');
   const sheet = req.body?.sheet && typeof req.body.sheet === 'object' ? req.body.sheet : {};
-  const out = await exportDxf(row.storedAs, row.detected.scale, pdf ? { items: elements, format: 'pdf', sheet } : elements);
+  const out = await exportDxf(row.storedAs, row.detected.scale, pdf ? { items: elements, format: 'pdf', sheet } : elements, row.detected.page);
   if (req.body?.format === 'dwg') {
     return res.set({ 'Content-Type': 'application/acad', 'Content-Disposition': 'attachment; filename="OMER-PLAN.dwg"' }).send(await dxfToDwg(out));
   }
