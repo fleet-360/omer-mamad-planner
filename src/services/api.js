@@ -90,6 +90,7 @@ export const api = {
     drawing: uploadDrawing,
     detect: detectRooms,
     get: (id) => request('/uploads/' + id),
+    list: () => request('/uploads'),
     savePlan: (id, plan) => request(`/uploads/${id}/plan`, { method: 'PUT', body: plan }),
     savePlacement: (id, placement) => request(`/uploads/${id}/placement`, { method: 'PUT', body: placement }),
     /** The picture is fetched with the user's token, so it is handed to <image> as a blob URL. */

@@ -189,7 +189,7 @@ export default function Canvas({ v }) {
               </div>
             ) : null}
             {v.moveHelp ? (
-              <div data-move-help onPointerDown={e => e.stopPropagation()} style={sx("position:absolute;z-index:34;bottom:14px;left:50%;transform:translateX(-50%);max-width:560px;background:#1A1A17;color:#fff;padding:12px 14px;display:flex;gap:14px;align-items:center;box-shadow:0 12px 30px rgba(26,26,23,.25);animation:fadeIn .2s ease both")}>
+              <div data-move-help onPointerDown={e => e.stopPropagation()} style={sx("position:absolute;z-index:40;bottom:14px;right:12px;max-width:520px;background:#1A1A17;color:#fff;padding:12px 14px;display:flex;gap:14px;align-items:center;box-shadow:0 12px 30px rgba(26,26,23,.25);animation:fadeIn .2s ease both")}>
                 <div style={sx("font-size:12.5px;line-height:1.55")}>
                   <b>אפשר להזיז כל רכיב.</b> גוררים אותו בעכבר, והקירות מראים איפה מותר: ירוק מותר, כתום אזהרה, אדום אסור. לחיצה על רכיב פותחת כרטיס להקלדת מרחק, למחיקה או לחזרה להצעה.
                 </div>

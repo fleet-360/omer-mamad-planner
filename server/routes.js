@@ -210,6 +210,17 @@ router.post('/uploads/:id/detect', wrap(async (req, res) => {
     throw e;
   }
 }));
+// the user's drawings whose rooms are approved, newest first, one per file name: they open on the drawing screen at once
+router.get('/uploads', wrap(async (req, res) => {
+  const mine = (await db.list('uploads')).filter((r) => r.plan?.done && (!r.userId || r.userId === req.user?.sub));
+  const seen = new Set(), plans = [];
+  for (const r of mine.sort((a, b) => String(b.plan.savedAt || '').localeCompare(String(a.plan.savedAt || '')))) {
+    if (seen.has(r.originalName) || plans.length >= 20) continue;
+    seen.add(r.originalName);
+    plans.push({ id: r.id, name: r.originalName, rooms: r.plan.rooms.filter((x) => x.status === 'ok').length });
+  }
+  res.json({ plans });
+}));
 router.get('/uploads/:id', wrap(async (req, res) => {
   const row = await ownUpload(req);
   if (!row) return bad(res, 'not found', 404);

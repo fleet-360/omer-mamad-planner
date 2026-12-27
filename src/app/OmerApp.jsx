@@ -77,6 +77,12 @@ export default class OmerApp extends React.Component {
     this._hash = () => { const s = screenFromHash(); if(s && s !== this.state.screen) this.setState({screen:s, hover:null}); };
     window.addEventListener('hashchange', this._hash);
     api.health().then(h => this.setState({dwgOk:!!(h && h.dwg)})).catch(() => {});
+    // drawings approved earlier, also in another browser session: they open on the drawing screen without waiting
+    api.uploads.list().then(r => r && r.plans && this.setState(s => {
+      const plans = [...s.plans, ...r.plans.filter(p => !s.plans.some(x => x.id === p.id)).map(p => ({id:p.id, name:p.name}))];
+      store('omer-plans', JSON.stringify(plans));
+      return {plans};
+    })).catch(() => {});
     // Ctrl+Z on the drawing screen: back one step (a move, a drop, an automatic run, another Omer place)
     this._key = e => {
       if((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z' || e.code === 'KeyZ') && this.state.screen === 'canvas' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){
