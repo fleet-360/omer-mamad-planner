@@ -57,10 +57,12 @@ export default function Canvas({ v }) {
           <button className="hv-5" onClick={v.undo} disabled={!v.canUndo} title="Ctrl+Z" style={sx("height:28px;padding:0 11px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;font-size:12px;white-space:nowrap;flex:none" + (v.canUndo ? "" : ";opacity:.45;cursor:default"))}>
             ביטול פעולה
           </button>
-          <button data-auto className="hv-1" onClick={v.startAuto} style={sx("height:32px;padding:0 16px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;white-space:nowrap;flex:none")}>
-            <span style={sx("width:6px;height:6px;background:#fff;border-radius:50%")} />
-            {"תכנון ממ״דים אוטומטי "}
-          </button>
+          {v.paletteDocked ? null : (
+            <button data-auto className="hv-1" onClick={v.startAuto} style={sx("height:32px;padding:0 16px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;white-space:nowrap;flex:none")}>
+              <span style={sx("width:6px;height:6px;background:#fff;border-radius:50%")} />
+              {v.autoLabel}
+            </button>
+          )}
           <button data-issues onClick={v.issues.toggle} title="לוח הבדיקה"
             style={sx("height:32px;padding:0 12px;display:flex;align-items:center;gap:7px;background:#fff;border:1px solid " + v.issues.color + ";color:" + v.issues.color + ";cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>
             <span style={sx("width:7px;height:7px;border-radius:50%;background:" + v.issues.color)} />
@@ -314,7 +316,14 @@ export default function Canvas({ v }) {
                 <div style={sx("padding:16px 16px 12px;border-bottom:1px solid #EDEBE4")}>
                   {" "}
                   <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82")}>רכיבי ממ״ד</div>
-                  {" "}
+                  {/* two ways to the same plan, side by side: the automatic proposal, or the elements one by one */}
+                  <button data-auto className="hv-1" onClick={v.startAuto} style={sx("margin-top:10px;width:100%;height:38px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:13.5px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:8px;font-family:inherit")}>
+                    <span style={sx("width:6px;height:6px;background:#fff;border-radius:50%")} />
+                    {v.autoLabel}
+                  </button>
+                  <div style={sx("display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:#8C8A82")}>
+                    <span style={sx("flex:1;height:1px;background:#EDEBE4")} />או גרירת רכיב רכיב לשרטוט<span style={sx("flex:1;height:1px;background:#EDEBE4")} />
+                  </div>
                 </div>
                 <div style={sx("padding:10px;display:flex;flex-direction:column;gap:6px")}>
                   {(v.palette || []).map((p, i5) => (
