@@ -61,7 +61,8 @@ export default class OmerApp extends React.Component {
     choice:{mamad:'רגיל', build:'תוספת ממ״ד למבנה קיים', lobby:'כולל מבואה', door:'הדף רסיסים', light:'80 ס״מ', win:'דו כנפי', hvac:'מיני מרכזי כללי', gas:'תשתיות גז מלאות', spr:'נדרש', cbl:'נדרש', scale:'1:50', motor:'מסתור', omerN:'2', omerP:'2.5'},
     parties:{exec:true, pm:false},
     placed:[], blocked:{}, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null, sel:null, selMsg:'', moveHelp:!stored('omer-move-help'),
-    acks:JSON.parse(stored('omer-acks') || '{}'), fixMsg:{}, // warnings the architect checked and approved, by row; why a fix found no place
+    acks:JSON.parse(stored('omer-acks') || '{}'), fixMsg:{},
+    fixes:(() => { try { return JSON.parse(localStorage.getItem('omer-fixes') || '[]'); } catch(e) { return []; } })(), // warnings the architect checked and approved, by row; why a fix found no place
     drag:null, dragXY:null, measure:null, mHover:null,
     // where each drawing stands in the architect's own process: set by hand (draft and approved also follow the checks)
     tourDone:(() => { try { return !!localStorage.getItem('omer-tour'); } catch(e) { return true; } })(),
@@ -403,7 +404,8 @@ export default class OmerApp extends React.Component {
       rooms:sheetRooms(scene, keys),
       // the walls of each room seen from inside (api/elev.py): only for a drawing the architect uploaded
       elev:scene.id ? elevations(scene, keys, this.state.placed.filter(p => keys.includes(p.apt)), t => meta(t), opts.ceiling) : [],
-      rows:[...rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt, acked:!!r.acked})),
+      rows:[...this.fixRowsForSheet(),
+        ...rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt, acked:!!r.acked})),
         ...keys.flatMap(k => (this.state.inner[k] || []).map(m => ({level:1, title:'סוג קיר', text:'קיר '+WALL_NAME[m.wall]+' ('+Math.round(m.a)+'–'+Math.round(m.b)+' ס״מ מהפינה) סומן כקיר פנימי על ידי האדריכל. הזיהוי האוטומטי סימן אותו כקיר חוץ.', source:'', apts:scene.short[k], acked:true})))]
     };
   }
@@ -708,6 +710,22 @@ export default class OmerApp extends React.Component {
     this.setState(s => ({selMsg:'', placed:s.placed.map(x => x.id === m.id ? {...x, x:p.x, y:p.y, manual:true} : x)}));
   }
   /** A warning approved by the architect, or taken back. key = the row's own text, so a change makes it a new warning. */
+  /** The fixes on this plan as rows of the compliance report: passed, said what was done. */
+  fixRowsForSheet(){
+    const S = this.state, plan = S.scene.id || 'demo';
+    return S.fixes.filter(x => x.plan === plan).map(x => ({level:1, title:'תוקן · ' + x.title,
+      text:(x.field ? x.label.replace(/\s*\(ס״מ\)$/, '') + ': ' + (S.f[x.field] ? S.f[x.field] + ' ס״מ' : 'נמחק') : x.text) + ' · ' + String(x.d || '').split('-').reverse().join('.') + (x.by ? ' · ' + x.by : ''),
+      source:'', apts:x.apt || '', acked:false}));
+  }
+  /** One fix on record (replacing an earlier one with the same id): kept after the warning it fixed is gone. */
+  keepFix(fix){
+    this.setState(s => {
+      const u = s.user || {}, by = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email || '';
+      const fixes = [...s.fixes.filter(x => x.id !== fix.id), {...fix, plan:s.scene.id || 'demo', d:new Date().toISOString().slice(0, 10), by}].slice(-100);
+      try { localStorage.setItem('omer-fixes', JSON.stringify(fixes)); } catch(e) {}
+      return {fixes};
+    });
+  }
   ackRow(key, on){
     this.setState(s => {
       const acks = {...s.acks};
@@ -747,6 +765,9 @@ export default class OmerApp extends React.Component {
     if(!moved) return this.setState(s => ({fixMsg:{...s.fixMsg, [key]:failed ? 'לא נמצא מקום שבו הרכיב עומד בכל הכללים כשהשאר נשארים במקומם. אפשר להזיז בשרטוט או לאשר.' : 'אין רכיב לתיקון'}}));
     this.remember();
     this.setState(s => ({placed, fixMsg:{...s.fixMsg, [key]:''}}));
+    const title = key.split('|')[1] || '';
+    this.keepFix({id:'move|' + key, title, text:'תיקון אוטומטי: ' + (moved === 1 ? 'רכיב אחד הוזז' : moved + ' רכיבים הוזזו') + ' למקום שעומד בכללים (' + text + ')',
+      apt:(key.split('|')[3] || '').split(',').join(' · ')});
   }
   removeSel(){
     const id = this.state.sel;
@@ -1164,7 +1185,7 @@ export default class OmerApp extends React.Component {
       const inp = warn && INPUT[c.title] && !c.source ? INPUT[c.title] : null;
       return {ok:c.level, icon:c.level > 0 ? '✓' : c.level === 0 ? '!' : '×', title:c.title, desc:c.text, source:c.source, tags:c.tags || [], apt:c.apts.join(' · '),
         key, warn, acked:warn && !!S.acks[key], ack:on => this.ackRow(key, on),
-        input:inp && {label:inp.label, ph:inp.ph, value:S.f[inp.key] || '', set:v => this.setF(inp.key, v)},
+        input:inp && {label:inp.label, ph:inp.ph, value:S.f[inp.key] || '', set:v => { this.setF(inp.key, v); this.keepFix({id:'input|' + inp.key, title:c.title, field:inp.key, label:inp.label, ph:inp.ph, apt:c.apts.join(' · ')}); }},
         fix:warn && FIXABLE.includes(c.rule) && rooms.length ? () => this.fixRow(key, rooms, c.text) : null, fixMsg:S.fixMsg[key] || '',
         inner:c.level < 1 && ['inner', 'sprinkler', 'inout'].includes(c.rule) && rooms.length && !demo ? () => this.innerRow(rooms, c.rule) : null,
         ackedBy:warn && S.acks[key] ? ackText(S.acks[key]) : '', rooms,
@@ -1172,6 +1193,14 @@ export default class OmerApp extends React.Component {
     }).map(c => ({...c, current:c.key === S.issueKey, show:c.ok < 1 ? () => this.showIssue(c.key, c.rooms, c.ids) : null}));
     // what still stands between the plan and the files: blocking checks first, then warnings not yet approved
     const openRows = checkRows.filter(c => c.ok < 0 || (c.warn && !c.acked));
+    // the fixes made from warnings on this plan: a typed value reads what is there now, and can be changed right here
+    const fixedRows = S.fixes.filter(x => x.plan === plan).map(x => {
+      const value = x.field ? S.f[x.field] : null;
+      return {id:x.id, title:x.title, apt:x.apt || '',
+        text:x.field ? x.label.replace(/\s*\(ס״מ\)$/, '') + ': ' + (value ? value + ' ס״מ' : 'נמחק') : x.text,
+        when:'תוקן ' + String(x.d || '').split('-').reverse().slice(0, 2).join('.') + (x.by ? ' · ' + x.by : ''),
+        edit:x.field ? {label:x.label, ph:x.ph, value:value || '', set:v => { this.setF(x.field, v); this.keepFix({...x}); }} : null};
+    }).reverse();
     const atIssue = openRows.findIndex(c => c.key === S.issueKey), nextRow = openRows.length ? openRows[(atIssue + 1) % openRows.length] : null;
     const nextIssue = nextRow ? () => nextRow.show() : null;
     // a numbered badge on each element of an open issue, the number of the issue in the list
@@ -1532,6 +1561,7 @@ export default class OmerApp extends React.Component {
         return {steps, cta};
       })() : null,
       // the export screen opens with what was checked and approved
+      fixedRows,
       exportSummary:(() => {
         const ok = KEYS.filter(k => demo || S.apt[k] === 'approved'), n = S.placed.filter(p => demo || S.apt[p.apt] === 'approved').length;
         const acked = checkRows.filter(c => c.warn && c.acked);
@@ -1539,6 +1569,7 @@ export default class OmerApp extends React.Component {
           lines:[(demo ? KEYS.length + ' דירות' : ok.length + ' מתוך ' + KEYS.length + ' ממ״דים אושרו') + ' · ' + n + ' רכיבים',
             'בדיקות: ' + checkCounts.pass + ' עברו · ' + checkCounts.warn + ' אזהרות' + (checkCounts.warn ? ' (' + acked.length + ' אושרו)' : '') + ' · ' + checkCounts.block + ' חוסמות'],
           acked:acked.map(c => ({key:c.key, title:c.title, text:c.desc, apt:c.apt, by:c.ackedBy})),
+          fixed:fixedRows.map(x => ({key:x.id, title:x.title, text:x.text, apt:x.apt, by:x.when})),
           inner:KEYS.flatMap(k => (S.inner[k] || []).map(m => SC.name[k] + ': ' + WALL_NAME[m.wall] + ' (' + Math.round(m.a) + '–' + Math.round(m.b) + ' ס״מ) סומן כקיר פנימי')),
           why:exportWhy || (notReady && !demo ? notReady : ''), back:() => this.go('review')};
       })(),

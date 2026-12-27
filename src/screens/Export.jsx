@@ -29,6 +29,12 @@ export default function Export({ v }) {
                     ))}
                   </div>
                 ) : null}
+                {(v.exportSummary.fixed || []).map((a) => (
+                  <div key={a.key} data-fixed-summary style={sx("font-size:12px;color:#4A4943;line-height:1.45;margin-top:4px")}>
+                    <span style={sx("color:#2F6F4E;font-weight:600")}>✓ תוקן · </span>{a.title}{a.apt ? ' (' + a.apt + ')' : ''}: {a.text}
+                    <span style={sx("color:#8C8A82")}>{' · ' + a.by}</span>
+                  </div>
+                ))}
                 {v.exportSummary.inner.map((t) => <div key={t} style={sx("font-size:12px;color:#4A4943;margin-top:4px")}><span style={sx("color:#4C6EF5;font-weight:600")}>סימון האדריכל · </span>{t}</div>)}
                 {v.exportSummary.why ? <div role="alert" style={sx("margin-top:8px;font-size:12.5px;color:#8A3B0A;background:#FFF4E6;padding:7px 10px")}>{v.exportSummary.why}</div> : null}
               </div>

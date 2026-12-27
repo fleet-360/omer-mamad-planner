@@ -606,6 +606,31 @@ export default function Canvas({ v }) {
                         ? <div data-export-why style={sx("font-size:11.5px;color:#8A3B0A;background:#FFF4E6;padding:6px 9px;line-height:1.45")}>{v.exportWhy}</div>
                         : <div style={sx("font-size:11.5px;color:#2F6F4E;background:#EEF6F1;padding:6px 9px")}>הבדיקות הושלמו. אפשר להמשיך להפקה.</div>}
                     </div>
+                    {(v.fixedRows || []).length ? (
+                      <div data-fixed style={sx("border-bottom:1px solid #EDEBE4")}>
+                        <div style={sx("padding:8px 14px;background:#EEF6F1;font-size:12.5px;font-weight:600;color:#2F6F4E")}>תיקונים שבוצעו ({v.fixedRows.length})</div>
+                        {v.fixedRows.map((x) => (
+                          <div key={x.id} data-fixed-row={x.id} style={sx("padding:9px 14px;border-top:1px solid #EDEBE4;display:flex;gap:9px;align-items:flex-start;background:#FAFDFB")}>
+                            <span style={sx("width:18px;height:18px;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;background:#2F6F4E")}>✓</span>
+                            <div style={sx("flex:1;min-width:0")}>
+                              <div style={sx("font-size:12.5px;font-weight:600")}>{x.title}{x.apt ? <span style={sx("font-weight:400;color:#8C8A82")}>{' · ' + x.apt}</span> : null}</div>
+                              <div data-fixed-text style={sx("font-size:12px;color:#1A1A17;margin-top:2px")}>{x.text}</div>
+                              <div style={sx("font-size:11px;color:#8C8A82;margin-top:2px")}>{x.when}</div>
+                              {x.edit ? (
+                                <label style={sx("display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;color:#4A4943")}>
+                                  שינוי:
+                                  <input data-fixed-input type="number" key={x.edit.value} defaultValue={x.edit.value} placeholder={x.edit.ph} dir="ltr"
+                                    onBlur={(e) => e.target.value && e.target.value !== String(x.edit.value) && x.edit.set(e.target.value)}
+                                    onKeyDown={(e) => { if (e.key === 'Enter' && e.target.value) x.edit.set(e.target.value); }}
+                                    style={sx("width:72px;height:26px;padding:0 6px;border:1px solid #DEDCD5;font-family:'IBM Plex Mono',monospace;font-size:12px")} />
+                                  ס״מ
+                                </label>
+                              ) : null}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                     {(v.checkGroups || []).map((g) => (
                       <div key={g.key} data-room-group={g.key}>
                         <div onClick={g.toggle || g.go || undefined}
