@@ -374,7 +374,7 @@ export default class OmerApp extends React.Component {
   focusRooms(keys){
     const el = this._sheet && this._sheet.current, S = this.state;
     if(!el || !keys.length) return;
-    const wrap = el.parentElement, W = wrap.clientWidth, left = (S.autoPhase === 'result' || S.placed.length) && !S.resultHidden && W > 700 ? 370 : 0;
+    const wrap = el.parentElement, W = wrap.clientWidth, left = 0; // the checks panel sits beside the drawing now, not over it
     this.setState({...focusOn(S.scene, keys, {W, H:wrap.clientHeight, sheetW:el.offsetWidth, left}), hover:null});
   }
   /** Zoom by a factor around a point given from the middle of the view: what is under it stays under it. */
@@ -1506,7 +1506,10 @@ export default class OmerApp extends React.Component {
       dragging:!!dragging, dragTip, sheetImgOpacity:S.layer === 'omer' ? .2 : dragging ? .35 : SC.keys.some(a => roomPx(a) > 380) ? .6 : 1, // close in on a room: the plan steps back
       statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = אזהרה · אדום = אסור, והסיבה ליד הרכיב') : (S.sel ? 'חצים = הזזה ב-5 ס״מ לאורך הקיר · Delete = מחיקה · Esc = סגירה' : 'גרירת רכיב מזיזה אותו · לחיצה על רכיב פותחת את הפרטים שלו · גרירה מהסרגל מוסיפה רכיב · גלגלת לזום'),
       hoverCard:!dragging && !!hm && hm.id !== S.sel, hv, selCard:dragging ? null : selCard,
-      moveHelp:S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging && (S.tourDone || !SC.id),
+      moveHelp:(() => { const on = S.moveHelp && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging && (S.tourDone || !SC.id) && !S.placed.some(p => p.manual);
+        if(S.moveHelp && S.placed.some(p => p.manual)) setTimeout(() => this.state.moveHelp && (store('omer-move-help', '1'), this.setState({moveHelp:false})), 0);
+        if(on && !this._mhT) this._mhT = setTimeout(() => { store('omer-move-help', '1'); this.setState({moveHelp:false}); }, 10000);
+        return on; })(),
       closeMoveHelp:() => { store('omer-move-help', '1'); this.setState({moveHelp:false}); },
       keepHover:() => clearTimeout(this._ht),
       dropHover:() => { clearTimeout(this._ht); this._ht = setTimeout(() => this.setState({hover:null}), 140); },
@@ -1527,7 +1530,7 @@ export default class OmerApp extends React.Component {
       // once there is a plan the elements panel folds to a strip of icons (dragging still works); a click opens it again
       palSlim:S.placed.length > 0 && !S.palOpen, palToggle:() => this.setState(s => ({palOpen:!s.palOpen})), palCanFold:S.placed.length > 0,
       startAuto:() => this.startAuto(), autoLabel:S.placed.length ? 'תכנן מחדש אוטומטית' : 'תכנון ממ״דים אוטומטי',
-      resultPanelStyle:'position:absolute;top:14px;left:'+(S.vDraw === 'a' ? '296px' : '14px')+';z-index:40;width:350px;max-height:calc(100% - 28px);overflow:auto;background:#fff;border:1px solid #DEDCD5;box-shadow:0 16px 44px rgba(26,26,23,.16);animation:fadeUp .3s ease both',
+      resultPanelStyle:'position:relative;order:1;flex:none;width:350px;align-self:stretch;overflow:auto;background:#fff;border-left:1px solid #DEDCD5;border-right:1px solid #DEDCD5;animation:fadeIn .2s ease both', // beside the drawing, never over it
       resultSummary:S.placed.length+(demo ? ' אלמנטים ב‑2 גרעיני ממ״ד · ' : ' אלמנטים · '+nRooms+' · ')+checkCounts.block+' חוסמות · '+checkCounts.warn+' אזהרות · '+(demo ? 'אשר כל דירה בנפרד' : 'אשר כל ממ״ד בנפרד'),
       resultApts, approveAll:() => this.setApt(Object.fromEntries(KEYS.map(k => [k, 'approved']))),
       scene:{demo, img:SC.img, h:SC.h, note:S.sceneNote, toRooms:SC.id ? () => this.openRooms(SC.id) : null,

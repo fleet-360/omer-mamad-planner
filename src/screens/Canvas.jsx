@@ -63,11 +63,11 @@ export default function Canvas({ v }) {
               {v.autoLabel}
             </button>
           )}
-          <button data-issues onClick={v.issues.toggle} title="לוח הבדיקה"
+          {v.issues.open ? null : <button data-issues onClick={v.issues.toggle} title="לוח הבדיקה"
             style={sx("height:32px;padding:0 12px;display:flex;align-items:center;gap:7px;background:#fff;border:1px solid " + v.issues.color + ";color:" + v.issues.color + ";cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>
             <span style={sx("width:7px;height:7px;border-radius:50%;background:" + v.issues.color)} />
             {v.issues.text}
-          </button>
+          </button>}
           {v.issues.next ? (
             <button data-next-issue onClick={v.issues.next} className="hv-9"
               style={sx("height:32px;padding:0 12px;display:flex;align-items:center;gap:6px;background:#1A1A17;color:#fff;border:0;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>
@@ -80,7 +80,7 @@ export default function Canvas({ v }) {
           <WheelDiv onPointerDown={v.onCanvasDown} style={sx(v.canvasWrapStyle)} onWheelNP={v.onWheel}>
             {v.issueCallout ? (
               <div key={v.issueCallout.key} data-issue-callout onPointerDown={e => e.stopPropagation()}
-                style={sx("position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:31;max-width:560px;background:#fff;border:1px solid " + (v.issueCallout.block ? "#C2255C" : "#E8590C") + ";border-right:5px solid " + (v.issueCallout.block ? "#C2255C" : "#E8590C") + ";box-shadow:0 6px 20px rgba(0,0,0,.14);padding:9px 12px;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .25s ease-out")}>
+                style={sx("position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:31;max-width:560px;background:#fff;border:1px solid " + (v.issueCallout.block ? "#C2255C" : "#E8590C") + ";border-right:5px solid " + (v.issueCallout.block ? "#C2255C" : "#E8590C") + ";box-shadow:0 6px 20px rgba(0,0,0,.14);padding:9px 12px;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .25s ease-out")}>
                 <div style={sx("flex:1;min-width:0")}>
                   <div style={sx("font-size:11px;font-weight:600;color:" + (v.issueCallout.block ? "#C2255C" : "#E8590C"))}>{(v.issueCallout.block ? 'חוסם' : 'אזהרה') + (v.issueCallout.n ? ' · בעיה ' + v.issueCallout.n : '') + (v.issueCallout.apt ? ' · ' + v.issueCallout.apt : '')}</div>
                   <div style={sx("font-size:13.5px;font-weight:600;margin-top:2px")}>{v.issueCallout.title}</div>
@@ -311,7 +311,7 @@ export default function Canvas({ v }) {
             {" "}
           </WheelDiv>
           {v.paletteDocked && v.palSlim ? (
-            <div data-pal-slim style={sx("width:56px;flex:none;background:#fff;border-right:1px solid #DEDCD5;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;overflow:auto")}>
+            <div data-pal-slim style={sx("order:2;width:56px;flex:none;background:#fff;border-right:1px solid #DEDCD5;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;overflow:auto")}>
               <button data-pal-open onClick={v.palToggle} title="פתיחת רשימת הרכיבים" aria-label="פתיחת רשימת הרכיבים"
                 style={sx("width:40px;height:32px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#4A4943")}>
                 <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 2l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
@@ -328,7 +328,7 @@ export default function Canvas({ v }) {
           ) : null}
           {v.paletteDocked && !v.palSlim ? (
             <>
-              <div style={sx("width:282px;flex:none;background:#fff;border-right:1px solid #DEDCD5;display:flex;flex-direction:column;overflow:auto")}>
+              <div style={sx("order:2;width:282px;flex:none;background:#fff;border-right:1px solid #DEDCD5;display:flex;flex-direction:column;overflow:auto")}>
                 <div style={sx("padding:16px 16px 12px;border-bottom:1px solid #EDEBE4")}>
                   {" "}
                   <div style={sx("display:flex;align-items:center;justify-content:space-between")}>
@@ -368,22 +368,6 @@ export default function Canvas({ v }) {
                       </div>
                     </Fragment>
                   ))}
-                </div>
-                <div style={sx("margin-top:auto;border-top:1px solid #EDEBE4;padding:14px 16px")}>
-                  {" "}
-                  <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:10px")}>מצב ההצבה</div>
-                  {" "}
-                  {(v.aptStatusList || []).map((a, i6) => (
-                    <Fragment key={i6}>
-                      {" "}
-                      <div style={sx("display:flex;align-items:center;justify-content:space-between;padding:7px 0;font-size:12.5px;border-top:1px solid #F4F2ED")}>
-                        {a.go ? <button onClick={a.go} title="הצגה על התוכנית" style={sx("border:0;background:none;padding:0;font-size:12.5px;font-family:inherit;color:#4C6EF5;cursor:pointer")}>{tx(a.name)}</button> : <span>{tx(a.name)}</span>}
-                        <span style={sx(a.style)}>{tx(a.label)}</span>
-                      </div>
-                      {" "}
-                    </Fragment>
-                  ))}
-                  {" "}
                 </div>
               </div>
             </>
