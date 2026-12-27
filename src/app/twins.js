@@ -1,0 +1,66 @@
+// Rooms that are the same room: typical floors repeat one ממ״ד, often mirrored. One planned room can be copied to its
+// twins, each element at the same place along the same wall (mirrored where the room is).
+import { nearest, toPlan } from './rules.js';
+
+const TOL = 10; // cm: two plan readings of the same room differ by a few cm
+const len = (room, wall) => (wall === 'N' || wall === 'S' ? room.w : room.d);
+
+/** The ways one room can be laid over another: as it is, mirrored east-west, mirrored north-south, or turned 180°. */
+export const VIEWS = {
+  same: { wall: { N: 'N', S: 'S', E: 'E', W: 'W' }, flip: {} },
+  mirrorX: { wall: { N: 'N', S: 'S', E: 'W', W: 'E' }, flip: { N: 1, S: 1 } },
+  mirrorY: { wall: { N: 'S', S: 'N', E: 'E', W: 'W' }, flip: { E: 1, W: 1 } },
+  turn: { wall: { N: 'S', S: 'N', E: 'W', W: 'E' }, flip: { N: 1, S: 1, E: 1, W: 1 } },
+};
+
+/** What makes a room the room, wall by wall, as seen through one view: its size, the outer stretches and the openings.
+ * What stands behind a wall is left out: plan readings of the same room find it differently; the checks run on the copy. */
+function shape(room, view) {
+  const V = VIEWS[view], walls = {};
+  for (const wall of ['N', 'S', 'E', 'W']) {
+    const w = room.walls[wall] || {}, L = len(room, wall), f = V.flip[wall];
+    const span = ([a, b]) => (f ? [L - b, L - a] : [a, b]);
+    walls[V.wall[wall]] = {
+      ext: (w.ext || []).map(span).sort((x, y) => x[0] - y[0]),
+      openings: (w.openings || []).map(o => [o.type, ...span([o.from, o.to])]).sort((x, y) => x[1] - y[1]),
+    };
+  }
+  const n = room.notch, corner = n && (V.wall[n.corner[0]] + V.wall[n.corner[1]]);
+  return { w: room.w, d: room.d, kind: room.kind || '', notch: n ? [corner, n.w, n.d] : null, walls };
+}
+/** The same, number by number within TOL, word by word exactly. */
+function same(a, b) {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= TOL;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
+  if (a && b && typeof a === 'object' && typeof b === 'object') return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => same(a[k], b[k]));
+  return a === b;
+}
+
+/** How `other` lies over `room`, or null when they are not the same room. */
+export function twinView(room, other) {
+  if (!room || !other || room === other) return null;
+  const mine = shape(room, 'same');
+  return Object.keys(VIEWS).find(v => same(shape(other, v), mine)) || null;
+}
+
+/** The rooms that are the same as `key`, each with the view that lays it over: [{key, view}]. */
+export function twinsOf(rooms, key) {
+  return Object.keys(rooms).filter(k => k !== key).map(k => ({ key: k, view: twinView(rooms[key], rooms[k]) })).filter(t => t.view);
+}
+
+/** The elements of one room, laid into its twin: same wall (through the view), same distance along it. */
+export function copyTo(from, to, view, els) {
+  const V = VIEWS[view];
+  // the view maps `to`'s walls onto `from`'s; going the other way needs the inverse
+  const back = Object.fromEntries(Object.entries(V.wall).map(([a, b]) => [b, a]));
+  return els.map(el => {
+    if (el.t === 'sprinkler') {
+      let px = (el.x - from.x0) * from.k, py = (el.y - from.y0) * from.k;
+      if (V.flip.N) px = from.w - px;
+      if (V.flip.E) py = from.d - py;
+      return { ...el, x: to.x0 + px / to.k, y: to.y0 + py / to.k };
+    }
+    const n = nearest(from, el.x, el.y), wall = back[n.wall], s = V.flip[wall] ? len(to, wall) - n.s : n.s;
+    return { ...el, ...toPlan(to, { wall, s }) };
+  });
+}

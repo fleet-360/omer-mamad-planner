@@ -567,6 +567,17 @@ export default function Canvas({ v }) {
                           <>
                             {" "}
                             <div style={sx(a.doneStyle)}>{tx(a.doneLabel)}</div>
+                            {a.twins ? (
+                              <div data-twins style={sx("margin-top:8px;padding:9px 10px;background:#F2F4FF;border:1px solid #D9DFFC;display:flex;gap:8px;align-items:center")}>
+                                <div style={sx("flex:1;min-width:0;font-size:11.5px;line-height:1.45;color:#3B4A9C")}>
+                                  {a.twins.go ? <b style={sx("display:block;color:#1A1A17;font-size:12px")}>אותו ממ״ד חוזר בשרטוט</b> : null}
+                                  {a.twins.who}
+                                </div>
+                                {a.twins.go ? (
+                                  <button data-twins-go onClick={a.twins.go} className="hv-1" style={sx("height:30px;padding:0 11px;background:#4C6EF5;color:#fff;border:0;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;flex:none")}>{a.twins.label}</button>
+                                ) : null}
+                              </div>
+                            ) : null}
                             {" "}
                           </>
                         ) : null}

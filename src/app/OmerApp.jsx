@@ -5,6 +5,7 @@ import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
 import { DEMO, blank, fromPlan, nearestRoom, focusOn, toCm, sheetRooms, withInner, wallStretch } from './scene.js';
 import { zipBlobs } from './zip.js';
 import { dxfFacts, pdfFacts, judge } from './verify.js';
+import { twinsOf, copyTo } from './twins.js';
 import { check, propose, proposeOmer, OMER_LABEL, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productCheck, SOURCE, measure, toPlan } from './rules.js';
 import { WALL_NAME } from './plan.js';
 import { symbol, path } from './symbols.js';
@@ -763,6 +764,18 @@ export default class OmerApp extends React.Component {
         this._nx = setTimeout(() => { if(this.state.screen === 'canvas') this.setState({side:'checks', resultHidden:false}); }, 700);
     });
   }
+  /** The plan of one room laid into its twins (the same room, maybe mirrored): what was there is replaced, Ctrl+Z brings it back. */
+  copyToTwins(a, keys){
+    const S = this.state, from = S.scene.rooms[a], src = S.placed.filter(p => p.apt === a);
+    if(!from || !src.length || !keys.length) return;
+    this.remember();
+    const twins = twinsOf(S.scene.rooms, a).filter(t => keys.includes(t.key));
+    let id = S.nextId;
+    const added = twins.flatMap(t => copyTo(from, S.scene.rooms[t.key], t.view, src).map(p => ({...p, id:'m' + (id++), apt:t.key, manual:false, twin:a})));
+    this.setState(s => ({placed:[...s.placed.filter(p => !keys.includes(p.apt)), ...added], nextId:id, sel:null,
+      apt:{...s.apt, ...Object.fromEntries(keys.map(k => [k, 'pending']))},
+      twinMsg:{from:a, keys, at:Date.now()}}));
+  }
   /** One issue of the checks: its row marked, its first element selected, its room brought into view. */
   showIssue(key, rooms, ids){
     this.setState({issueKey:key, side:'checks', resultHidden:false, sel:ids[0] || null, selMsg:'', hover:null}, () => {
@@ -1180,6 +1193,17 @@ export default class OmerApp extends React.Component {
         doneStyle:'height:32px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:500;background:'+(st === 'approved' ? '#EEF6F1' : '#FCEFF3')+';color:'+(st === 'approved' ? '#2F6F4E' : '#C2255C'),
         approve:() => this.setApt({[a]:'approved'}),
         reject:() => this.setApt({[a]:'rejected'}),
+        // the same room elsewhere in the building: once this one is approved, its plan can go to them in one click
+        twins:(() => {
+          if(demo || st !== 'approved' || !countIn(a)) return null;
+          const done = S.twinMsg && S.twinMsg.from === a ? S.twinMsg.keys : [];
+          const ts = twinsOf(SC.rooms, a), open = ts.filter(t => S.apt[t.key] !== 'approved' && !done.includes(t.key));
+          if(!ts.length) return null;
+          const names = list => list.map(t => aptName(t.key) + (t.view === 'same' ? '' : ' (' + ({mirrorX:'תמונת מראה', mirrorY:'תמונת מראה', turn:'מסובב'})[t.view] + ')')).join(', ');
+          return open.length
+            ? {label:'להחיל על ' + (open.length === 1 ? 'הממ״ד הזהה' : open.length + ' ממ״דים זהים'), who:names(open), go:() => this.copyToTwins(a, open.map(t => t.key))}
+            : {label:'', who:done.length ? 'התכנון הועתק ל' + names(ts.filter(t => done.includes(t.key))) + '. נשאר לבדוק ולאשר.' : 'זהה ל' + names(ts) + ', שכבר אושרו.', go:null};
+        })(),
         retry:() => this.retryApt(a)
       };
     });
