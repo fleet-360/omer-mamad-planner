@@ -783,7 +783,7 @@ export default class OmerApp extends React.Component {
 
     const NAV = [
       ['login','התחברות'],['signup','הרשמה'],['plans','חבילות'],['wizard','פתיחת פרויקט'],
-      ['canvas','שרטוט אינטראקטיבי'],['auto','הצבה אוטומטית'],['review','בדיקה ואישור'],['export','הפקת קובץ'],
+      ['canvas','תכנון ובדיקה'],['auto','הצבה אוטומטית'],['export','נספח ממ״ד להגשה'],
       ['library','ספריית אלמנטים'],['billing','חיוב'],['settings','הגדרות תקן']
     ];
     const activeScreen = S.screen === 'auto' ? 'canvas' : S.screen;
@@ -1092,6 +1092,7 @@ export default class OmerApp extends React.Component {
     const opts = this.ruleOpts();
     const checksOf = Object.fromEntries(KEYS.map(a => [a, check(SC.rooms[a], S.placed.filter(p => p.apt === a), opts)]));
     const general = [
+      ...(S.q.hvac === 'ייקבע על ידי יועץ המיזוג' ? [{level:0, title:'שיטת המיזוג טרם נקבעה', text:'השיטה תיקבע על ידי יועץ המיזוג. בינתיים התכנון לפי מזגן עילי עם התקן עומר. כשהשיטה תיקבע, יש לעדכן בשאלון ולהריץ תכנון מחדש.'}] : []),
       ...(opts.assumed ? [{level:0, title:'גובה התקרה לא הוזן', text:'החישוב לפי '+opts.ceilingCm+' ס״מ מפני הריצוף. יש להשלים בשלב המיזוג.'}] : []),
       ...(opts.lowMissing ? [{level:0, title:'הנמכת תקרה בממ״ד', text:'גובה ההנמכה לא הוזן, ולכן גובה העומר חושב מתקרת הבטון. יש להשלים בשלב המיזוג.'}] : []),
       ...(opts.low ? [{level:1, title:'הנמכת תקרה בממ״ד', text:'גובה העומר נמדד מתחתית ההנמכה ('+opts.low+' ס״מ). הצינורות נמדדים מתקרת הבטון.', source:'הנחיית אורנים · '+SOURCE.height}] : []),
@@ -1447,7 +1448,7 @@ export default class OmerApp extends React.Component {
           {n:1, label:'פרטים והעלאה', state:'done', go:null},
           {n:2, label:'זיהוי ממ״דים', state:scr === 'rooms' ? 'now' : 'done', go:scr !== 'rooms' && SC.id ? () => this.openRooms(SC.id) : null},
           {n:3, label:'תכנון ובדיקה', state:scr === 'canvas' ? 'now' : scr === 'export' ? 'done' : 'next', go:scr !== 'canvas' && KEYS.length ? () => this.go('canvas') : null},
-          {n:4, label:'הפקה', state:scr === 'export' ? 'now' : 'next', go:scr === 'canvas' && ready ? () => this.go('export') : null},
+          {n:4, label:'נספח להגשה', state:scr === 'export' ? 'now' : 'next', go:scr === 'canvas' && ready ? () => this.go('export') : null},
         ];
         const undecided = KEYS.filter(k => !['approved', 'rejected'].includes(S.apt[k])).length;
         const cta = scr !== 'canvas' || !KEYS.length ? null
@@ -1480,7 +1481,7 @@ export default class OmerApp extends React.Component {
         {k:'dxf', name:'DXF · לשרטוט באוטוקאד', desc:'שרטוט האדריכל עם הרכיבים בשכבות OMER, קווי מידה וגבהים, בס״מ'+(S.dwgOk ? '' : '. לשמירה כ‑DWG: Save As באוטוקאד'), size:''},
         ...(S.dwgOk ? [{k:'dwg', name:'DWG · AutoCAD 2018', desc:'אותו שרטוט כקובץ DWG, נפתח ישירות באוטוקאד, עם גיליון A3 לכל ממ״ד בלשוניות ההדפסה', size:''}] : []),
         {k:'omer', name:(S.dwgOk ? 'DWG' : 'DXF')+' · שכבת עומר בלבד (XREF)', desc:'רק הרכיבים, קווי המידה והכיתובים, באותן קואורדינטות. מצרפים לשרטוט של האדריכל ב‑XREF ‏(Attach)', size:''},
-        {k:'pdf', name:'PDF · גיליון הגשה', desc:'ריכוז ודוח תאימות לפי סעיפי התקן, ודף A3 לכל ממ״ד בקנה מידה, עם טבלת הרכיבים', size:''}
+        {k:'pdf', name:'PDF · גיליונות הגשה A3', desc:'ריכוז ודוח תאימות לפי סעיפי התקן, ודף A3 לכל ממ״ד בקנה מידה, עם טבלת הרכיבים', size:''}
       ].map(f => ({...f, checked:!!S.formats[f.k], toggle:() => this.setState(s => ({formats:{...s.formats, [f.k]:!s.formats[f.k]}, exportError:''})),
         style:'display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid '+(S.formats[f.k] ? '#C9D0F7' : '#EDEBE4')+';background:'+(S.formats[f.k] ? '#F7F8FF' : '#fff')+';margin-bottom:8px;cursor:pointer'})),
       exportLabel:S.exporting ? (() => { const fs = (S.job && S.job.files) || [], i = fs.findIndex(f => f.state === 'make' || f.state === 'check'); return i < 0 ? 'מפיק…' : 'מפיק קובץ ' + (i + 1) + ' מתוך ' + fs.length + '…'; })() : exportStale ? 'התכנון השתנה · הפק מחדש' : S.exportDone ? 'הופק · הפק שוב' : 'הפק והורד',

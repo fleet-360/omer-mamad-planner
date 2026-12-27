@@ -11,7 +11,7 @@ export default function Export({ v }) {
       <div style={sx("flex:1;padding:32px 28px 60px;display:flex;justify-content:center")}>
         <div style={sx("width:100%;max-width:1120px")}>
           {" "}
-          <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 4px")}>הפקת הקובץ</h1>
+          <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 4px")}>נספח ממ״ד להגשה</h1>
           {" "}
           <p style={sx("font-size:13.5px;color:#6B6A63;margin:0 0 16px")}>{v.scene.exportTitle}</p>
           {v.exportSummary ? (

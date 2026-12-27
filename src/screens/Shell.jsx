@@ -7,7 +7,7 @@ import { LANGS, getLang, setLang } from '../app/i18n.js';
 import { THEMES, getTheme, setTheme, onDark } from '../app/theme.js';
 
 const GROUPS = [
-  ['עבודה', [['projects', 'פרויקטים'], ['canvas', 'תכנון ובדיקה'], ['export', 'הפקת קובץ']]],
+  ['עבודה', [['projects', 'פרויקטים'], ['canvas', 'תכנון ובדיקה'], ['export', 'נספח ממ״ד להגשה']]],
   ['קטלוג', [['library', 'ספריית אלמנטים']]],
   ['חשבון', [['billing', 'חיוב'], ['settings', 'הגדרות תקן']]],
 ];

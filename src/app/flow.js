@@ -120,7 +120,9 @@ export function buildBlocks(build, q, f) {
   return floorTypes(q, f, p, build === 'תעשייתי' && isAdd ? ['ממ״ד', 'ממ״מ'] : ['ממ״מ']);
 }
 
-export const HVAC_METHODS = ['מיני מרכזי', 'מיני מרכזי + עילי בממ״ד', 'עילי לכל החדרים', 'מזגן בודד'];
+// The architect often does not decide the HVAC method: the HVAC consultant does. "Not yet" is an answer, not a gap.
+export const HVAC_TBD = 'ייקבע על ידי יועץ המיזוג';
+export const HVAC_METHODS = ['מיני מרכזי', 'מיני מרכזי + עילי בממ״ד', 'עילי לכל החדרים', 'מזגן בודד', HVAC_TBD];
 
 /** Where the AC engines sit (the gas / AC feed), from the residential types chosen. */
 function motorPlaces(q) {
