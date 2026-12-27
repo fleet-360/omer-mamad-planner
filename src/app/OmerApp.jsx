@@ -1524,6 +1524,8 @@ export default class OmerApp extends React.Component {
       resultChipWrapStyle:'position:absolute;top:14px;left:'+(S.vDraw === 'a' ? '296px' : '14px')+';z-index:40',
       autoSteps, autoLeft:S.autoLeft,
       autoBarStyle:'height:100%;width:'+Math.round(S.autoStep/6*100)+'%;background:'+acc+';transition:width .4s ease',
+      // once there is a plan the elements panel folds to a strip of icons (dragging still works); a click opens it again
+      palSlim:S.placed.length > 0 && !S.palOpen, palToggle:() => this.setState(s => ({palOpen:!s.palOpen})), palCanFold:S.placed.length > 0,
       startAuto:() => this.startAuto(), autoLabel:S.placed.length ? 'תכנן מחדש אוטומטית' : 'תכנון ממ״דים אוטומטי',
       resultPanelStyle:'position:absolute;top:14px;left:'+(S.vDraw === 'a' ? '296px' : '14px')+';z-index:40;width:350px;max-height:calc(100% - 28px);overflow:auto;background:#fff;border:1px solid #DEDCD5;box-shadow:0 16px 44px rgba(26,26,23,.16);animation:fadeUp .3s ease both',
       resultSummary:S.placed.length+(demo ? ' אלמנטים ב‑2 גרעיני ממ״ד · ' : ' אלמנטים · '+nRooms+' · ')+checkCounts.block+' חוסמות · '+checkCounts.warn+' אזהרות · '+(demo ? 'אשר כל דירה בנפרד' : 'אשר כל ממ״ד בנפרד'),

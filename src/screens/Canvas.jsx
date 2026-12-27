@@ -310,12 +310,35 @@ export default function Canvas({ v }) {
             ) : null}
             {" "}
           </WheelDiv>
-          {v.paletteDocked ? (
+          {v.paletteDocked && v.palSlim ? (
+            <div data-pal-slim style={sx("width:56px;flex:none;background:#fff;border-right:1px solid #DEDCD5;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;overflow:auto")}>
+              <button data-pal-open onClick={v.palToggle} title="פתיחת רשימת הרכיבים" aria-label="פתיחת רשימת הרכיבים"
+                style={sx("width:40px;height:32px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#4A4943")}>
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 2l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+              </button>
+              <div style={sx("width:32px;height:1px;background:#EDEBE4;margin:2px 0")} />
+              {(v.palette || []).map((p, i) => (
+                <div key={i} data-pal-icon onPointerDown={p.down} title={p.name + ' · ' + p.code + ' · גרור לשרטוט'}
+                  style={sx("width:40px;height:40px;border:1px solid #E5E3DC;background:#fff;cursor:grab;display:flex;align-items:center;justify-content:center;position:relative;touch-action:none")}>
+                  <ElementIcon t={p.t} color={p.color} size={24} />
+                  {p.count ? <span style={sx("position:absolute;bottom:1px;left:2px;font-size:9px;font-family:'IBM Plex Mono',monospace;color:#8C8A82")}>{p.count}</span> : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {v.paletteDocked && !v.palSlim ? (
             <>
               <div style={sx("width:282px;flex:none;background:#fff;border-right:1px solid #DEDCD5;display:flex;flex-direction:column;overflow:auto")}>
                 <div style={sx("padding:16px 16px 12px;border-bottom:1px solid #EDEBE4")}>
                   {" "}
-                  <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82")}>רכיבי ממ״ד</div>
+                  <div style={sx("display:flex;align-items:center;justify-content:space-between")}>
+                    <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82")}>רכיבי ממ״ד</div>
+                    {v.palCanFold ? (
+                      <button data-pal-fold onClick={v.palToggle} title="כיווץ לפס אייקונים" aria-label="כיווץ לפס אייקונים" style={sx("border:0;background:none;cursor:pointer;color:#8C8A82;padding:2px;display:flex")}>
+                        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M9 2L4 7l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+                      </button>
+                    ) : null}
+                  </div>
                   {/* two ways to the same plan, side by side: the automatic proposal, or the elements one by one */}
                   <button data-auto className="hv-1" onClick={v.startAuto} style={sx("margin-top:10px;width:100%;height:38px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:13.5px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:8px;font-family:inherit")}>
                     <span style={sx("width:6px;height:6px;background:#fff;border-radius:50%")} />
