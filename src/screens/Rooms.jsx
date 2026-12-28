@@ -49,14 +49,17 @@ export default function Rooms({ v }) {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const svg = useRef(null), drag = useRef(null), timer = useRef(0), last = useRef(null), chain = useRef(Promise.resolve());
+  const turn = useRef(0);                       // the newest load: an older one that ends late must not undo what was approved since
 
   // ---- load, and find the rooms again at another scale
   async function load(scale, page) {
+    const mine = ++turn.current;
     setNote(scale || page != null ? 'מזהה ממ״דים…' : 'טוען את התוכנית…'); setError('');
     try {
       let row = scale || page != null ? null : await api.uploads.get(id);
       if (!row?.detected?.scale) row = { ...row, detected: await api.uploads.detect(id, scale, page), plan: null };
       const url = await api.uploads.picture(id, row.detected.scale);
+      if (mine !== turn.current) { URL.revokeObjectURL(url); return; }
       setPic((old) => { if (old) URL.revokeObjectURL(old); return url; });
       setFound(row.detected); setView(null); setEnds([]); setReal(''); setMode('');
       // a room found now takes the kind the questionnaire gives this drawing; the architect can change it
@@ -64,12 +67,12 @@ export default function Rooms({ v }) {
       setRooms(list); setScaleOk(!!row.plan?.scaleOk); setSel(null);
       setSaved(row.plan ? 'נשמר' : '');
       v.roomsFound(id, row.detected, row.plan);
-    } catch (e) { setError(e.message); }
-    setNote('');
+    } catch (e) { if (mine === turn.current) setError(e.message); }
+    if (mine === turn.current) setNote('');
   }
   useEffect(() => {
     if (id) load(); else setNote('');
-    return () => flush();
+    return () => { turn.current++; flush(); };
   }, [id]);
   useEffect(() => {
     if (!svg.current) return undefined;

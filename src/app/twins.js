@@ -1,6 +1,6 @@
 // Rooms that are the same room: typical floors repeat one ממ״ד, often mirrored. One planned room can be copied to its
 // twins, each element at the same place along the same wall (mirrored where the room is).
-import { nearest, toPlan } from './rules.js';
+import { nearest, toPlan, omerBody, proposeOmer, elementProblems } from './rules.js';
 
 const TOL = 10; // cm: two plan readings of the same room differ by a few cm
 const len = (room, wall) => (wall === 'N' || wall === 'S' ? room.w : room.d);
@@ -48,8 +48,21 @@ export function twinsOf(rooms, key) {
   return Object.keys(rooms).filter(k => k !== key).map(k => ({ key: k, view: twinView(rooms[key], rooms[k]) })).filter(t => t.view);
 }
 
-/** The elements of one room, laid into its twin: same wall (through the view), same distance along it. */
-export function copyTo(from, to, view, els) {
+/** The elements of one room, laid into its twin: same wall (through the view), same distance along it. In a mirrored twin the
+ * unit still stands to the RIGHT of the Omer's pipe, so the Omer may not fit at the mirrored place: then it goes where the
+ * mirrored unit stood, or to the first proposed place that breaks no more rules than the original (`shifted` says so). */
+export function copyTo(from, to, view, els, { ceiling } = {}) {
+  const copy = laid(from, to, view, els.map(({ shifted, ...el }) => el)), i = copy.findIndex(el => el.t === 'omer');
+  if (!view.startsWith('mirror') || i < 0) return copy;
+  const count = (room, list) => elementProblems(room, list, { ceiling }).reduce((n, p) => n + p.reduce((m, x) => m + (x.level < 0 ? 100 : 1), 0), 0);
+  const limit = count(from, els), n = nearest(from, els[i].x, els[i].y), [lo, hi] = omerBody(from, n);
+  const other = toPlan(from, { wall: n.wall, s: Math.abs(lo - n.s) < 0.5 ? hi : lo });
+  const [swap] = laid(from, to, view, [{ ...els[i], ...other }]);
+  const spots = [copy[i], swap, ...proposeOmer(to, { fixed: copy.filter((_, j) => j !== i), ceiling }).map(p => ({ ...copy[i], x: p.x, y: p.y }))];
+  const tries = spots.map((o, j) => { const list = copy.map((el, k) => (k === i ? (j ? { ...o, shifted: true } : o) : el)); return [count(to, list), list]; });
+  return (tries.find(([c]) => c <= limit) || tries.sort((a, b) => a[0] - b[0])[0])[1];
+}
+function laid(from, to, view, els) {
   const V = VIEWS[view];
   // the view maps `to`'s walls onto `from`'s; going the other way needs the inverse
   const back = Object.fromEntries(Object.entries(V.wall).map(([a, b]) => [b, a]));

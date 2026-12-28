@@ -106,28 +106,15 @@ def test_sheet_keeps_white_fills_white():
     assert quiet("LINE", "#ffffff") == sheet.ARCH
 
 
-def test_rooms_on_plan_b2():
-    """The rooms read from the drawing match the ones typed by hand in src/app/catalog.js (3 cm)."""
-    import json, pathlib, subprocess
+def test_rooms_on_the_sample_floor():
+    """The file the site exports on is the floor engine/sample_plan.py draws, and its rooms are read back as drawn."""
+    import pathlib
     import rooms as r
+    import sample_plan
     root = pathlib.Path(__file__).parent.parent
-    js = "import('./src/app/catalog.js').then(m => console.log(JSON.stringify(m.ROOMS)))"
-    typed = json.loads(subprocess.run(["node", "-e", js], cwd=root, capture_output=True, check=True).stdout)
-    got = r.rooms(r.read(str(root / "api" / "_data" / "sample-floor.dxf.gz")))
-    near = lambda a, b: len(a) == len(b) and all(abs(x - y) <= 3 for x, y in zip(a, b))
-    found = [g for g in got if g["found"]]
-    assert len(found) == 4  # the whole floor; the two typed ones are the lowest on the sheet
-    found = sorted(sorted(found, key=lambda g: g["y"])[2:], key=lambda g: g["x"])
-    for g, t in zip(found, (typed["B"], typed["A"])):
-        x, y = (450 + t["x0"] * 1.5) / 0.567, (1390 + t["y0"] * 1.5) / 0.567  # the typed units -> cm on the sheet
-        assert near([g["x"], g["y"], g["w"], g["d"]], [x, y, t["w"], t["d"]])
-        for w in "NESW":
-            a, b = g["walls"][w], t["walls"][w]
-            key = lambda o: o["from"]
-            oa, ob = sorted(a["openings"], key=key), sorted(b.get("openings", []), key=key)
-            assert [o["type"] for o in oa] == [o["type"] for o in ob]
-            assert all(near([p["from"], p["to"]], [q["from"], q["to"]]) for p, q in zip(oa, ob))
-            assert len(a["ext"]) == len(b.get("ext", [])) and all(near(p, q) for p, q in zip(a["ext"], b.get("ext", [])))
+    kept = r.read(str(root / "api" / "_data" / "sample-floor.dxf.gz"))
+    assert sample_plan.faults([g for g in r.rooms(kept) if g["found"]]) == []
+    assert len(kept.modelspace()) == len(sample_plan.draw().modelspace())
 
 
 def test_bench_geometry():
@@ -231,6 +218,33 @@ def test_original_dwg_walls_blocks_and_old_hebrew():
         (door,), (window,) = r["walls"]["W"]["openings"], r["walls"]["E"]["openings"]
         assert (door["type"], window["type"]) == ("door", "window")
         assert abs(door["from"] - 220) <= 1 and abs(door["to"] - 300) <= 1 and abs(window["from"] - 100) <= 1
+
+
+def test_shared_shelter_with_two_doors_in_thick_walls():
+    """A ממ״מ: an opening in a thick wall is a window, unless a door leaf swings from it."""
+    import math
+    import rooms
+    walls = [(-30, -30, 330, 0), (-30, 380, 330, 410), (-30, 0, 0, 24), (-30, 109, 0, 380), (300, 0, 330, 24), (300, 109, 330, 380)]
+    kinds = lambda doc: [rooms.rooms(doc)[0]["walls"][w]["openings"][0]["type"] for w in "WE"]
+    assert kinds(cad_plan(walls, 'ממ"מ', (150, 180))) == ["window", "window"]  # no leaf drawn: nothing to go by
+    arcs, lines = cad_plan(walls, 'ממ"מ', (150, 180)), cad_plan(walls, 'ממ"מ', (150, 180))
+    for x, turn in ((-30, 90), (330, 0)):
+        arcs.modelspace().add_arc((x, -109), 85, turn, turn + 90)
+        lines.modelspace().add_lwpolyline([(x + 85 * math.cos(math.radians(turn + d)), -109 + 85 * math.sin(math.radians(turn + d))) for d in range(0, 91, 9)])
+    assert kinds(arcs) == ["door", "door"] and kinds(lines) == ["door", "door"]
+    one = cad_plan(walls, 'ממ"מ', (150, 180))
+    one.modelspace().add_arc((330, -109), 85, 0, 90)
+    assert kinds(one) == ["window", "door"]
+    assert len(rooms.rooms(one)[0]["check"]) == 1  # the other opening is for a person to look at
+    flat = cad_plan(walls, 'ממ"ד', (150, 180))  # a flat's own room is left as it was: a sash may swing too
+    flat.modelspace().add_arc((330, -109), 85, 0, 90)
+    assert kinds(flat) == ["window", "window"]
+    pair = cad_plan(walls, 'ממ"מ', (150, 180))  # one door block, and the same block mirrored
+    leaf = pair.blocks.new("LEAF")
+    leaf.add_lwpolyline([(85 * math.cos(math.radians(d)), 85 * math.sin(math.radians(d))) for d in range(0, 91, 9)])
+    pair.modelspace().add_blockref("LEAF", (330, -109))
+    pair.modelspace().add_blockref("LEAF", (-30, -109), dxfattribs={"xscale": -1})
+    assert kinds(pair) == ["door", "door"]
 
 
 def test_mirrored_flat():

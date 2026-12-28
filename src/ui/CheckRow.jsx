@@ -12,7 +12,7 @@ export default function CheckRow({ c }) {
       onClick={c.show || undefined}
       style={sx("display:flex;gap:10px;padding:11px 14px;border-bottom:1px solid #F4F2ED;align-items:flex-start;" + (c.show ? "cursor:pointer;" : "")
         + (c.current ? "background:#F2F4FF;box-shadow:inset -3px 0 0 #4C6EF5" : open && c.ok === 0 ? "background:#FFFBF6" : open ? "background:#FFF8FA" : ""))}>
-      <span style={sx(MARK(c.ok))}>{c.ok > 0 ? '✓' : c.ok === 0 ? '!' : '×'}</span>
+      <span style={sx(c.rule === 'route' ? MARK(1).replace('#2F6F4E', '#8C8A82') : MARK(c.ok))}>{c.rule === 'route' ? 'i' : c.ok > 0 ? '✓' : c.ok === 0 ? '!' : '×'}</span>
       <div style={sx("flex:1;min-width:0")}>
         <div style={sx("display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;font-size:12.5px;font-weight:600;line-height:1.35")}>
           <span>{tx(c.title)}</span>

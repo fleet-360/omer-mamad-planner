@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DEMO } from './scene.js';
 import { ROOMS } from './catalog.js';
 import { twinView, twinsOf, copyTo } from './twins.js';
-import { propose, check, nearest, required } from './rules.js';
+import { propose, proposeOmer, check, nearest, omerBody, required } from './rules.js';
 
 const { A, B } = ROOMS;
 assert.equal(twinView(A, B), 'mirrorX', 'the sample apartments are mirror images');
@@ -28,5 +28,12 @@ for (const [a, b] of pa.map((p, i) => [p, pb[i]]).filter(([p]) => p.t !== 'sprin
   assert.equal(nb.wall, flipWall[na.wall], a.t);
   const want = na.wall === 'N' || na.wall === 'S' ? A.w - na.s : na.s;
   assert.ok(Math.abs(nb.s - want) < 0.5, a.t + ' ' + nb.s + ' vs ' + want);
+}
+// the Omer in a mirrored twin: the unit is still on the right of its pipe, it fits, and the copy breaks no more than the original
+for (const place of proposeOmer(A)) for (const [from, to] of [[A, B]]) {
+  const om = { id: 'o', apt: 'A', t: 'omer', x: place.x, y: place.y }, src = [om, ...propose(from, { needs, fixed: [om] }).placed];
+  const got = copyTo(from, to, 'mirrorX', src), o = got.find(p => p.t === 'omer'), n = nearest(to, o.x, o.y), [lo, hi] = omerBody(to, n);
+  assert.ok(hi - lo >= 109.5, place.wall + place.s + ' ' + (hi - lo));
+  assert.deepEqual(check(to, got, { needs: needs.filter(t => t !== 'sprinkler') }).filter(c => c.level < 0).map(c => c.text), [], place.kind);
 }
 console.log('twins: ok');

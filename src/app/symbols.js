@@ -2,9 +2,9 @@
 // their plans (catalog.js OREN_SIGNS): a sleeve across the wall with the pipe's axis through it, the Omer unit as a
 // filled rectangle on the inner face, a leader to a short note with the height. api/dxf.py draws the same in the DXF.
 // Pure functions, no React. Self-check: node src/app/symbols.check.js
-import { nearest, toPlan, measure, RULES } from './rules.js';
+import { nearest, toPlan, measure, omerBody, RULES } from './rules.js';
 
-const UNIT = RULES.omerUnit;  // the Omer unit along the wall, cm, as Oren draws it; its pipe at one end (rules.js omerBody)
+const UNIT = RULES.omerUnit;  // the unit along the wall, cm, to the right of the Omer's pipe (rules.js omerBody)
 const DEPTH = 20;  // the unit off the wall, cm
 const SLEEVE = RULES.sleeve; // cm across, from catalog.js dim
 const AXES = { N: [[1, 0], [0, 1]], S: [[1, 0], [0, -1]], W: [[0, 1], [1, 0]], E: [[0, 1], [-1, 0]] }; // along, into the room
@@ -33,8 +33,6 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
   const P = (u, v) => [base.x + (U[0] * u + V[0] * v) / k, base.y + (U[1] * u + V[1] * v) / k];
   const box = (u0, u1, v0, v1) => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
   const m = measure(room, el, ceiling), shapes = [];
-  // the way to the corner its distance is measured from (the Omer's unit lies between them)
-  const toCorner = m.ref ? Math.sign((m.ref.x - base.x) * U[0] + (m.ref.y - base.y) * U[1]) || -1 : -1;
   const sleeve = (u, w) => {
     shapes.push({ kind: 'poly', pts: box(u - w / 2, u + w / 2, -thick, 0), fill: 'soft' });
     shapes.push({ kind: 'line', pts: [P(u, -thick - 14), P(u, 22)], axis: true }); // the pipe's axis across the wall
@@ -49,8 +47,8 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
     shapes.push({ kind: 'circle', cx: base.x, cy: base.y, r: 12 / k, dash: true });
     shapes.push({ kind: 'line', pts: [[base.x - 16 / k, base.y], [base.x + 16 / k, base.y]] }, { kind: 'line', pts: [[base.x, base.y - 16 / k], [base.x, base.y + 16 / k]] });
   } else if (el.t === 'omer') {
-    const dir = !m.ref || m.cm >= UNIT ? toCorner : -toCorner; // between the pipe and the corner; no room for it there: the other way
-    shapes.push({ kind: 'poly', pts: box(Math.min(0, dir * UNIT), Math.max(0, dir * UNIT), 0, DEPTH), fill: true });
+    const [lo, hi] = omerBody(room, n);
+    shapes.push({ kind: 'poly', pts: box(lo - n.s, hi - n.s, 0, DEPTH), fill: true });
     shapes.push({ kind: 'line', pts: [P(0, -thick - 14), P(0, DEPTH + 10)], axis: true });
     shapes.push({ kind: 'poly', pts: box(-SLEEVE.omer / 2, SLEEVE.omer / 2, -thick, 0), fill: 'soft' });
   } else if (el.t === 'ac8') {
@@ -58,8 +56,8 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
     sleeve(RULES.between8 / 2, SLEEVE.ac8);
   } else {
     sleeve(0, SLEEVE[el.t] || 11);
-    if (el.t === 'vent_in') arrow(30, 8);
-    if (el.t === 'vent_out') arrow(8, 30);
+    if (el.t === 'vent_in') arrow(8, 30); // into the room
+    if (el.t === 'vent_out') arrow(30, 8); // out through the wall
   }
 
   // the note: off the wall into the room, its leader from the element

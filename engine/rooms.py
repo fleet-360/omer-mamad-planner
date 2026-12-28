@@ -33,6 +33,7 @@ CUT_WALL = 9       # one wall may be this thin when the sheet cuts through it
 SHEET = 30_000_000  # cm2: a bigger sheet is only searched around its labels
 SCALES = (0.4, 0.5, 2, 2.5)  # tried when nothing fits, only to suggest one
 LABELS = re.compile("""מרחב מוגן|ממ[\\s]*["״'׳]{1,2}[\\s]*[דמק](?![א-ת])|^\\s*ממד\\s*$""")
+SHARED = re.compile("""ממ[\\s]*["״'׳]{1,2}[\\s]*[מק](?![א-ת])""")  # a shelter of several flats or a floor
 SKIP = ("לבצע", "תכנית", "קירות")  # "build the ממ״ד by the approved plan" is a remark, not a room name
 OPEN_AIR = ("מסתור", "מרפסת", "גינה", "חצר")
 # Old AutoCAD fonts draw Hebrew but store the key that types it: ממ״ד is saved as nn"s
@@ -544,6 +545,49 @@ def same(a, b):
     return a["found"] and b["found"] and abs(a["x"] - b["x"]) + abs(a["y"] - b["y"]) < 40
 
 
+def swings(parts, u):
+    """Door leaves as drawn: quarter circles of a door's width. -> [(centre x, y, radius)], cm, y down.
+    A plan that went through a PDF has them as polylines; an architect's own drawing has arcs."""
+    out = []
+    for e in parts["ARC"]:
+        sweep = (e.dxf.end_angle - e.dxf.start_angle) % 360
+        if 60 <= sweep <= 100 and 55 <= e.dxf.radius * u <= 140:
+            c = e.ocs().to_wcs(e.dxf.center)
+            out.append((c.x * u, -c.y * u, e.dxf.radius * u))
+    for e in parts["LWPOLYLINE"]:
+        if len(e) < 6 or e.closed:
+            continue
+        p = np.array([(v[0] * u, -v[1] * u) for v in e.vertices_in_wcs()])
+        if not 45 <= np.ptp(p, 0).max() <= 145 or np.ptp(p, 0).min() < 40:
+            continue
+        a, *_ = np.linalg.lstsq(np.c_[2 * p, np.ones(len(p))], (p ** 2).sum(1), rcond=None)  # the circle through the points
+        r = float(np.sqrt(max(a[2] + a[0] ** 2 + a[1] ** 2, 0)))
+        if 55 <= r <= 140 and np.abs(np.hypot(*(p - a[:2]).T) - r).max() < 1.5:
+            chord = np.hypot(*(p[-1] - p[0])) / (2 * r)
+            if 0.5 <= chord <= 0.77:  # 60 to 100 degrees
+                out.append((float(a[0]), float(a[1]), r))
+    return out
+
+
+def two_doors(room, leaves):
+    """A ממ״מ has two doors and may have no window. Both stand in thick walls, where an opening is taken for a window:
+    when the room came out with two windows and no door, each one a door leaf swings from is a door."""
+    holes = [(w, o) for w, v in room["walls"].items() for o in v["openings"]]
+    if len(holes) != 2 or any(o["type"] != "window" for _, o in holes):
+        return
+    for w, o in holes:
+        across, face, sign = (1, room["y"] if w == "N" else room["y"] + room["d"], -1 if w == "N" else 1) if w in "NS" else (0, room["x"] if w == "W" else room["x"] + room["w"], -1 if w == "W" else 1)
+        start = room["x"] if w in "NS" else room["y"]
+        for cx, cy, r in leaves:
+            deep, along = ((cx, cy)[across] - face) * sign, (cx, cy)[1 - across] - start
+            if abs(r - (o["to"] - o["from"])) <= 15 and -20 <= deep <= room["walls"][w]["thick"] + 20 and min(abs(along - o["from"]), abs(along - o["to"])) <= 15:
+                o["type"] = "door"
+                break
+    doors = sum(o["type"] == "door" for _, o in holes)
+    count = ["זוהתה דלת אחת: לבדוק אם הפתח השני דלת או חלון"] if doors == 1 else [f"דלתות: {doors}, חלונות: {2 - doors}"]
+    room["check"] = count + [n for n in room["check"] if not n.startswith("דלתות:")]
+
+
 def rooms(doc, scale=1.0, suggest=True, parts=None):
     u = UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
     parts = parts or flatten(doc)
@@ -553,6 +597,8 @@ def rooms(doc, scale=1.0, suggest=True, parts=None):
         if not labelled(t) or says(t, SKIP) or any(o["found"] and 0 < x - o["x"] < o["w"] and 0 < y - o["y"] < o["d"] for o in out):
             continue
         r = {"label": [round(x), round(y)], **by_label(shapes, lines, words, dims, (x, y))}
+        if r["found"] and SHARED.search(t) and "דלתות: 0, חלונות: 2" in r["check"]:
+            two_doors(r, swings(parts, u))
         if not any(same(o, r) for o in out):
             out.append(r)
     if not any(r["found"] for r in out):

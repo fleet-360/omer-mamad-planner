@@ -33,7 +33,7 @@ assert.deepEqual(cm.map((e) => [e.h, e.below, e.cm, e.ref, e.at, e.inside]), [[2
 assert.deepEqual([DEMO.id, DEMO.keys], [null, ['r1', 'r2', 'r3', 'r4']]);
 for (const k of DEMO.keys) { const needs = required({ hvac: 'מיני מרכזי + עילי בממ״ד' }), fixed = proposeOmer(DEMO.rooms[k]).slice(0, 1).map((c) => ({ t: 'omer', x: c.x, y: c.y })), p = propose(DEMO.rooms[k], { needs, fixed }); assert.deepEqual([p.blocked, check(DEMO.rooms[k], [...fixed, ...p.placed], { needs }).filter((c) => c.level < 0)], [[], []]); }
 const [demo] = toCm(DEMO, [{ t: 'cable', apt: 'r3', x: DEMO.boxes.r3.x, y: DEMO.boxes.r3.y + 20 }], () => ({ code: 'OM-CBL' }), 270);
-assert.ok(Math.abs(demo.x - 921) < 1 && demo.h === 220);
+assert.ok(Math.abs(demo.x - 35) < 1 && demo.h === 220);
 // what the server keeps of a placement
 const plan = { rooms: [{ id: 'r1', status: 'ok' }, { id: 'r2', status: 'no' }] }, el = { t: 'omer', apt: 'r1', x: 1, y: 2 };
 assert.deepEqual(cleanPlacement({ placed: [{ ...el, evil: 1 }], apt: { r1: 'approved', r9: 'approved' }, result: true }, plan), { placed: [el], apt: { r1: 'approved' }, blocked: { r1: [] }, result: true, inner: { r1: [] } });

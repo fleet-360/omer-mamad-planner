@@ -188,6 +188,9 @@ def _title(page, sheet, rect, what, scale=None, n=None, of=None):
     _box(page, rect, body)
 
 
+PROPOSAL = "<span class='muted'>הצעה</span>"  # our suggestion (the gas pipes' route), not a check against the regulations
+
+
 def _level(lv, acked=False):
     if lv == 0 and acked:  # a warning the architect checked and approved on the review screen
         return "<span class='warn'>לבדיקה</span><br/><span class='muted'>אושר על ידי האדריכל</span>"
@@ -232,7 +235,7 @@ def _summary(out, sheet, items, pages, rooms, src=None, at=None):
             f"<p class='muted'>{_esc(sheet.get('ceiling'))}</p>")
     used = _box(page, fitz.Rect(M, M, A3.width - M - SIDE - 16, M + 70), head)
     report = "<h2>דוח תאימות לתקנות פיקוד העורף</h2><table><tr><th>מצב</th><th>בדיקה</th><th>פירוט</th><th>מקור</th><th>ממ״ד</th></tr>"
-    report += "".join(f"<tr><td>{_level(r.get('level', 1), r.get('acked'))}</td><td>{_esc(r.get('title'))}</td><td>{_esc(r.get('text'))}</td><td class='muted'>{_esc(r.get('source') or '')}</td><td class='n'>{_esc(r.get('apts'))}</td></tr>" for r in rows[:80])
+    report += "".join(f"<tr><td>{PROPOSAL if r.get('proposal') else _level(r.get('level', 1), r.get('acked'))}</td><td>{_esc(r.get('title'))}</td><td>{_esc(r.get('text'))}</td><td class='muted'>{_esc(r.get('source') or '')}</td><td class='n'>{_esc(r.get('apts'))}</td></tr>" for r in rows[:80])
     report += "</table><p class='muted'>הבדיקה אוטומטית, לפי אוגדן ההנחיות לתכנון אדריכלי למרחבים מוגנים של פיקוד העורף (ספטמבר 2024), הנחיית ענף הנדסה לאוורור וסינון (ספטמבר 2025) ורשימת המוצרים המאושרים (יוני 2026). היא אינה מחליפה את אישור הרשות המוסמכת.</p>"
     top = M + used + 6
     used2 = _box(page, fitz.Rect(M, top, A3.width - M - SIDE - 16, A3.height - M), report)

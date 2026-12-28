@@ -1,4 +1,4 @@
-// What the drawing screen works on: a plan and its ממ״דים. The demo is a whole floor of plan B2 (samplePlan.js); any other scene is
+// What the drawing screen works on: a plan and its ממ״דים. The demo is a made-up floor (samplePlan.js); any other scene is
 // an uploaded drawing with the rooms the architect approved (src/app/plan.js). Pure functions, no React.
 // The sheet is always 1000 units wide and `h` high. Self-check: node src/app/scene.check.js
 import SAMPLE from './samplePlan.js';

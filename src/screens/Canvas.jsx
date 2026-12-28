@@ -554,11 +554,13 @@ export default function Canvas({ v }) {
                             {a.omer.list.map(o => (
                               <button key={o.num} className="hv-5" onClick={o.pick} aria-pressed={o.on} title={o.title} style={sx(o.style)}>
                                 <span style={sx(o.numStyle)}>{o.num}</span>
-                                <span style={sx("flex:1")}>{tx(o.label)}{o.warn ? <span data-omer-warn="" style={sx("display:block;font-size:11px;color:#B84300;line-height:1.4")}>{tx(o.warnText)}</span> : null}</span>
+                                <span style={sx("flex:1")}>{tx(o.label)}{o.warn ? <span data-omer-warn="" style={sx("display:block;font-size:11px;color:#B84300;line-height:1.4")}>{tx(o.warnText)}</span> : null}{o.route ? <span data-omer-route="" title={o.route.text} style={sx("display:block;font-size:11px;color:#6B6A63;line-height:1.4")}>{tx("צנרת הגז:")} {tx(o.route.label)}</span> : null}</span>
                                 {o.warn ? <span style={sx("color:#B84300;font-weight:500")}>{tx("לבדיקה")}</span> : null}
                               </button>
                             ))}
                             {a.omer.why ? <div style={sx("font-size:11.5px;color:#6B6A63;line-height:1.45")}>{tx(a.omer.why)}</div> : null}
+                            {a.omer.route ? <div data-omer-route-why="" style={sx("font-size:11.5px;color:#6B6A63;line-height:1.45")}>{tx("צנרת הגז:")} {tx(a.omer.route)}. <b style={sx("font-weight:600")}>{tx(a.omer.routeNote)}</b></div> : null}
+                            {a.omer.fix ? <div data-omer-fix="" style={sx("font-size:11.5px;color:#B84300;line-height:1.45")}>{tx("אין מיקום תקין. השינוי הקטן ביותר שיפתור:")} {tx(a.omer.fix)}</div> : null}
                           </div>
                         ) : null}
                         {" "}
@@ -567,7 +569,7 @@ export default function Canvas({ v }) {
                             <Fragment key={i12}>
                               <div style={sx("display:flex;gap:7px;font-size:12px;color:#4A4943;line-height:1.5")}>
                                 <span style={sx(n.mark)}>{tx(n.icon)}</span>
-                                <span>{tx(n.text)}</span>
+                                <span data-note="">{tx(n.text)}</span>
                               </div>
                             </Fragment>
                           ))}

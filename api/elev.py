@@ -97,7 +97,7 @@ def shapes(room, x0, y0, x1, y1, txt):
                 hb = room.get("bodyH", 30) / 2
                 out += [("line", (X(b0), Y(e["h"] - hb)), (X(b1), Y(e["h"] - hb)), "omer"), ("line", (X(b0), Y(e["h"] + hb)), (X(b1), Y(e["h"] + hb)), "omer"),
                         ("line", (X(b0), Y(e["h"] - hb)), (X(b0), Y(e["h"] + hb)), "omer"), ("line", (X(b1), Y(e["h"] - hb)), (X(b1), Y(e["h"] + hb)), "omer")]
-                out.append(("text", "גוף התקן העומר 110×%d" % round(hb * 2), (X((b0 + b1) / 2), Y(e["h"] - hb) - txt * 0.9), txt * 0.75, "c", "omer"))
+                out.append(("text", "גוף התקן העומר %d×%d" % (round(b1 - b0), round(hb * 2)), (X((b0 + b1) / 2), Y(e["h"] - hb) - txt * 0.9), txt * 0.75, "c", "omer"))
             for p in e["pipes"]:
                 r = max(e["d"] / 2 * k, 0.6)
                 out.append(("circle", (X(p), Y(e["h"])), r, "el"))

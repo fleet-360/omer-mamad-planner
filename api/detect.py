@@ -210,6 +210,12 @@ def sheet_picture(doc, u, found):
         z = px * size[0] / sheet.rect.width
         pix = sheet.get_pixmap(matrix=fitz.Matrix(z, z), alpha=False)
         im = Image.frombytes("RGB", (pix.width, pix.height), pix.samples).quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+        # the octree averages white paper with the palest greys beside it (254): the lightest colour is the paper, so it is white
+        pal = np.array(im.getpalette()).reshape(-1, 3)
+        paper = pal.sum(1).argmax()
+        if pal[paper].min() >= 250:
+            pal[paper] = 255
+            im.putpalette(pal.ravel().tolist())
         out = io.BytesIO()
         im.save(out, "PNG", optimize=False, compress_level=6)
         if len(out.getvalue()) * 4 / 3 < MAX_ANSWER - 300_000 or px < 0.3:

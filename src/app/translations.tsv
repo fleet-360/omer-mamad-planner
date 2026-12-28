@@ -259,7 +259,6 @@ PDF · A2 להגשה	PDF · A2 for submission	PDF · A2 pour le dépôt
 הספק עד 3 כ״ס ליחידה	Up to 3 HP per unit	Jusqu'à 3 CV par unité
 מרחק מינימלי 15 ס״מ מהתקרה	At least 15 cm from the ceiling	Au moins 15 cm du plafond
 נדרשת גישה לתחזוקה מצד הממ״ד	Maintenance access needed from the Mamad side	Accès de maintenance requis côté Mamad
-2 צינורות 8״ מעל הדלת	Two 8" pipes above the door	Deux tuyaux 8" au-dessus de la porte
 נדרש במיזוג מיני מרכזי בלבד	Only needed for mini-central AC	Requis uniquement en climatisation mini-centrale
 מותקנים מעל משקוף הדלת	Installed above the door frame	Installés au-dessus du cadre de porte
 מרווח 10 ס״מ בין הצינורות	10 cm between the pipes	10 cm entre les tuyaux
@@ -330,15 +329,10 @@ PDF · A2 להגשה	PDF · A2 for submission	PDF · A2 pour le dépôt
 ספריית אלמנטים · קטלוג עומר	Element library · Omer catalog	Bibliothèque d'éléments · catalogue Omer
 התקן עומר · תכנון ממ״ד	Omer device · Mamad design	Dispositif Omer · conception Mamad
 התחברות למערכת	Log in to the system	Connexion au système
-תכנון אוטומטי של פרטי ממ״ד על גבי שרטוט האדריכל, בהתאם להנחיות התקן והנחיות פיקוד העורף.	Automatic design of Mamad details on the architect's drawing, following the standard and the Home Front Command rules.	Conception automatique des détails du Mamad sur le plan de l'architecte, selon la norme et les règles du Commandement du front intérieur.
 זכור אותי	Remember me	Se souvenir de moi
 שכחתי סיסמה	Forgot password	Mot de passe oublié
 כניסה	Log in	Se connecter
 אין לך חשבון?	No account yet?	Pas encore de compte ?
-שרטוט אוטומטי · PDF / DWG	Automatic drawing · PDF / DWG	Plan automatique · PDF / DWG
-מהעלאת שרטוט האדריכל ועד קובץ ממ״ד מוכן להגשה — בלחיצה אחת.	From the architect's drawing to a Mamad file ready for submission, in one click.	Du plan de l'architecte au fichier Mamad prêt pour le dépôt, en un clic.
-זיהוי גרעיני ממ״ד בשרטוט והצבת כל הפרטים אוטומטית	Detects Mamad units in the drawing and places every detail automatically	Détecte les unités Mamad sur le plan et place tous les détails automatiquement
-אוורור 4״, מעברי מיזוג 8״, ספרינקלר, מעבר כבילה, מעבר צנרת מזגן חרושתי (עומר מקורי)	4" ventilation, 8" AC passages, sprinkler, cable passage, factory-made AC pipe sleeve (original Omer)	Ventilation 4", passages de climatisation 8", sprinkler, passage de câbles, passage préfabriqué de conduite de climatisation (Omer d'origine)
 ייצוא DWG ו‑PDF עם טבלת פרטים ורשימת סימונים	DWG and PDF export with detail table and legend	Export DWG et PDF avec tableau des détails et légende
 מערכת תכנון פרטי ממ״ד — התקן עומר המקורי	Mamad detail design system · the original Omer device	Système de conception des détails Mamad · le dispositif Omer d'origine
 חדש כאן?	New here?	Nouveau ici ?
@@ -760,7 +754,6 @@ DWG בלבד · אפשר כמה קבצים יחד · קנה מידה 1:100 או 
 קודם צריך לאשר את הממ״דים בתוכנית	Approve the mamads on the plan first	Validez d’abord les mamads du plan
 התוכנית לא נטענה	The plan did not load	Le plan ne s’est pas chargé
 תוכנית שהועלתה	Uploaded plan	Plan importé
-B2 · תוכנית לדוגמה	B2 · sample plan	B2 · plan d’exemple
 תוכנית	Plan	Plan
 הצגה על התוכנית	Show on the plan	Afficher sur le plan
 ממ״ד אחד	1 mamad	1 mamad
@@ -797,3 +790,159 @@ B2 · תוכנית לדוגמה	B2 · sample plan	B2 · plan d’exemple
 מחיקת הרכיב	Delete the element	Supprimer l’élément
 סגירת הכרטיס	Close the card	Fermer la fiche
 ביטול פעולה	Undo	Annuler l’action
+2 צינורות 8״	Two 8" pipes	Deux tuyaux 8"
+תכנון ובדיקה של התקן עומר והמעברים בממ״ד, על גבי שרטוט האדריכל.	Plan and check the Omer device and the passages of the Mamad, on the architect's drawing.	Conception et contrôle du dispositif Omer et des passages du Mamad, sur le plan de l'architecte.
+הצגת הסיסמה	Show password	Afficher le mot de passe
+הסתרת הסיסמה	Hide password	Masquer le mot de passe
+נבדק מול הכללים	Checked against the rules	Contrôlé selon les règles
+מעלים שרטוט, מקבלים נספח ממ״ד להגשה	Upload a drawing, get a Mamad annex ready to submit	Importez un plan, obtenez l'annexe Mamad à déposer
+DWG, DXF או PDF וקטורי. המערכת מזהה את הממ״דים והאדריכל מאשר.	DWG, DXF or vector PDF. The system finds the Mamads and the architect approves them.	DWG, DXF ou PDF vectoriel. Le système détecte les Mamads et l'architecte les valide.
+תכנון ובדיקה	Plan and check	Conception et contrôle
+מיקום מוצע לעומר ולמעברים, ובדיקה מול הנחיות פיקוד העורף.	Proposed places for the Omer and the passages, checked against the Home Front Command rules.	Emplacements proposés pour l'Omer et les passages, contrôlés selon les règles du Commandement du front intérieur.
+הפקת הנספח	Export the annex	Export de l'annexe
+קובצי DWG, DXF ו‑PDF מוכנים להגשה.	DWG, DXF and PDF files ready to submit.	Fichiers DWG, DXF et PDF prêts à déposer.
+כניסת אוויר 4״	4" air inlet	Entrée d'air 4"
+שחרור אוויר 4״	4" air outlet	Sortie d'air 4"
+שרטוט להמחשה	Illustration	Illustration
+ממ״ד לדוגמה	Sample Mamad	Mamad exemple
+תוכנית לדוגמה	Sample plan	Plan exemple
+נספח ממ״ד להגשה	Mamad annex for submission	Annexe Mamad à déposer
+טיוטה	Draft	Brouillon
+נשלח לאורנים	Sent to Oranim	Envoyé à Oranim
+הוגש	Submitted	Déposé
+מחיקה	Delete	Supprimer
+צנרת הגז:	Gas pipes:	Tuyaux de gaz :
+ישירות להנמכה החיצונית	straight into the lowered ceiling outside	directement dans le faux plafond extérieur
+בתוך הקיר הניצב	inside the perpendicular wall	dans le mur perpendiculaire
+כיסוי חיצוני	outside cover	habillage extérieur
+סינר גבס או תעלה שקועה	gypsum apron or sunken channel	habillage en plâtre ou saignée
+הצינור יוצא אל מחוץ לבניין: נדרש כיסוי חיצוני לצנרת	the pipe leaves the building: the pipes need an outside cover	le tuyau sort du bâtiment : un habillage extérieur est requis
+מול קיר ניצב מאחורי הממ״ד: הצנרת עוברת בתוכו. יש לוודא שזה קיר קל (בלוק או גבס)	facing a perpendicular wall behind the room: the pipes run inside it. Check that it is a light wall (block or gypsum)	face à un mur perpendiculaire derrière la pièce : les tuyaux passent dedans. Vérifier que c’est un mur léger (parpaing ou plâtre)
+אין קיר ניצב מאחורי הצינור: נדרש סינר גבס, או תעלה שקועה בבטון	no perpendicular wall behind the pipe: a gypsum apron, or a channel sunk in the concrete, is needed	pas de mur perpendiculaire derrière le tuyau : habillage en plâtre ou saignée dans le béton requis
+מעל תחתית ההנמכה החיצונית	above the underside of the lowered ceiling outside	au-dessus du faux plafond extérieur
+הצנרת נכנסת אליה ישירות	the pipes go straight into it	les tuyaux y entrent directement
+לא נכנס ישירות להנמכה החיצונית	does not go straight into the lowered ceiling outside	n’entre pas directement dans le faux plafond extérieur
+הנחה: סדר העדיפות טרם אושר על ידי אורנים	Assumption: the order of preference is not yet confirmed by Oranim	Hypothèse : l’ordre de préférence n’est pas encore confirmé par Oranim
+מסלול צנרת הגז (הצעה)	Route of the gas pipes (proposal)	Parcours des tuyaux de gaz (proposition)
+מול מרכז קיר ניצב מאחורי הממ״ד	facing the middle of a perpendicular wall behind the room	face au milieu d’un mur perpendiculaire derrière la pièce
+המזגן כולו נכנס בין הצינור לפינה שמימינו	the whole unit fits between the pipe and the corner on its right	l’unité entière tient entre le tuyau et l’angle à sa droite
+אין מיקום תקין. השינוי הקטן ביותר שיפתור:	No valid position. The smallest change that solves it:	Aucune position valable. Le plus petit changement qui la rend possible :
+השינוי הקטן ביותר שיפתור	the smallest change that solves it	le plus petit changement qui résout
+לא נמצא שינוי יחיד שפותר	no single change was found that solves it	aucun changement unique ne suffit
+הצינור	the pipe	le tuyau
+מימין לצינור נשארו	to the right of the pipe there are only	à droite du tuyau il ne reste que
+ס״מ עד סוף הקיר, והמזגן תופס כ‑	cm to the end of the wall, and the unit takes about 	cm jusqu’au bout du mur, et l’unité occupe environ 
+להזיז את	move	déplacer
+להזיז את הדלת בקיר העליון	move the door on the top wall by	déplacer la porte du mur du haut de
+להזיז את הדלת בקיר הימני	move the door on the right wall by	déplacer la porte du mur de droite de
+להזיז את הדלת בקיר התחתון	move the door on the bottom wall by	déplacer la porte du mur du bas de
+להזיז את הדלת בקיר השמאלי	move the door on the left wall by	déplacer la porte du mur de gauche de
+ס״מ ימינה בשרטוט	cm to the right on the drawing	cm vers la droite sur le plan
+ס״מ שמאלה בשרטוט	cm to the left on the drawing	cm vers la gauche sur le plan
+ס״מ למטה בשרטוט	cm down on the drawing	cm vers le bas sur le plan
+ס״מ למעלה בשרטוט	cm up on the drawing	cm vers le haut sur le plan
+להגביה את התקרה ב‑	raise the ceiling by 	relever le plafond de 
+להגביה את ההנמכה בממ״ד ב‑	raise the lowered ceiling in the room by 	relever le faux plafond de la pièce de 
+ס״מ, ל‑	cm, to 	cm, à 
+העומר הוזז בממ״ד	The Omer was moved in room	L’Omer a été déplacé dans la pièce
+כדי שהמזגן יישאר מימין לצינור	so that the unit stays to the right of the pipe	pour que l’unité reste à droite du tuyau
+סדר העדיפות טרם אושר	the order of preference is not yet confirmed	ordre de préférence non encore confirmé
+זוהתה דלת אחת: לבדוק אם הפתח השני דלת או חלון	One door was found: check whether the other opening is a door or a window	Une seule porte trouvée : vérifier si l’autre ouverture est une porte ou une fenêtre
+אורח	Guest	Invité
+לא מחובר	Not signed in	Non connecté
+פרטים והעלאה	Details and upload	Détails et import
+זיהוי ממ״דים	Room detection	Détection des pièces
+נספח להגשה	Submission annex	Annexe à déposer
+להתחלה	To start	Pour commencer
+מדידה	Measure	Mesurer
+או גרירת רכיב	or drag an element	ou faites glisser un élément
+רכיב לשרטוט	onto the drawing	sur le plan
+גרור לשרטוט	drag onto the drawing	à glisser sur le plan
+סטטוס השרטוט	Drawing status	Statut du plan
+מקלדת: Z ואז E, כמו Zoom Extents	Keyboard: Z then E, like Zoom Extents	Clavier : Z puis E, comme Zoom Extents
+עוד	Still	Encore
+ממ״דים לאישור ההצבה	rooms whose placement needs approval	pièces dont le placement est à approuver
+ממ״ד אחד לאישור ההצבה	one room whose placement needs approval	une pièce dont le placement est à approuver
+חלופה 1 לעומר	Omer option 1	Option Omer 1
+חלופה 2 לעומר	Omer option 2	Option Omer 2
+חלופה 3 לעומר	Omer option 3	Option Omer 3
+גרור להזזה	Drag to move	Glisser pour déplacer
+לחיצה לפרטים	click for details	clic pour les détails
+אפשר להזיז כל רכיב	Every element can be moved	Chaque élément peut être déplacé
+גוררים אותו בעכבר, והקירות מראים איפה מותר: ירוק מותר, כתום לבדיקה, אדום אסור. לחיצה על רכיב פותחת כרטיס להקלדת מרחק, למחיקה או לחזרה להצעה.	Drag it with the mouse and the walls show where it may stand: green is allowed, orange is to check, red is not allowed. Clicking an element opens a card to type a distance, delete it or return to the proposal.	Faites-le glisser avec la souris, les murs montrent où il peut aller : vert autorisé, orange à vérifier, rouge interdit. Un clic sur un élément ouvre une fiche pour saisir une distance, le supprimer ou revenir à la proposition.
+הבנתי	Got it	Compris
+המיקום להמחשה בלבד. המעבר בקיר: רק בקיר פנימי. נדרש תיאום עם יועץ הבטיחות.	The position is only an illustration. The passage may only go through an inner wall. Coordinate it with the safety consultant.	La position est donnée à titre d’illustration. Le passage ne peut traverser qu’un mur intérieur. À coordonner avec le consultant en sécurité.
+פתיחת רשימת הרכיבים	Open the list of elements	Ouvrir la liste des éléments
+הסתרת הלוח	Hide the panel	Masquer le panneau
+בעיות לטיפול	issues to handle	points à traiter
+1 בעיות לטיפול	1 issue to handle	1 point à traiter
+יש לטפל בכל נושא לבדיקה לפני ההפקה: לתקן, או לסמן	Handle every item to check before producing the files: fix it, or tick	Traitez chaque point à vérifier avant la production : corrigez-le ou cochez
+בדקתי ואני מאשר	I checked and approve	J’ai vérifié et j’approuve
+כל הממ״דים	All rooms	Toutes les pièces
+כולן אושרו	all approved	tout est approuvé
+גובה תקרת הבטון מפני הריצוף	Concrete ceiling height above the floor finish	Hauteur du plafond en béton depuis le sol fini
+פיקוד העורף	Home Front Command	Commandement du front intérieur
+מוצרים מאושרים	Approved products	Produits approuvés
+תקנות ההתגוננות	Civil defence regulations	Règlement de défense passive
+מקור: אוגדן פיקוד העורף	Source: Home Front Command guide	Source : guide du Commandement du front intérieur
+רשימת המוצרים המאושרים	approved products list	liste des produits approuvés
+וטבלה 3	and table 3	et tableau 3
+טבלה 4	table 4	tableau 4
+תקנה 214(א)(3)(ד)	regulation 214(a)(3)(d)	règle 214(a)(3)(d)
+תקנה 214(א)(3)(ז)	regulation 214(a)(3)(g)	règle 214(a)(3)(g)
+תקנה 214(א)(5)	regulation 214(a)(5)	règle 214(a)(5)
+תקנה 214(א)(3)	regulation 214(a)(3)	règle 214(a)(3)
+הנחיית אוורור	ventilation directive	directive de ventilation
+הקיר פנימי, לא קיר חוץ	This is an inner wall, not an outside wall	C’est un mur intérieur, pas un mur extérieur
+אין הערות: הממ״ד עומד בכללים	No remarks: the room meets the rules	Aucune remarque : la pièce respecte les règles
+הצג בשרטוט	Show on drawing	Voir sur le plan
+הצג	Show	Afficher
+בדיקות שעברו	Checks passed	Contrôles réussis
+לבעיה הראשונה מתוך	To the first issue of	Au premier point sur
+לבעיה הבאה	To the next issue	Au point suivant
+לבעיה הבאה מתוך	To the next issue of	Au point suivant sur
+גוף התקן העומר	Omer unit body	Corps du dispositif Omer
+אין צינור או מעבר מאחורי גוף התקן העומר.	No pipe or passage behind the Omer unit.	Aucun tuyau ni passage derrière le dispositif Omer.
+תיקונים שבוצעו	Fixes made	Corrections effectuées
+תוקן	fixed	corrigé
+מתחתית התקרה	below the ceiling underside	sous la face inférieure du plafond
+פנימי	inner	intérieur
+מהפינה	from the corner	du coin
+גובה מרכז	Centre height	Hauteur du centre
+מתחת לתקרה	below the ceiling	sous le plafond
+המיקום עומד בכללים	The position meets the rules	La position respecte les règles
+לאורך אותו קיר. אפשר גם לגרור את הרכיב לקיר אחר.	Along the same wall. The element can also be dragged to another wall.	Le long du même mur. L’élément peut aussi être glissé vers un autre mur.
+חזרה להצעה האוטומטית	Back to the automatic proposal	Revenir à la proposition automatique
+סגירה	Close	Fermer
+ס״מ קרוב יותר לפינה (חץ ימינה)	cm closer to the corner (right arrow)	cm plus près du coin (flèche droite)
+ס״מ קרוב יותר לפינה (חץ שמאלה)	cm closer to the corner (left arrow)	cm plus près du coin (flèche gauche)
+ס״מ רחוק יותר מהפינה (חץ שמאלה)	cm further from the corner (left arrow)	cm plus loin du coin (flèche gauche)
+ס״מ רחוק יותר מהפינה (חץ ימינה)	cm further from the corner (right arrow)	cm plus loin du coin (flèche droite)
+מרחק מהפינה בס״מ	Distance from the corner in cm	Distance du coin en cm
+סיכום הבדיקה	Check summary	Résumé du contrôle
+רכיבים	elements	éléments
+חזרה לתכנון ובדיקה	Back to planning and checks	Retour au placement et contrôle
+הצג את גיליונות ה‑PDF	Show the PDF sheets	Afficher les planches PDF
+מעברים בממ״ד	Passages in the room	Passages dans la pièce
+מקרא	Legend	Légende
+שרוול 4״	4" sleeve	Fourreau 4"
+כניסה / שחרור אוויר	air intake / release	entrée / sortie d’air
+מעבר מיזוג 8״	8" AC passage	Passage clim 8"
+ספרינקלר	Sprinkler	Sprinkler
+רכיב שמפר כלל	Element that breaks a rule	Élément non conforme
+תאריך	Date	Date
+גרסה	Revision	Révision
+טרם הופק	Not produced yet	Pas encore produit
+לשרטוט באוטוקאד	for drafting in AutoCAD	pour le dessin dans AutoCAD
+שרטוט האדריכל עם הרכיבים בשכבות OMER, קווי מידה וגבהים, בס״מ	The architect’s drawing with the elements on OMER layers, dimensions and heights, in cm	Le plan de l’architecte avec les éléments sur les calques OMER, cotes et hauteurs, en cm
+אותו שרטוט כקובץ DWG, נפתח ישירות באוטוקאד, עם גיליון A3 לכל ממ״ד בלשוניות ההדפסה	The same drawing as a DWG file, opens directly in AutoCAD, with an A3 sheet per room in the layout tabs	Le même plan en DWG, s’ouvre directement dans AutoCAD, avec une planche A3 par pièce dans les onglets de présentation
+שכבת עומר בלבד	Omer layers only	calques Omer seuls
+רק הרכיבים, קווי המידה והכיתובים, באותן קואורדינטות. מצרפים לשרטוט של האדריכל ב‑XREF	Only the elements, dimensions and labels, at the same coordinates. Attach it to the architect’s drawing as an XREF	Seulement les éléments, cotes et textes, aux mêmes coordonnées. À joindre au plan de l’architecte en XREF
+גיליונות הגשה A3	A3 submission sheets	planches A3 à déposer
+ריכוז ודוח תאימות לפי סעיפי התקן, ודף A3 לכל ממ״ד בקנה מידה, עם טבלת הרכיבים	Summary and compliance report by clause, and an A3 page to scale per room with the element table	Résumé et rapport de conformité par article, et une page A3 à l’échelle par pièce avec le tableau des éléments
+צריך DWF להגשה? פותחים באוטוקאד את קובץ ה‑DWG שהופק, ובוחרים Publish (או Export	Need a DWF to submit? Open the produced DWG in AutoCAD and choose Publish (or Export	Besoin d’un DWF ? Ouvrez le DWG produit dans AutoCAD et choisissez Publish (ou Export
+מעבר לשלב הזה	Go to this step	Aller à cette étape
+סעיף	section	article
+סעיפים	sections	articles
+פרק	chapter	chapitre
+הערות	notes	remarques

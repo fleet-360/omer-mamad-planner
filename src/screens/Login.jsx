@@ -1,104 +1,79 @@
 // התחברות
-// Generated from the approved design (omer-mamad-planner) and kept 1:1 with it.
+// Variant A was redesigned on 2026-12-28 (a generic drawing with real placement); variant B is still the approved design.
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
-import { recolor } from '../app/theme.js';
+import { useState } from 'react';
 import { sx } from '../ui/dom.jsx';
+import LoginPlan from '../ui/LoginPlan.jsx';
+
+const STEPS = [
+  ['העלאת השרטוט', 'DWG, DXF או PDF וקטורי. המערכת מזהה את הממ״דים והאדריכל מאשר.'],
+  ['תכנון ובדיקה', 'מיקום מוצע לעומר ולמעברים, ובדיקה מול הנחיות פיקוד העורף.'],
+  ['הפקת הנספח', 'קובצי DWG, DXF ו‑PDF מוכנים להגשה.'],
+];
 
 export default function Login({ v }) {
+  const [showPass, setShowPass] = useState(false);
   return (
     <>
       <div style={sx("flex:1;display:flex;flex-direction:column")}>
         {v.brandA ? (
           <>
-            <div style={sx("flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);min-height:calc(100vh - 52px)")}>
-              <div style={sx("background:#fff;display:flex;align-items:center;justify-content:center;padding:56px 40px")}>
-                <div style={sx("width:100%;max-width:380px")}>
-                  {" "}
-                  <div style={sx("display:flex;align-items:center;gap:10px;margin-bottom:38px")}>
-                    <div style={sx("width:26px;height:26px;border:2.5px solid #1A1A17;position:relative")}>
-                      <div style={sx("position:absolute;inset:4px;background:#4C6EF5")} />
+            <div style={sx("flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)")}>
+              <div style={sx("background:#fff;display:flex;align-items:center;justify-content:center;padding:48px 40px")}>
+                <form onSubmit={e => { e.preventDefault(); v.doLogin(); }} style={sx("width:100%;max-width:400px")}>
+                  <div style={sx("display:flex;align-items:center;gap:12px;margin-bottom:44px")}>
+                    <div style={sx("width:32px;height:32px;border:2.5px solid #1A1A17;position:relative")}>
+                      <div style={sx("position:absolute;inset:5px;background:#4C6EF5;border-radius:4px")} />
                     </div>
-                    <div style={sx("font-size:15px;font-weight:600")}>התקן עומר · תכנון ממ״ד</div>
+                    <div style={sx("font-size:17px;font-weight:600")}>התקן עומר · תכנון ממ״ד</div>
                   </div>
-                  {" "}
-                  <h1 style={sx("font-size:31px;font-weight:600;letter-spacing:-.02em;margin:0 0 8px")}>התחברות למערכת</h1>
-                  {" "}
-                  <p style={sx("font-size:14px;color:#6B6A63;line-height:1.6;margin:0 0 30px")}>
-                    תכנון אוטומטי של פרטי ממ״ד על גבי שרטוט האדריכל, בהתאם להנחיות התקן והנחיות פיקוד העורף.
+                  <h1 style={sx("font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1.2;margin:0 0 10px")}>התחברות למערכת</h1>
+                  <p style={sx("font-size:15px;color:#55544D;line-height:1.55;margin:0 0 32px")}>
+                    תכנון ובדיקה של התקן עומר והמעברים בממ״ד, על גבי שרטוט האדריכל.
                   </p>
-                  {" "}
-                  <label style={sx("display:block;font-size:12px;font-weight:500;color:#4A4943;margin-bottom:6px")}>דואר אלקטרוני</label>
-                  {" "}
-                  <input type="email" value={v.loginEmail} onChange={v.setLoginEmail} style={sx("width:100%;height:44px;padding:0 12px;border:1px solid #DEDCD5;background:#FBFAF8;font-size:14px;margin-bottom:16px")} />
-                  {" "}
-                  <label style={sx("display:block;font-size:12px;font-weight:500;color:#4A4943;margin-bottom:6px")}>סיסמה</label>
-                  {" "}
-                  <input type="password" value={v.loginPass} onChange={v.setLoginPass} style={sx("width:100%;height:44px;padding:0 12px;border:1px solid #DEDCD5;background:#FBFAF8;font-size:14px;margin-bottom:14px")} />
-                  {" "}
-                  <div style={sx("display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;font-size:12.5px")}>
-                    <label style={sx("display:flex;align-items:center;gap:7px;color:#4A4943;cursor:pointer")}>
-                      <input type="checkbox" defaultChecked style={sx("width:15px;height:15px;accent-color:#4C6EF5")} />
-                      זכור אותי
-                    </label>
-                    <a href="#">שכחתי סיסמה</a>
+                  <label htmlFor="login-email" style={sx("display:block;font-size:13.5px;font-weight:600;color:#333229;margin-bottom:7px")}>דואר אלקטרוני</label>
+                  <input id="login-email" type="email" autoComplete="username" value={v.loginEmail} onChange={v.setLoginEmail} style={sx("width:100%;height:50px;padding:0 14px;border:1px solid #C9C6BC;background:#fff;box-shadow:none;font-size:15px;margin-bottom:20px")} />
+                  <label htmlFor="login-pass" style={sx("display:block;font-size:13.5px;font-weight:600;color:#333229;margin-bottom:7px")}>סיסמה</label>
+                  <div style={sx("position:relative;margin-bottom:18px")}>
+                    <input id="login-pass" type={showPass ? 'text' : 'password'} autoComplete="current-password" value={v.loginPass} onChange={v.setLoginPass} style={sx("width:100%;height:50px;padding-inline:14px 52px;border:1px solid #C9C6BC;background:#fff;box-shadow:none;font-size:15px")} />
+                    <button type="button" className="hv-3" onClick={() => setShowPass(!showPass)} aria-pressed={showPass} aria-label={showPass ? 'הסתרת הסיסמה' : 'הצגת הסיסמה'} title={showPass ? 'הסתרת הסיסמה' : 'הצגת הסיסמה'}
+                      style={sx("position:absolute;inset-inline-end:5px;top:5px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:#6B6A63;cursor:pointer")}>
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+                        <circle cx="12" cy="12" r="3" />
+                        {showPass ? <path d="M4 20 20 4" /> : null}
+                      </svg>
+                    </button>
                   </div>
-                  {" "}
-                  <button className="hv-1" onClick={v.doLogin} style={sx("width:100%;height:46px;background:#4C6EF5;color:#fff;border:0;font-size:14.5px;font-weight:500;cursor:pointer")}>
+                  <label style={sx("display:inline-flex;align-items:center;gap:8px;color:#4A4943;cursor:pointer;margin-bottom:26px;font-size:14px")}>
+                    <input type="checkbox" defaultChecked style={sx("width:17px;height:17px;margin:0;accent-color:#4C6EF5")} />
+                    זכור אותי
+                  </label>
+                  <a href="#" style={sx("float:inline-end;font-size:14px;font-weight:600")}>שכחתי סיסמה</a>
+                  <button type="submit" className="hv-1" style={sx("width:100%;height:52px;background:#4C6EF5;color:#fff;border:0;font-size:16px;font-weight:600;cursor:pointer")}>
                     כניסה
                   </button>
-                  {" "}
-                  <div style={sx("text-align:center;margin-top:18px;font-size:13px;color:#6B6A63")}>
+                  <div style={sx("text-align:center;margin-top:22px;font-size:14px;color:#55544D")}>
                     {"אין לך חשבון? "}
-                    <a href="#" onClick={v.goSignup}>הרשמה</a>
+                    <a href="#" onClick={v.goSignup} style={sx("font-weight:600;text-decoration:underline;text-underline-offset:3px")}>הרשמה</a>
                   </div>
-                  {" "}
-                </div>
+                </form>
               </div>
-              <div style={sx("background:#FBFAF8;border-right:1px solid #DEDCD5;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:44px")}>
-                <svg viewBox="0 0 600 520" style={sx("position:absolute;top:-30px;left:-40px;width:118%;opacity:.5")} preserveAspectRatio="xMidYMid slice">
-                  <g fill="none" stroke="#C9C6BC" strokeWidth="1.2">
-                    <rect x="60" y="60" width="480" height="360" />
-                    <line x1="300" y1="60" x2="300" y2="420" />
-                    <line x1="60" y1="250" x2="300" y2="250" />
-                    <line x1="420" y1="150" x2="540" y2="150" />
-                  </g>
-                  <g fill="none" stroke="#1A1A17" strokeWidth="5">
-                    <rect x="90" y="90" width="150" height="130" />
-                  </g>
-                  <g stroke={recolor('#4C6EF5')} strokeWidth="2" fill="#fff">
-                    <circle cx="90" cy="120" r="7" />
-                    <circle cx="90" cy="195" r="7" />
-                    <circle cx="205" cy="220" r="7" />
-                    <circle cx="165" cy="155" r="7" />
-                  </g>
-                  <g stroke="#C9C6BC" strokeWidth="1" strokeDasharray="4 4">
-                    <line x1="90" y1="450" x2="240" y2="450" />
-                  </g>
-                  <text x="165" y="470" textAnchor="middle" fontFamily="IBM Plex Mono" fontSize="13" fill="#8C8A82">300</text>
-                </svg>
-                <div style={sx("position:relative;max-width:420px")}>
-                  {" "}
-                  <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:11px;color:#8C8A82;letter-spacing:.08em;margin-bottom:14px")}>שרטוט אוטומטי · PDF / DWG</div>
-                  {" "}
-                  <div style={sx("font-size:24px;font-weight:500;line-height:1.45;letter-spacing:-.01em;margin-bottom:20px")}>
-                    מהעלאת שרטוט האדריכל ועד קובץ ממ״ד מוכן להגשה — בלחיצה אחת.
-                  </div>
-                  {" "}
-                  <div style={sx("display:flex;flex-direction:column;gap:9px;font-size:13.5px;color:#4A4943")}>
-                    <div style={sx("display:flex;gap:9px;align-items:flex-start")}>
-                      <span style={sx("color:#4C6EF5")}>—</span>
-                      זיהוי גרעיני ממ״ד בשרטוט והצבת כל הפרטים אוטומטית
-                    </div>
-                    <div style={sx("display:flex;gap:9px;align-items:flex-start")}>
-                      <span style={sx("color:#4C6EF5")}>—</span>
-                      אוורור 4״, מעברי מיזוג 8״, ספרינקלר, מעבר כבילה, מעבר צנרת מזגן חרושתי (עומר מקורי)
-                    </div>
-                    <div style={sx("display:flex;gap:9px;align-items:flex-start")}>
-                      <span style={sx("color:#4C6EF5")}>—</span>
-                      ייצוא DXF לאוטוקאד ו‑PDF להגשה, עם טבלת רכיבים ודוח תאימות
-                    </div>
-                  </div>
-                  {" "}
+              <div style={sx("background:#F4F2ED;border-inline-start:1px solid #DEDCD5;display:flex;align-items:center;justify-content:center;padding:40px 48px;min-width:0")}>
+                <div style={sx("width:100%;max-width:860px")}>
+                  <LoginPlan />
+                  <h2 style={sx("font-size:28px;font-weight:600;line-height:1.25;letter-spacing:-.01em;margin:30px 0 22px")}>מעלים שרטוט, מקבלים נספח ממ״ד להגשה</h2>
+                  <ol style={sx("list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px")}>
+                    {STEPS.map(([title, text], i) => (
+                      <li key={title} style={sx("display:flex;gap:12px;align-items:flex-start")}>
+                        <span style={sx("flex:none;width:28px;height:28px;border-radius:999px;background:#4C6EF5;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:600")}>{i + 1}</span>
+                        <div>
+                          <div style={sx("font-size:15.5px;font-weight:600;line-height:28px")}>{title}</div>
+                          <div style={sx("font-size:13.5px;color:#55544D;line-height:1.5")}>{text}</div>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               </div>
             </div>
