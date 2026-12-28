@@ -8,9 +8,10 @@ import crypto from 'node:crypto';
 import { get, head, del } from '@vercel/blob';
 import { handleUpload } from '@vercel/blob/client';
 import { config } from '../config.js';
+import { scramble } from '../auth.js';
 
 export const useBlob = !!config.blobToken;
-const LOCAL_NAME = /^\d+-[0-9a-f]{12}\.(dwg|dxf|pdf)$/;
+const LOCAL_NAME = /^\d+-[0-9a-f]{12}(-[0-9a-f]{16})?\.(dwg|dxf|pdf)$/; // without the owner's mark: files from before 28-12-2026
 // same shape before and after Blob appends its random suffix (drawings/drawing.dwg -> drawings/drawing-AbC123.dwg)
 const BLOB_NAME = /^drawings\/[A-Za-z0-9_-]+\.(dwg|dxf|pdf)$/;
 export const KINDS = ['dwg', 'dxf', 'pdf'];
@@ -18,11 +19,14 @@ export const kindOf = (name) => KINDS.find((k) => String(name || '').toLowerCase
 
 export const isStoredName = (p) => (useBlob ? BLOB_NAME : LOCAL_NAME).test(String(p || ''));
 export const isLocalName = (p) => LOCAL_NAME.test(String(p || ''));
+/** The owner's mark inside a stored name: only the server can make it, so a name says whose file it is before anything is registered. */
+const mark = (userId) => scramble('files|' + userId).slice(0, 16);
+export const ownsStored = (p, userId) => isStoredName(p) && (useBlob ? String(p).startsWith(`drawings/${mark(userId)}-`) : String(p).includes(`-${mark(userId)}.`));
 
-/** -> { blob: true } (client uploads with @vercel/blob) or { path, uploadUrl } (local PUT, relative to /api) */
-export function startUpload(kind = 'dwg') {
-  if (useBlob) return { blob: true, kind };
-  const name = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${kind}`;
+/** -> { blob: true, path } (client uploads with @vercel/blob) or { path, uploadUrl } (local PUT, relative to /api) */
+export function startUpload(kind, userId) {
+  if (useBlob) return { blob: true, kind, path: `drawings/${mark(userId)}-drawing.${kind}` };
+  const name = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}-${mark(userId)}.${kind}`;
   return { path: name, uploadUrl: `/uploads/local/${name}` };
 }
 
@@ -32,7 +36,7 @@ export function blobUploadToken(req) {
     request: req,
     body: req.body,
     onBeforeGenerateToken: async (pathname) => {
-      if (!BLOB_NAME.test(pathname)) throw Object.assign(new Error('ניתן להעלות קובץ DWG, DXF או PDF'), { status: 400, expose: true });
+      if (!ownsStored(pathname, req.user?.sub)) throw Object.assign(new Error('ניתן להעלות קובץ DWG, DXF או PDF'), { status: 400, expose: true });
       return { maximumSizeInBytes: config.maxUploadMb * 1024 * 1024, addRandomSuffix: true, allowOverwrite: false };
     },
   });
@@ -65,9 +69,10 @@ export async function readStored(name) {
   return { head: buf.subarray(0, 64), size: meta.size };
 }
 
+/** Throws when the file is still there afterwards; a file that was already gone is fine. */
 export async function removeDrawing(name) {
-  if (!useBlob) return fs.promises.unlink(path.join(config.uploadDir, name)).catch(() => {});
-  await del(name).catch(() => {});
+  if (useBlob) await del(name);
+  else await fs.promises.rm(path.join(config.uploadDir, name), { force: true });
 }
 
 /** local mode only: raw PUT body -> uploads/<name> */

@@ -259,6 +259,7 @@ PDF · A2 להגשה	PDF · A2 for submission	PDF · A2 pour le dépôt
 הספק עד 3 כ״ס ליחידה	Up to 3 HP per unit	Jusqu'à 3 CV par unité
 מרחק מינימלי 15 ס״מ מהתקרה	At least 15 cm from the ceiling	Au moins 15 cm du plafond
 נדרשת גישה לתחזוקה מצד הממ״ד	Maintenance access needed from the Mamad side	Accès de maintenance requis côté Mamad
+2 צינורות 8״	Two 8" pipes	Deux tuyaux 8"
 נדרש במיזוג מיני מרכזי בלבד	Only needed for mini-central AC	Requis uniquement en climatisation mini-centrale
 מותקנים מעל משקוף הדלת	Installed above the door frame	Installés au-dessus du cadre de porte
 מרווח 10 ס״מ בין הצינורות	10 cm between the pipes	10 cm entre les tuyaux
@@ -330,7 +331,6 @@ PDF · A2 להגשה	PDF · A2 for submission	PDF · A2 pour le dépôt
 התקן עומר · תכנון ממ״ד	Omer device · Mamad design	Dispositif Omer · conception Mamad
 התחברות למערכת	Log in to the system	Connexion au système
 זכור אותי	Remember me	Se souvenir de moi
-שכחתי סיסמה	Forgot password	Mot de passe oublié
 כניסה	Log in	Se connecter
 אין לך חשבון?	No account yet?	Pas encore de compte ?
 ייצוא DWG ו‑PDF עם טבלת פרטים ורשימת סימונים	DWG and PDF export with detail table and legend	Export DWG et PDF avec tableau des détails et légende
@@ -790,7 +790,7 @@ DWG בלבד · אפשר כמה קבצים יחד · קנה מידה 1:100 או 
 מחיקת הרכיב	Delete the element	Supprimer l’élément
 סגירת הכרטיס	Close the card	Fermer la fiche
 ביטול פעולה	Undo	Annuler l’action
-2 צינורות 8״	Two 8" pipes	Deux tuyaux 8"
+
 תכנון ובדיקה של התקן עומר והמעברים בממ״ד, על גבי שרטוט האדריכל.	Plan and check the Omer device and the passages of the Mamad, on the architect's drawing.	Conception et contrôle du dispositif Omer et des passages du Mamad, sur le plan de l'architecte.
 הצגת הסיסמה	Show password	Afficher le mot de passe
 הסתרת הסיסמה	Hide password	Masquer le mot de passe
@@ -805,12 +805,63 @@ DWG, DXF או PDF וקטורי. המערכת מזהה את הממ״דים והא
 שחרור אוויר 4״	4" air outlet	Sortie d'air 4"
 שרטוט להמחשה	Illustration	Illustration
 ממ״ד לדוגמה	Sample Mamad	Mamad exemple
+יש למלא דואר אלקטרוני וסיסמה	Enter your email and password	Saisissez votre e-mail et votre mot de passe
+דוא״ל או סיסמה שגויים	Wrong email or password	E-mail ou mot de passe incorrect
+קיים כבר חשבון עם הדוא״ל הזה	An account with this email already exists	Un compte existe déjà avec cet e-mail
+צריך להתחבר למערכת	Please log in	Veuillez vous connecter
+החיבור הסתיים. יש להתחבר שוב.	Your session has ended. Please log in again.	Votre session est terminée. Veuillez vous reconnecter.
+מתחבר…	Logging in…	Connexion…
+אין עדיין פרויקטים	No projects yet	Pas encore de projets
+ממלאים שאלון קצר, מעלים את השרטוט, ומקבלים תכנון ובדיקה של רכיבי הממ״ד.	Fill in a short questionnaire, upload the drawing, and get the Mamad elements planned and checked.	Remplissez un court questionnaire, importez le plan et obtenez la conception et le contrôle des éléments du Mamad.
+לנסות על תוכנית לדוגמה	Try it on a sample plan	Essayer avec un plan exemple
+עוד לא אושר שרטוט	No drawing approved yet	Aucun plan validé
+שאלון בטיוטה	Questionnaire in progress	Questionnaire en cours
+שרטוט אחד	One drawing	Un plan
+אין עדיין חשבוניות	No invoices yet	Pas encore de factures
+עוד לא נבחרה חבילה	No plan chosen yet	Aucune formule choisie
+שרטוטים הועלו החודש	drawings uploaded this month	plans importés ce mois-ci
 תוכנית לדוגמה	Sample plan	Plan exemple
 נספח ממ״ד להגשה	Mamad annex for submission	Annexe Mamad à déposer
 טיוטה	Draft	Brouillon
 נשלח לאורנים	Sent to Oranim	Envoyé à Oranim
 הוגש	Submitted	Déposé
+אין עדיין שרטוטים	No drawings yet	Pas encore de plans
+שינוי מסלול	Change plan	Changer de formule
+התשלום מתבצע בעמוד המאובטח של חברת הסליקה. פרטי הכרטיס אינם נשמרים במערכת.	Payment is made on the payment company’s secure page. Card details are not stored in the system.	Le paiement se fait sur la page sécurisée du prestataire. Les données de carte ne sont pas conservées.
+אימות הדואר האלקטרוני	Verify your email	Vérification de l'adresse e-mail
+שלחנו קוד בן 6 ספרות לכתובת	We sent a 6-digit code to	Un code à 6 chiffres a été envoyé à
+מחשב פיתוח, לא נשלח דוא״ל. הקוד:	Development computer, no email was sent. The code:	Ordinateur de développement, aucun e-mail envoyé. Le code :
+קוד האימות	Verification code	Code de vérification
+בודק…	Checking…	Vérification…
+אישור	Confirm	Confirmer
+שליחת קוד חדש	Send a new code	Envoyer un nouveau code
+נשלח קוד חדש	A new code was sent	Un nouveau code a été envoyé
+יש להזין קוד בן 6 ספרות	Enter the 6-digit code	Saisissez le code à 6 chiffres
+הקוד שגוי או שפג תוקפו	The code is wrong or has expired	Le code est erroné ou a expiré
+יותר מדי ניסיונות. אפשר לנסות שוב בעוד כמה דקות	Too many attempts. Try again in a few minutes	Trop de tentatives. Réessayez dans quelques minutes
+שליחת הקוד נכשלה. אפשר לנסות שוב	The code could not be sent. Try again	L'envoi du code a échoué. Réessayez
+שליחת הדוא״ל עוד לא הוגדרה, ולכן אי אפשר לפתוח חשבון	Email is not set up yet, so accounts cannot be opened	L'envoi d'e-mails n'est pas encore configuré : impossible d'ouvrir un compte
 מחיקה	Delete	Supprimer
+השרטוט וכל התכנון עליו יימחקו לצמיתות	The drawing and all work on it will be permanently deleted	Le plan et tout le travail associé seront définitivement supprimés
+למחוק	Delete	Supprimer
+מוחק…	Deleting…	Suppression…
+מחיקת החשבון	Delete account	Supprimer le compte
+למחוק את החשבון	Delete my account	Supprimer mon compte
+כל השרטוטים, הפרויקטים ופרטי החשבון יימחקו לצמיתות. חשבוניות של תשלומים שבוצעו נשמרות.	All drawings, projects and account details will be permanently deleted. Invoices of completed payments are kept.	Tous les plans, projets et informations du compte seront définitivement supprimés. Les factures des paiements effectués sont conservées.
+הסיסמה שגויה	Wrong password	Mot de passe erroné
+איפוס סיסמה	Reset password	Réinitialiser le mot de passe
+אם יש חשבון עם הכתובת הזו, נשלח אליה קוד בן 6 ספרות.	If this address has an account, a 6-digit code was sent to it.	Si un compte existe pour cette adresse, un code à 6 chiffres lui a été envoyé.
+סיסמה חדשה	New password	Nouveau mot de passe
+נשלח קוד לכתובת הדואר של החשבון, ואיתו בוחרים סיסמה חדשה.	A code is sent to the account's email address. Use it to choose a new password.	Un code est envoyé à l'adresse e-mail du compte. Il permet de choisir un nouveau mot de passe.
+שמירה וכניסה	Save and sign in	Enregistrer et se connecter
+שליחת קוד	Send code	Envoyer le code
+חזרה להתחברות	Back to sign-in	Retour à la connexion
+שכחתי סיסמה	Forgot password	Mot de passe oublié
+הסיסמה קלה מדי לניחוש. כדאי לשלב כמה מילים, או אותיות ומספרים	This password is too easy to guess. Combine a few words, or letters and numbers	Ce mot de passe est trop facile à deviner. Combinez quelques mots, ou des lettres et des chiffres
+הסיסמה ארוכה מדי	The password is too long	Le mot de passe est trop long
+הטקסט ארוך מדי	The text is too long	Le texte est trop long
+הקובץ גדול מדי	The file is too large	Le fichier est trop volumineux
+הבקשה לא תקינה	The request is not valid	La requête n'est pas valide
 צנרת הגז:	Gas pipes:	Tuyaux de gaz :
 ישירות להנמכה החיצונית	straight into the lowered ceiling outside	directement dans le faux plafond extérieur
 בתוך הקיר הניצב	inside the perpendicular wall	dans le mur perpendiculaire

@@ -19,7 +19,7 @@ npm run dev
 ## העלאה ל‑Vercel
 
 1. **Vercel**: Add New → Project → מייבאים את ה‑repo מ‑GitHub. ההגדרות מזוהות אוטומטית (`vercel.json`).
-2. **Storage** בפרויקט: Create → **Neon** (מסד נתונים) ו‑Create → **Blob** (גישה **Private**), ומחברים את שניהם לפרויקט. `DATABASE_URL` ו‑`BLOB_READ_WRITE_TOKEN` נוספים אוטומטית. מריצים פעם אחת את `db/schema.sql` ב‑SQL Editor של Neon.
+2. **Storage** בפרויקט: Create → **Neon** (מסד נתונים) ו‑Create → **Blob** (גישה **Private**), ומחברים את שניהם לפרויקט. `DATABASE_URL` ו‑`BLOB_READ_WRITE_TOKEN` נוספים אוטומטית. מריצים את `db/schema.sql` (גם אחרי עדכון שלו; בלי הטבלה `limits` אי אפשר להתחבר) ב‑SQL Editor של Neon.
 3. **Environment Variables**: `AUTH_SECRET` (מחרוזת ארוכה ואקראית), `AUTH_DEMO=false`, `APP_URL` ו‑`API_PUBLIC_URL` = כתובת האתר, ושאר המשתנים מ‑`.env.example` (דוא״ל, סליקה, מחירים). אחרי הוספת משתנים צריך Redeploy.
 4. **דומיין**: Project → Settings → Domains, ואז מעדכנים את `APP_URL` / `API_PUBLIC_URL` ואת כתובות ה‑webhook אצל חברת הסליקה.
 
@@ -87,14 +87,15 @@ python -X utf8 engine.py <תיקיית תוכניות> out        # OREN_*.pdf +
 
 | אירוע | נמען |
 |---|---|
+| קוד אימות, בפתיחת חשבון (חובה: בלי שליחת דוא״ל אי אפשר לפתוח חשבון באתר החי) | הלקוח |
 | פתיחת חשבון ניסיון | הלקוח |
 | תשלום התקבל (קבלה) | הלקוח + `NOTIFY_EMAIL` |
-| שאלון פרויקט נשלח | הלקוח/היזם + `NOTIFY_EMAIL` |
+| שאלון פרויקט נשלח | הלקוח (כתובת החשבון בלבד) + `NOTIFY_EMAIL` |
 
 ## מה עוד לא מחובר
 
 - **מנוע ההצבה וההפקה** (קריאת שכבות DWG, הצבה אמיתית, יצירת DWG/PDF). ה‑endpoint `POST /api/exports` קיים ומחזיר `queued`, וכאן יתחבר המנוע.
-- **הרשאות משתמשים**: `AUTH_DEMO=true` מאפשר כניסה עם כל דוא״ל לצורך הדגמה. ב‑production מגדירים `AUTH_DEMO=false`.
+- **הרשאות משתמשים**: כל מסך ונתון של לקוח דורש כניסה עם סיסמה, וכל לקוח רואה רק את השרטוטים שלו. `AUTH_DEMO=true` מבטל את בדיקת הסיסמה ומיועד להדגמה בלבד. ב‑production חובה `AUTH_SECRET` חדש ואקראי: בלעדיו הכניסה חסומה, והחלפתו מנתקת כניסות ישנות.
 - **מסד נתונים וקבצים**: ב‑Vercel חובה Neon + Blob (מערכת הקבצים שם זמנית). בלי `DATABASE_URL` / `BLOB_READ_WRITE_TOKEN` המערכת משתמשת בקובץ JSON מקומי, להדגמה בלבד.
 
 ## לבירור עם אורן

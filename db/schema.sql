@@ -13,3 +13,6 @@ create table if not exists notes    (id text primary key, data jsonb not null, c
 create unique index if not exists users_email on users ((data->>'email'));
 create index if not exists users_data on users using gin (data jsonb_path_ops);
 create index if not exists orders_data on orders using gin (data jsonb_path_ops);
+
+-- tries of signing in, by a scrambled key: see db.hit. Without this table nobody can sign in
+create table if not exists limits (id text primary key, n integer not null, until bigint not null);

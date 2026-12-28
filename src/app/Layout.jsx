@@ -1,5 +1,7 @@
 import { Sidebar, Header, DemoDock, PREAUTH } from '../screens/Shell.jsx';
 import Login from '../screens/Login.jsx';
+import Reset from '../screens/Reset.jsx';
+import Verify from '../screens/Verify.jsx';
 import Signup from '../screens/Signup.jsx';
 import Plans from '../screens/Plans.jsx';
 import Projects from '../screens/Projects.jsx';
@@ -22,8 +24,9 @@ export default function Layout({ v }) {
   const dir = lang === 'he' ? 'rtl' : 'ltr';
   const screens = (
     <>
-      {v.isLogin ? <Login v={v} /> : null}
-      {v.isSignup ? <Signup v={v} /> : null}
+      {v.verify && (v.isLogin || v.isSignup) ? <Verify v={v} /> : null}
+      {v.isLogin && !v.verify ? v.resetting ? <Reset v={v} /> : <Login v={v} /> : null}
+      {v.isSignup && !v.verify ? <Signup v={v} /> : null}
       {v.isPlans ? <Plans v={v} /> : null}
       {v.isProjects ? <Projects v={v} /> : null}
       {v.isWizard ? <Wizard v={v} /> : null}

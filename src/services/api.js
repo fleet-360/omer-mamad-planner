@@ -1,31 +1,32 @@
 // Client-side API layer. Every screen talks to the server only through this file.
 // All endpoints live under /api (proxied to the Express server in dev — see vite.config.js).
 
+import { token, expire } from './session.js';
+
 const BASE = import.meta.env.VITE_API_BASE || '/api';
 
-function token() {
-  try { return localStorage.getItem('omer-token') || ''; } catch { return ''; }
+const auth = () => (token() ? { Authorization: 'Bearer ' + token() } : {});
+/** The error of a failed answer; 401 on anything but the sign-in itself means the sign-in has ended. */
+function failed(res, data, path = '') {
+  if (res.status === 401 && !path.startsWith('/auth/')) expire();
+  return Object.assign(new Error((data && data.error) || `שגיאת שרת (${res.status})`), { status: res.status });
 }
+const failure = async (res) => failed(res, await res.json().catch(() => null));
 
 async function request(path, { method = 'GET', body, key } = {}) {
   const res = await fetch(BASE + path, {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token() ? { Authorization: 'Bearer ' + token() } : {}),
+      ...auth(),
       ...(key ? { 'x-review-key': key } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
-  if (!res.ok) throw new Error((data && data.error) || `שגיאת שרת (${res.status})`);
+  if (!res.ok) throw failed(res, data, path);
   return data;
-}
-
-function saveToken(r) {
-  if (r && r.token) { try { localStorage.setItem('omer-token', r.token); } catch { /* ignore */ } }
-  return r;
 }
 
 /** PUT the raw file to a storage URL, with progress (fetch has no upload progress, so XHR). */
@@ -34,6 +35,7 @@ function putFile(url, file, onProgress) {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    for (const [k, v] of Object.entries(auth())) xhr.setRequestHeader(k, v);
     xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
     xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('ההעלאה נכשלה')));
     xhr.onerror = () => reject(new Error('אין חיבור לשרת'));
@@ -52,6 +54,7 @@ async function uploadDrawing(file, onProgress) {
     const b = await upload('drawings/drawing.' + (s.kind || 'dwg'), file, {
       access: 'private',
       handleUploadUrl: BASE + '/uploads/blob',
+      headers: auth(),
       contentType: 'application/octet-stream',
       multipart: file.size > 10 * 1024 * 1024,
       onUploadProgress: (e) => onProgress && onProgress(Math.round(e.percentage)),
@@ -76,8 +79,15 @@ async function detectRooms(id, scale, page) {
 export const api = {
   health: () => request('/health'),
   auth: {
-    login: (body) => request('/auth/login', { method: 'POST', body }).then(saveToken),
-    signup: (body) => request('/auth/signup', { method: 'POST', body }).then(saveToken),
+    login: (body) => request('/auth/login', { method: 'POST', body }),
+    signup: (body) => request('/auth/signup', { method: 'POST', body }),
+    /** Both answer { verify: true } when the address has to be proven first; this gives the code back -> { token, user } */
+    verify: (body) => request('/auth/verify', { method: 'POST', body }),
+    /** Always the same answer; the code is in the mail, if the address has an account */
+    forgot: (body) => request('/auth/forgot', { method: 'POST', body }),
+    reset: (body) => request('/auth/reset', { method: 'POST', body }),
+    logout: () => request('/auth/logout', { method: 'POST', body: {} }),
+    removeAccount: (password) => request('/auth/account', { method: 'DELETE', body: { password } }),
   },
   payments: {
     /** returns { orderId, status } (direct) or { redirectUrl } (hosted payment page) */
@@ -91,11 +101,12 @@ export const api = {
     detect: detectRooms,
     get: (id) => request('/uploads/' + id),
     list: () => request('/uploads'),
+    remove: (id) => request('/uploads/' + id, { method: 'DELETE' }),
     savePlan: (id, plan) => request(`/uploads/${id}/plan`, { method: 'PUT', body: plan }),
     savePlacement: (id, placement) => request(`/uploads/${id}/placement`, { method: 'PUT', body: placement }),
     /** The picture is fetched with the user's token, so it is handed to <image> as a blob URL. */
     picture: async (id, scale) => {
-      const res = await fetch(`${BASE}/uploads/${id}/plan.png?s=${scale}`, { headers: token() ? { Authorization: 'Bearer ' + token() } : {} });
+      const res = await fetch(`${BASE}/uploads/${id}/plan.png?s=${scale}`, { headers: auth() });
       if (!res.ok) throw new Error('תמונת התוכנית לא נטענה');
       return URL.createObjectURL(await res.blob());
     },
@@ -103,21 +114,21 @@ export const api = {
   exports: {
     /** The uploaded drawing itself with the placed elements on it, as a DXF file (Blob). Up to a minute or so. */
     plan: async (id, body) => {
-      const res = await fetch(`${BASE}/uploads/${id}/dxf`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: 'Bearer ' + token() } : {}) }, body: JSON.stringify(body) });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `שגיאת שרת (${res.status})`);
+      const res = await fetch(`${BASE}/uploads/${id}/dxf`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth() }, body: JSON.stringify(body) });
+      if (!res.ok) throw await failure(res);
       return res.blob();
     },
     create: (body) => request('/exports', { method: 'POST', body }),
     /** A produced DWG, read back by the server as DXF text: to check what it holds. */
     readDwg: async (blob) => {
-      const res = await fetch(BASE + '/exports/read-dwg', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `שגיאת שרת (${res.status})`);
+      const res = await fetch(BASE + '/exports/read-dwg', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', ...auth() }, body: blob });
+      if (!res.ok) throw await failure(res);
       return res.text();
     },
     /** The placed elements drawn on the plan, as a DXF file (Blob). */
     dxf: async (body) => {
-      const res = await fetch(BASE + '/dxf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `שגיאת שרת (${res.status})`);
+      const res = await fetch(BASE + '/sample/dxf', { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth() }, body: JSON.stringify(body) });
+      if (!res.ok) throw await failure(res);
       return res.blob();
     },
   },
@@ -129,8 +140,8 @@ export const api = {
     save: (body, key) => request('/notes', { method: 'PUT', body, key }),
     /** All notes as a CSV file (Blob), ordered by wizard step then question. */
     exportCsv: async (key) => {
-      const res = await fetch(BASE + '/notes/export.csv', { headers: key ? { 'x-review-key': key } : {} });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `שגיאת שרת (${res.status})`);
+      const res = await fetch(BASE + '/notes/export.csv', { headers: { ...auth(), ...(key ? { 'x-review-key': key } : {}) } });
+      if (!res.ok) throw await failure(res);
       return res.blob();
     },
   },

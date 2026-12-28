@@ -4,7 +4,8 @@
 //   createPayment({ order, customer, successUrl, cancelUrl, notifyUrl })
 //       -> { status: 'paid' }                      (mock: charged immediately)
 //       -> { redirectUrl, providerRef }            (live: customer pays on the provider's secure page)
-//   verifyWebhook(req) -> { orderId, paid, providerRef, raw }
+//   orderIdOf(body) -> the order a notice speaks of (the notice itself proves nothing)
+//   verifyPayment(order) -> { paid, sum, ref }, as the provider answers when asked
 //
 // Card numbers never touch this server: the live providers collect them on their own PCI-compliant page.
 import { config } from '../../config.js';

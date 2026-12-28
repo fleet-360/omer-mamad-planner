@@ -34,7 +34,7 @@ import dxf as D  # noqa: E402
 import rooms as R  # noqa: E402
 
 TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "")
-STORED = re.compile(r"drawings/[A-Za-z0-9_-]+\.(dwg|dxf|pdf)" if TOKEN else r"\d+-[0-9a-f]{12}\.(dwg|dxf|pdf)")
+STORED = re.compile(r"drawings/[A-Za-z0-9_-]+\.(dwg|dxf|pdf)" if TOKEN else r"\d+-[0-9a-f]{12}(-[0-9a-f]{16})?\.(dwg|dxf|pdf)")
 TOOL = "dwg2dxf-0.15"  # built for Linux from libredwg-0.15.tar.xz, static; a new build needs a new name and hash
 TOOL_SHA256 = "8da9bf96ca2b322835e0fbcb605ec27899aa06f2e898a1ceed1a6f63cd9db56c"
 MAX_DXF = 300 * 1024 * 1024  # Vercel's /tmp holds 512 MB, the DWG included

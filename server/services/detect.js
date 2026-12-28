@@ -6,7 +6,8 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { get, put } from '@vercel/blob';
 import { config, ROOT } from '../config.js';
-import { useBlob } from './drawings.js';
+import { useBlob, removeDrawing } from './drawings.js';
+import { childEnv } from './env.js';
 
 const LIMIT_MS = 280_000; // the function itself is stopped at 300 seconds
 const fail = (message, status = 422) => Object.assign(new Error(message), { status, expose: true });
@@ -15,7 +16,7 @@ const fail = (message, status = 422) => Object.assign(new Error(message), { stat
 function runLocal(stored, scale, elements, page) {
   return new Promise((resolve, reject) => {
     const py = spawn(process.env.PYTHON || 'python', ['api/detect.py'], {
-      cwd: ROOT, timeout: LIMIT_MS, env: { ...process.env, UPLOAD_DIR: config.uploadDir },
+      cwd: ROOT, timeout: LIMIT_MS, env: childEnv({ UPLOAD_DIR: config.uploadDir, ...(useBlob ? { BLOB_READ_WRITE_TOKEN: config.blobToken } : {}) }),
     });
     const out = [], err = [];
     py.stdout.on('data', (b) => out.push(b));
@@ -72,6 +73,10 @@ async function savePicture(stored, png) {
   if (useBlob) await put(name, png, { access: 'private', contentType: 'image/png', addRandomSuffix: false, allowOverwrite: true });
   else await fs.promises.writeFile(path.join(config.uploadDir, name), png);
   return name;
+}
+
+export async function removePicture(stored) {
+  await removeDrawing(pictureName(stored));
 }
 
 export async function readPicture(name) {

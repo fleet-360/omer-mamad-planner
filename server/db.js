@@ -42,6 +42,20 @@ const pgDb = {
     ]);
     return rows[0]?.data || null;
   },
+  async remove(table, id) {
+    await sql.query(`delete from ${t(table)} where id = $1`, [id]);
+  },
+  /** Counts one more try under a key and returns how many there were in this window. One statement, so tries at the same moment all count. */
+  async hit(key, ms) {
+    const now = Date.now();
+    if (Math.random() < 0.01) await sql.query(`delete from limits where until < $1`, [now]);
+    const rows = await sql.query(`insert into limits (id, n, until) values ($1, 1, $2)
+      on conflict (id) do update set n = case when limits.until < $3 then 1 else limits.n + 1 end, until = case when limits.until < $3 then $2 else limits.until end returning n`, [key, now + ms, now]);
+    return Number(rows[0].n);
+  },
+  async unhit(key) {
+    await sql.query('delete from limits where id = $1', [key]);
+  },
 };
 
 // ------------------------------------------------------------------ JSON file (data/db.json)
@@ -89,7 +103,21 @@ const fileDb = {
     persist();
     return row;
   },
+  async remove(table, id) {
+    load()[table] = load()[table].filter((r) => r.id !== id);
+    persist();
+  },
+  async hit(key, ms) { // one process: memory is enough, a restart starts over
+    const now = Date.now(), old = tries.get(key), e = old && old.until >= now ? old : { n: 0, until: now + ms };
+    if (tries.size > 5000) for (const [k, v] of tries) if (v.until < now) tries.delete(k);
+    e.n++;
+    tries.set(key, e);
+    return e.n;
+  },
+  async unhit(key) { tries.delete(key); },
 };
+const tries = new Map();
 
 export const dbKind = sql ? 'postgres' : 'file';
 export const db = sql ? pgDb : fileDb;
+

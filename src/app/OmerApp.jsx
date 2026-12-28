@@ -1,4 +1,5 @@
 // הלוגיקה של הממשק — הועברה מהעיצוב כמו שהיא, ומחוברת לשכבת ה-API (src/services/api.js).
+import { weakPassword } from './password.js';
 import React from 'react';
 import Layout from './Layout.jsx';
 import { CAT, STEP_OF, STEPS, meta } from './catalog.js';
@@ -11,6 +12,7 @@ import { check, propose, proposeOmer, unblock, ROUTE_NOTE, ROUTE_LABEL, omerName
 import { WALL_NAME } from './plan.js';
 import { symbol, path } from './symbols.js';
 import { api } from '../services/api.js';
+import * as session from '../services/session.js';
 import { t } from './i18n.js';
 import * as flow from './flow.js';
 
@@ -46,7 +48,9 @@ const validateDrawing = file => {
   return '';
 };
 
-const readUser = () => { try { return JSON.parse(localStorage.getItem('omer-user')) || null; } catch { return null; } };
+const OPEN = ['login','signup','plans']; // the only screens without signing in
+/** The questionnaire alone: the sign-up form shares the form state, and a password or a card number is never kept or sent with it. */
+const formOnly = f => Object.fromEntries(Object.entries(f).filter(([k]) => !/^(su[A-Z]|card)/.test(k)));
 
 export default class OmerApp extends React.Component {
   static defaultProps = { accent: '#4C6EF5' };
@@ -74,9 +78,9 @@ export default class OmerApp extends React.Component {
     layer:'all', preview:null, inner:{}, exportDone:false, formats:{dxf:true, dwg:true, omer:true, pdf:true}, dwgOk:false, exportedAs:'', exportRev:0,
     settings:{autoSpr:true, keepLayers:true, mm:true, layerPrefix:(() => { try { return localStorage.getItem('omer-layer-prefix') || 'OMER-'; } catch(e) { return 'OMER-'; } })()},
     // ---- חיבור לשרת (לא משנה את הנראות)
-    loginEmail:'office@arch-studio.co.il', loginPass:'123456789',
-    uploads:[], uploadError:'', user:readUser(),
-    orderId:'', busy:false, sendError:'', invoices:null,
+    loginEmail:'', loginPass:'', loginKeep:true, loginError:'',
+    uploads:[], uploadError:'', user:session.user(), billing:null,
+    orderId:'', verify:null, resetting:false, busy:false, sendError:'', invoices:null,
     roomsId:stored('omer-rooms'),
     notes:{}, noteOpen:{}, noteState:{}, notesError:''
   };
@@ -86,15 +90,11 @@ export default class OmerApp extends React.Component {
     this._up = e => this.onUp(e);
     window.addEventListener('pointermove', this._mv);
     window.addEventListener('pointerup', this._up);
-    this._hash = () => { const s = screenFromHash(); if(s && s !== this.state.screen) this.setState({screen:s, hover:null}); };
+    this._hash = () => { const s = screenFromHash(); if(s && s !== this.state.screen) this.go(s); };
     window.addEventListener('hashchange', this._hash);
     this.checkDwg();
-    // drawings approved earlier, also in another browser session: they open on the drawing screen without waiting
-    api.uploads.list().then(r => r && r.plans && this.setState(s => {
-      const plans = [...s.plans, ...r.plans.filter(p => !s.plans.some(x => x.id === p.id)).map(p => ({id:p.id, name:p.name}))];
-      store('omer-plans', JSON.stringify(plans));
-      return {plans};
-    })).catch(() => {});
+    this._out = () => { this._next = this.state.screen; this.setState({user:null, loginError:'החיבור הסתיים. יש להתחבר שוב.'}, () => this.go('login')); };
+    window.addEventListener('omer-signed-out', this._out);
     // Ctrl+Z on the drawing screen: back one step (a move, a drop, an automatic run, another Omer place)
     this._key = e => {
       if((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z' || e.code === 'KeyZ') && this.state.screen === 'canvas' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){
@@ -117,11 +117,21 @@ export default class OmerApp extends React.Component {
     };
     window.addEventListener('keydown', this._key);
     const initial = screenFromHash();
-    if(initial) this.setState({screen:initial});
-    if(stored('omer-plan')) this.openPlan(stored('omer-plan'));
+    this.go(initial && !(initial === 'login' && this.state.user) ? initial : this.state.user ? 'projects' : 'login');
     this.handlePaymentReturn();
+    if(this.state.user) this.loadMine();
+  }
+  /** What belongs to the signed-in customer: their approved drawings, the plan left open, the questionnaire's draft. */
+  loadMine(){
+    // drawings approved earlier, also in another browser session: they open on the drawing screen without waiting
+    api.uploads.list().then(r => r && r.plans && this.setState(s => {
+      const plans = [...r.plans, ...s.plans.filter(p => !r.plans.some(x => x.id === p.id))];
+      store('omer-plans', JSON.stringify(plans));
+      return {plans};
+    })).catch(() => {});
+    if(stored('omer-plan')) this.openPlan(stored('omer-plan'));
     if(reviewKey) api.notes.list(reviewKey).then(r => this.setState({notes:Object.fromEntries(r.notes.map(n => [n.id, n.text || '']))})).catch(e => this.setState({notesError:e.message}));
-    api.billing.invoices().then(r => r && r.invoices && this.setState({invoices:r.invoices})).catch(() => {});
+    api.billing.invoices().then(r => r && this.setState({billing:r, invoices:r.invoices})).catch(() => {});
     try {
       const d = JSON.parse(localStorage.getItem('omer-draft-v1') || 'null');
       if(d) this.setState(s => ({f:{...s.f, ...d.f}, q:{...s.q, ...d.q}, ecN:d.ecN || 1, wizStep:d.wizStep || 1, wizMode:d.wizMode || 'full', approvedFile:!!d.approvedFile, savedAt:d.savedAt || ''}));
@@ -132,11 +142,11 @@ export default class OmerApp extends React.Component {
     this._sd = setTimeout(() => {
       const S = this.state, d = new Date();
       const savedAt = String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-      try { localStorage.setItem('omer-draft-v1', JSON.stringify({f:S.f, q:S.q, ecN:S.ecN, wizStep:S.wizStep, wizMode:S.wizMode, approvedFile:S.approvedFile, savedAt})); } catch(e) {}
+      try { localStorage.setItem('omer-draft-v1', JSON.stringify({f:formOnly(S.f), q:S.q, ecN:S.ecN, wizStep:S.wizStep, wizMode:S.wizMode, approvedFile:S.approvedFile, savedAt})); } catch(e) {}
       this.setState({savedAt});
     }, 250);
   }
-  setF(k,v){ this.setState(s => ({f:{...s.f, [k]:v}}), () => this.saveDraft()); }
+  setF(k,v){ this.setState(s => ({f:{...s.f, [k]:v}}), () => k in formOnly({[k]:1}) && this.saveDraft()); }
   touch(k){ this.setState(s => ({touched:{...s.touched, [k]:true}})); }
   pickQ(k,v){ this.setState(s => ({q:{...s.q, [k]:v}}), () => this.saveDraft()); }
   setStep(n){ this.setState({wizStep:n, submitted:false}, () => this.saveDraft()); }
@@ -173,6 +183,7 @@ export default class OmerApp extends React.Component {
     window.removeEventListener('pointermove', this._mv);
     window.removeEventListener('pointerup', this._up);
     window.removeEventListener('hashchange', this._hash);
+    window.removeEventListener('omer-signed-out', this._out);
     window.removeEventListener('keydown', this._key);
     clearInterval(this._t); clearInterval(this._c); clearTimeout(this._nx); clearInterval(this._tick);
     Object.keys(this._nt || {}).forEach(id => this.saveNote(id)); // flush notes still waiting for their 2 s
@@ -219,36 +230,109 @@ export default class OmerApp extends React.Component {
   go(screen){
     // the checks live beside the drawing now: the old review screen opens them there
     if(screen === 'review') { this.setState({side:'checks', resultHidden:false}); screen = 'canvas'; }
+    // without signing in only the sign-in screens open; the one asked for opens after it
+    if(!OPEN.includes(screen) && !session.token()) { this._next = screen; screen = 'login'; }
+    if(this._fresh && !OPEN.includes(screen)) { location.hash = '#/'+screen; location.reload(); return; } // another customer worked in this page before
     this.setState({screen, hover:null});
     if(location.hash !== '#/'+screen) history.replaceState(null, '', '#/'+screen);
   }
 
-  /** The signed-in user, as the server returned it: shown in the side menu. */
-  setUser(u){
-    if(!u) return;
-    try { localStorage.setItem('omer-user', JSON.stringify(u)); } catch { /* private mode */ }
-    this.setState({user:u});
+  /** r = {token, user} from the server: from here on everything shown is this customer's. */
+  signedIn(r, remember){
+    if(session.start(r, remember)) this._fresh = true;
+    this.setState({user:r.user, loginPass:'', loginError:''});
+    if(!this._fresh) this.loadMine();
   }
 
   // ================================================================ server integration
   async doLogin(){
     const S = this.state;
-    try { const r = await api.auth.login({email:S.loginEmail, password:S.loginPass}); this.setUser(r && r.user); } catch(e) { console.warn('[login]', e.message); }
-    this.go('projects');
+    if(S.busy) return;
+    if(!S.loginEmail.trim() || !S.loginPass) { this.setState({loginError:'יש למלא דואר אלקטרוני וסיסמה'}); return; }
+    this.setState({busy:true, loginError:''});
+    try {
+      const r = await api.auth.login({email:S.loginEmail, password:S.loginPass});
+      this.setState({busy:false});
+      if(r.verify) this.askCode(r, {email:S.loginEmail, password:S.loginPass}, x => this.enter(x));
+      else this.enter(r);
+    } catch(e) { this.setState({busy:false, loginError:e.message || 'הכניסה לא הצליחה'}); }
+  }
+  enter(r){
+    this.setState({resetting:false});
+    this.signedIn(r, this.state.loginKeep);
+    this.go(this._next || 'projects');
+    this._next = null;
+  }
+  /** The address has to be proven first: a code was sent to it. `who` = {email, password}, `then` gets {token, user}. */
+  askCode(r, who, then){
+    this._who = who; this._then = then; // the password stays out of the state
+    this.setState({verify:{email:who.email.trim(), code:'', error:'', note:'', devCode:r.devCode || ''}});
+  }
+  async sendCode(){
+    const V = this.state.verify, patch = p => this.setState(s => ({busy:false, verify:s.verify && {...s.verify, ...p}}));
+    if(this.state.busy) return;
+    if(V.code.length !== 6) { patch({error:'יש להזין קוד בן 6 ספרות', note:''}); return; }
+    this.setState({busy:true});
+    try {
+      const r = await api.auth.verify({...this._who, code:V.code}), then = this._then;
+      this._who = this._then = null;
+      this.setState({busy:false, verify:null}, () => then(r));
+    } catch(e) { patch({error:e.message || 'הכניסה לא הצליחה', note:''}); }
+  }
+  async newCode(){
+    const patch = p => this.setState(s => ({busy:false, verify:s.verify && {...s.verify, ...p}}));
+    if(this.state.busy) return;
+    this.setState({busy:true});
+    try { patch({code:'', error:'', note:'נשלח קוד חדש', devCode:(await api.auth.login(this._who)).devCode || ''}); }
+    catch(e) { patch({error:e.message || 'שליחת הקוד נכשלה. אפשר לנסות שוב', note:''}); }
+  }
+  /** Leaving wipes this customer's work from the browser; what was uploaded and approved stays on the server. */
+  logout(){
+    if(this._ps) this.savePlacement();
+    const leave = () => { session.wipe(); location.hash = '#/login'; location.reload(); };
+    // the server ends the sign-in too; without a connection the browser leaves anyway
+    (this._pq || Promise.resolve()).finally(() => Promise.race([api.auth.logout().catch(() => {}), new Promise(r => setTimeout(r, 4000))]).then(leave));
+  }
+  async removeAccount(password){
+    await api.auth.removeAccount(password);
+    clearTimeout(this._ps); this._ps = 0;
+    session.wipe(); location.hash = '#/login'; location.reload();
+  }
+  /** The drawing goes for good, with its rooms and what was placed on it. */
+  async removePlan(id){
+    if(this.state.scene.id === id) { clearTimeout(this._ps); this._ps = 0; }
+    await (this._pq || Promise.resolve());
+    await api.uploads.remove(id);
+    if(this.state.scene.id === id) await this.openPlan(null);
+    if(this._work) delete this._work[id];
+    if(stored('omer-rooms') === id) store('omer-rooms', null);
+    this.setState(s => {
+      const plans = s.plans.filter(p => p.id !== id);
+      store('omer-plans', JSON.stringify(plans));
+      return {plans, uploads:s.uploads.filter(u => u.id !== id)};
+    });
   }
 
   /** Signup step 3: open the account, then charge through the payment provider. */
   async checkout(){
     const S = this.state, F = S.f;
     const customer = {
-      firstName:F.suFirst || '', lastName:F.suLast || '', email:F.suEmail || F.suOfficeEmail || '',
+      firstName:F.suFirst || '', lastName:F.suLast || '', email:F.suEmail || (S.user && S.user.email) || '',
       office:F.suOffice || '', phone:F.suCPhone || F.suOfficePhone || ''
     };
     this.setState({busy:true, payError:''});
     try {
-      // the account is created when an email was entered (the design allows leaving fields empty)
-      if(customer.email) this.setUser((await api.auth.signup({...customer, password:F.suPass || '', officeEmail:F.suOfficeEmail || '', officeAddress:F.suAddr || '',
-        buildTypes:S.suBuild, projectType:S.suPType, field:S.suField === 'אחר' ? (F.suFieldOther || 'אחר') : S.suField})).user);
+      if(!S.user) {
+        const r = await api.auth.signup({...customer, password:F.suPass || '', officeEmail:F.suOfficeEmail || '', officeAddress:F.suAddr || '',
+        buildTypes:S.suBuild, projectType:S.suPType, field:S.suField === 'אחר' ? (F.suFieldOther || 'אחר') : S.suField});
+        if(r.verify) { // the order goes on once the address is proven
+          this.setState({busy:false});
+          this.askCode(r, {email:customer.email, password:F.suPass || ''}, x => { this.signedIn(x); this.setState({}, () => this.checkout()); });
+          return;
+        }
+        this.signedIn(r);
+      }
+      this.setState(s => ({f:{...s.f, suPass:''}}));
       // The card fields on screen are a visual placeholder only. Card data is NEVER sent to our server:
       // with a live provider the customer is redirected to (or shown in an iframe) the provider's secure page.
       const r = await api.payments.checkout({plan:S.plan, method:S.pay, customer});
@@ -274,7 +358,7 @@ export default class OmerApp extends React.Component {
     const S = this.state;
     this.setState({busy:true, sendError:''});
     try {
-      await api.projects.submit({mode:S.wizMode, fields:S.f, answers:{...S.q, ptype:flow.ptype(S.q), builds:flow.builds(S.q)}, contacts:S.ecN, approvedFile:S.approvedFile, drawingId:(S.uploads.find(u => u.id) || {}).id || null, drawingIds:S.uploads.map(u => u.id).filter(Boolean), drawingName:S.uploads.map(u => u.name).join(', ')});
+      await api.projects.submit({mode:S.wizMode, fields:formOnly(S.f), answers:{...S.q, ptype:flow.ptype(S.q), builds:flow.builds(S.q)}, contacts:S.ecN, approvedFile:S.approvedFile, drawingId:(S.uploads.find(u => u.id) || {}).id || null, drawingIds:S.uploads.map(u => u.id).filter(Boolean), drawingName:S.uploads.map(u => u.name).join(', ')});
       this.setState({submitted:true, busy:false});
       try { localStorage.removeItem('omer-draft-v1'); } catch(e) {}
     } catch(e) {
@@ -294,7 +378,8 @@ export default class OmerApp extends React.Component {
     const patch = p => this.setState(s => ({uploads:s.uploads.map(u => u.key === key ? {...u, ...p} : u)}));
     this.setState(s => ({uploadError:'', uploads:[...s.uploads, {key, name, meta:size+' · מעלה…', status:'uploading', pct:0, id:null}]}));
     api.uploads.drawing(file, pct => patch({pct, meta:size+' · מעלה… '+pct+'%'}))
-      .then(r => patch({meta:[size, this.state.choice.scale, r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id, found:'מזהה ממ״דים…', finding:true}) || this.findRooms(r.id, patch))
+      .then(r => patch({meta:[size, this.state.choice.scale, r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id, found:'מזהה ממ״דים…', finding:true}) ||
+        (this.state.uploads.some(u => u.key === key) ? this.findRooms(r.id, patch) : api.uploads.remove(r.id))) // taken off the list while it was still uploading
       .catch(e => this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key), uploadError:name+' · '+(e.message || 'ההעלאה נכשלה')})));
   }
   /** The rooms are looked for after the upload; the drawing stays uploaded also when none is found. */
@@ -330,7 +415,7 @@ export default class OmerApp extends React.Component {
     if(this._work) delete this._work[id];
     this.setState(s => {
       const file = (s.uploads.find(u => u.id === id) || {}).name || (s.scene.id === id && s.scene.file) || 'תוכנית שהועלתה';
-      const plans = [...s.plans.filter(p => p.id !== id), ...(ready ? [{id, name:file}] : [])];
+      const plans = [...(ready ? [{id, name:file}] : []), ...s.plans.filter(p => p.id !== id)];
       store('omer-plans', JSON.stringify(plans));
       return {plans, uploads:s.uploads.map(u => u.id === id ? {...u, planned:ready} : u)};
     }, () => {
@@ -363,7 +448,7 @@ export default class OmerApp extends React.Component {
       if(!row.plan || !row.plan.done) { show(blank(id, row.name), null, NOT_APPROVED); return; }
       const img = await api.uploads.picture(id, row.detected.scale);
       this.setState(s => { // also after the page was reloaded
-        const plans = [...s.plans.filter(p => p.id !== id), {id, name:row.name}];
+        const plans = s.plans.some(p => p.id === id) ? s.plans : [{id, name:row.name, rooms:row.plan.rooms.filter(r => r.status === 'ok').length}, ...s.plans];
         store('omer-plans', JSON.stringify(plans));
         return {plans};
       });
@@ -386,7 +471,12 @@ export default class OmerApp extends React.Component {
       return {zoom, pan:{x:mx - (mx - s.pan.x)*k, y:my - (my - s.pan.y)*k}};
     });
   }
-  removeDrawing(key){ this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key)})); }
+  /** Off the questionnaire. A drawing whose rooms were not approved is on no other list, so its file goes too. */
+  removeDrawing(key){
+    const u = this.state.uploads.find(x => x.key === key);
+    this.setState(s => ({uploads:s.uploads.filter(x => x.key !== key)}));
+    if(u && u.id && !this.state.plans.some(p => p.id === u.id)) api.uploads.remove(u.id).catch(e => this.setState({uploadError:u.name+' · '+e.message}));
+  }
 
   /** What the plan is now, so that the export screen can tell when it has changed since the last download. */
   planSignature(){
@@ -899,6 +989,7 @@ export default class OmerApp extends React.Component {
       if(kind === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v).trim())) return 'כתובת דוא״ל לא תקינה';
       if(kind === 'num' && !/^\d+(\.\d+)?$/.test(t)) return 'יש להזין מספר';
       if(kind === 'pw' && String(v).length < 8) return 'לפחות 8 תווים';
+      if(kind === 'pw') return weakPassword(v, String(S.f.suEmail || '').trim().toLowerCase());
       return '';
     };
     const inp = bad => 'width:100%;height:40px;padding:0 11px;border:1px solid '+(bad ? '#C2255C' : '#DEDCD5')+';background:'+(bad ? '#FFF5F8' : '#FBFAF8')+';font-family:inherit;font-size:13px';
@@ -912,7 +1003,8 @@ export default class OmerApp extends React.Component {
         style:inp(show)+(ltr ? ';direction:ltr;text-align:right' : ''), wrap:wrap || 'min-width:0'};
     };
     const qOpts = (k, arr, small) => arr.map(o => ({label:o, style:opt(S.q[k] === o)+(small ? ';height:30px;padding:0 14px' : ''), go:() => this.pickQ(k, o)}));
-    const fSuUser = [fld('suFirst','שם פרטי','text','ישראל'), fld('suLast','שם משפחה','text','כהן'), fld('suEmail','דואר אלקטרוני','email','name@office.co.il'), fld('suPass','סיסמה','pw','לפחות 8 תווים')];
+    const need = x => x.value || x.err ? x : {...x, err:'שדה חובה', hasErr:!!S.touched[x.key], style:inp(!!S.touched[x.key])+(x.type === 'text' ? '' : ';direction:ltr;text-align:right')};
+    const fSuUser = [need(fld('suFirst','שם פרטי','text','ישראל')), fld('suLast','שם משפחה','text','כהן'), need(fld('suEmail','דואר אלקטרוני','email','name@office.co.il')), need(fld('suPass','סיסמה','pw','לפחות 8 תווים'))];
     const fSuOffice = [fld('suOffice','שם המשרד','text','אדריכלים בע״מ'), fld('suOfficePhone','טלפון המשרד','phone','03-0000000'), fld('suOfficeEmail','דוא״ל המשרד','email','office@company.co.il'), fld('suAddr','כתובת','text','רחוב, עיר')];
     const fSuContact = [fld('suCName','שם'), fld('suCPhone','טלפון נייד','phone'), fld('suCEmail','דוא״ל','email')];
     const fCard = [fld('cardNo','מספר כרטיס','ltr','0000 0000 0000 0000','min-width:0;grid-column:1/-1'), fld('cardExp','תוקף','ltr','MM/YY'), fld('cardCvv','CVV','ltr','123'), fld('cardId','ת״ז בעל הכרטיס','ltr'), fld('cardName','שם בעל הכרטיס')];
@@ -929,7 +1021,6 @@ export default class OmerApp extends React.Component {
     }));
 
     // ---- the questionnaire tree (src/app/flow.js) -> view blocks
-    const need = x => x.value || x.err ? x : {...x, err:'שדה חובה', hasErr:!!S.touched[x.key], style:inp(!!S.touched[x.key])+(x.type === 'text' ? '' : ';direction:ltr;text-align:right')};
     // a note next to a question (review mode only): id "step|question"
     const NOTE_LABEL = {dirty:'…', saving:'שומר…', saved:'נשמר', error:'השמירה נכשלה'};
     const noteFor = (sec, target, question, pos) => {
@@ -1354,6 +1445,8 @@ export default class OmerApp extends React.Component {
       ['תאריך', todayText], ['גרסה', Math.max(S.exportRev, this.revOf()) ? 'R'+Math.max(S.exportRev, this.revOf())+(exportStale ? ' · השתנה מאז' : '') : 'טרם הופק'], ['בדיקות', checkCounts.block ? checkCounts.block+' חוסמות' : checkCounts.warn ? checkCounts.warn+' לבדיקה' : 'כולן עברו'],
     ];
 
+    const STAT = {draft:['טיוטה', '#8C8A82'], ok:['אושר', '#2F6F4E'], sent:['נשלח לאורנים', '#4C6EF5'], filed:['הוגש', '#1A1A17']};
+    const setStatusOf = (key, k2) => this.setState(s => { const status = {...s.status, [key]:k2}; try { localStorage.setItem('omer-status', JSON.stringify(status)); } catch(e) {} return {status}; });
     return {
       navItems, variantSwitch:vShow, variantLabel:vLabel,
       setVarA:() => this.set(vKey,'a'), setVarB:() => this.set(vKey,'b'),
@@ -1365,13 +1458,20 @@ export default class OmerApp extends React.Component {
       isBilling:S.screen === 'billing', isSettings:S.screen === 'settings', isProjects:S.screen === 'projects',
       // System shell (sidebar, header, projects list)
       screen:S.screen, go:k => this.go(k),
+      // the customer's own work: a questionnaire begun, and every drawing whose rooms were approved. A new account has none
+      draft:!S.submitted && (S.uploads.some(u => !S.plans.some(p => p.id === u.id)) || Object.values(formOnly(S.f)).some(Boolean)) ? {name:S.f.projName || '', addr:S.f.projAddr || '', drawings:S.uploads.map(u => u.name).join(', '), open:() => this.go('wizard')} : null,
+      myPlans:S.plans.map(p => {
+        const here = p.id === SC.id, k = S.status[p.id] || (here && allApproved ? 'ok' : 'draft');
+        return {...p, project:p.project || (S.uploads.some(u => u.id === p.id) && S.f.projName) || '', addr:p.addr || (S.uploads.some(u => u.id === p.id) && S.f.projAddr) || '', statusKey:k, open:() => this.openCanvas(p.id), remove:() => this.removePlan(p.id), setStatus:k2 => setStatusOf(p.id, k2)};
+      }),
+      statuses:Object.entries(STAT).map(([k, [label, color]]) => ({k, label, color})),
+      trySample:() => this.openCanvas(null),
       project:{name:S.f.projName, addr:S.f.projAddr, drawing:sample ? 'תוכנית לדוגמה' : SC.file, mamads:KEYS.length,
         ...(() => {
-          const STAT = {draft:['טיוטה', '#8C8A82'], ok:['אושר', '#2F6F4E'], sent:['נשלח לאורנים', '#4C6EF5'], filed:['הוגש', '#1A1A17']};
           const key = SC.id || 'sample', k = S.status[key] || (allApproved ? 'ok' : 'draft');
           return {statusKey:k, status:STAT[k][0], statusColor:STAT[k][1], statusAuto:!S.status[key],
             statusOptions:Object.entries(STAT).map(([k2, [label]]) => ({k:k2, label})),
-            setStatus:k2 => this.setState(s => { const status = {...s.status, [key]:k2}; try { localStorage.setItem('omer-status', JSON.stringify(status)); } catch(e) {} return {status}; })};
+            setStatus:k2 => setStatusOf(key, k2)};
         })()},
       brandA:S.vBrand === 'a', brandB:S.vBrand === 'b',
       goSignup:e => { if(e) e.preventDefault(); this.go('signup'); },
@@ -1390,12 +1490,17 @@ export default class OmerApp extends React.Component {
       suNextLabel:S.busy && S.suStep === 3 ? 'מעבד…' : S.suStep === 3 ? (isTrial ? 'התחל ניסיון' : 'תשלום ואישור') : 'המשך',
       suNext:() => {
         if(S.busy || !gateOk(suStepFields[S.suStep] || [])) return;
+        if(S.suStep === 3 && !S.user && !gateOk(fSuUser)) { this.set('suStep', 1); return; } // a plan was chosen before the account was opened
         if(S.suStep === 3) this.checkout(); else this.set('suStep', S.suStep + 1);
       },
       orderId:S.orderId, hasPayError:!!S.payError, payError:S.payError,
-      loginEmail:S.loginEmail, loginPass:S.loginPass,
+      loginEmail:S.loginEmail, loginPass:S.loginPass, loginKeep:S.loginKeep, loginError:S.loginError, loginBusy:S.busy, setLoginKeep:e => this.set('loginKeep', e.target.checked),
       setLoginEmail:e => this.set('loginEmail', e.target.value), setLoginPass:e => this.set('loginPass', e.target.value),
       doLogin:() => this.doLogin(),
+      verify:S.verify && {...S.verify, busy:S.busy, submit:() => this.sendCode(), resend:() => this.newCode(), cancel:() => { this._who = this._then = null; this.setState({verify:null, busy:false}); },
+        setCode:x => this.setState(s => ({verify:{...s.verify, code:x.replace(/\D/g, '').slice(0, 6), error:''}}))},
+      removeAccount:p => this.removeAccount(p),
+      resetting:S.resetting, enter:r => this.enter(r), closeReset:() => this.setState({resetting:false}), openReset:() => this.setState({resetting:true, loginError:''}),
       suPrev:() => S.suStep === 1 ? this.go('login') : this.set('suStep', S.suStep - 1),
       fieldOpts:['יזם','קבלן','חברת פיקוח','אדריכל','מהנדס ביצוע','אחר'].map(o => ({label:o, style:opt(S.suField === o), go:() => this.set('suField', o)})),
       ptypeOpts:flow.PTYPES.map(o => ({label:o, style:opt(S.suPType === o), go:() => this.set('suPType', o)})),
@@ -1572,12 +1677,12 @@ export default class OmerApp extends React.Component {
         running:'מריץ על התוכנית · '+nRooms+' · נותרו ', runningShort:nRooms,
         approve:'אשר ממ״ד', approveAll:'אשר את כל הממ״דים', summary:'סיכום ההצבה ואישור ממ״דים '},
       planLabel:SAMPLE_NAME,
-      logout:() => { try { localStorage.removeItem('omer-token'); localStorage.removeItem('omer-user'); } catch { /* ignore */ } this.setState({user:null}); this.go('login'); },
+      logout:() => this.logout(),
       ...(() => {
         const u = S.user || {}, name = [u.firstName, u.lastName].filter(Boolean).join(' ');
         return {userName:name || u.email || 'אורח', userSub:name ? (u.office || u.email || '') : u.email ? '' : 'לא מחובר',
           userInitials:(name ? name.split(' ').map(w => w[0]).join('').slice(0, 2) : (u.email || '?')[0].toUpperCase()),
-          projectsSub:[S.plans.length ? S.plans.length+' שרטוטים' : 'אין עדיין שרטוטים', u.office].filter(Boolean).join(' · ')};
+          projectsSub:[S.plans.length === 1 ? 'שרטוט אחד' : S.plans.length ? S.plans.length+' שרטוטים' : 'אין עדיין שרטוטים', u.office].filter(Boolean).join(' · ')};
       })(),
       sheets:S.plans.length || SC.id ? [{id:'', name:SAMPLE_NAME}, ...S.plans, ...(SC.id && !S.plans.some(p => p.id === SC.id) ? [{id:SC.id, name:SC.file || 'תוכנית שהועלתה'}] : [])] : [],
       saved:SC.id ? S.saved : '', planId:SC.id || '', openPlan:id => this.openPlan(id || null), planChanged:id => this.planReady(id, false),
@@ -1676,12 +1781,7 @@ export default class OmerApp extends React.Component {
       addElement:el => this.addElement(el),
 
       // billing
-      invoices:(S.invoices || [
-        {id:'INV-2609-11', desc:'חבילת מקצועי · ספטמבר 2026', sum:'—', state:'שולם'},
-        {id:'INV-2608-08', desc:'חבילת מקצועי · אוגוסט 2026', sum:'—', state:'שולם'},
-        {id:'INV-2607-04', desc:'חבילת בסיס · יולי 2026', sum:'—', state:'שולם'},
-        {id:'INV-2606-02', desc:'שדרוג חבילה · יוני 2026', sum:'—', state:'זוכה'}
-      ]).map(v => ({...v, stateStyle:'font-size:12px;font-weight:500;color:'+(v.state === 'שולם' ? '#2F6F4E' : '#6B6A63')})),
+      billing:S.billing, invoices:(S.invoices || []).map(v => ({...v, stateStyle:'font-size:12px;font-weight:500;color:'+(v.state === 'שולם' ? '#2F6F4E' : '#6B6A63')})),
 
       // settings
       settingGroups:[

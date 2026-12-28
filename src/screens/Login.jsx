@@ -46,12 +46,13 @@ export default function Login({ v }) {
                     </button>
                   </div>
                   <label style={sx("display:inline-flex;align-items:center;gap:8px;color:#4A4943;cursor:pointer;margin-bottom:26px;font-size:14px")}>
-                    <input type="checkbox" defaultChecked style={sx("width:17px;height:17px;margin:0;accent-color:#4C6EF5")} />
+                    <input type="checkbox" checked={v.loginKeep} onChange={v.setLoginKeep} style={sx("width:17px;height:17px;margin:0;accent-color:#4C6EF5")} />
                     זכור אותי
                   </label>
-                  <a href="#" style={sx("float:inline-end;font-size:14px;font-weight:600")}>שכחתי סיסמה</a>
-                  <button type="submit" className="hv-1" style={sx("width:100%;height:52px;background:#4C6EF5;color:#fff;border:0;font-size:16px;font-weight:600;cursor:pointer")}>
-                    כניסה
+                  <button type="button" data-forgot onClick={v.openReset} style={sx("float:inline-end;border:0;background:none;padding:0;color:#4C6EF5;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer")}>שכחתי סיסמה</button>
+                  {v.loginError ? <div role="alert" style={sx("background:#FFF5F8;border:1px solid #C2255C;color:#A01B4B;padding:10px 14px;font-size:13.5px;font-weight:600;margin-bottom:16px;box-shadow:none")}>{v.loginError}</div> : null}
+                  <button type="submit" disabled={v.loginBusy} className="hv-1" style={sx("width:100%;height:52px;background:#4C6EF5;color:#fff;border:0;font-size:16px;font-weight:600;cursor:pointer")}>
+                    {v.loginBusy ? 'מתחבר…' : 'כניסה'}
                   </button>
                   <div style={sx("text-align:center;margin-top:22px;font-size:14px;color:#55544D")}>
                     {"אין לך חשבון? "}

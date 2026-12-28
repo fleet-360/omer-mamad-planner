@@ -3,7 +3,4 @@ export async function createPayment({ order }) {
   return { status: 'paid', providerRef: 'MOCK-' + order.id.slice(0, 8) };
 }
 
-export async function verifyWebhook(req) {
-  const { orderId } = req.body || {};
-  return { orderId, paid: true, providerRef: 'MOCK', raw: req.body };
-}
+// No verifyWebhook: a demo payment is approved at once, so no notice about one is ever true.

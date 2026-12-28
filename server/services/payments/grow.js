@@ -34,44 +34,23 @@ export async function createPayment({ order, customer, successUrl, cancelUrl, no
     'pageField[phone]': customer.phone,
     'pageField[email]': customer.email,
   });
-  return { redirectUrl: data.url, providerRef: data.processId || data.processToken };
+  return { redirectUrl: data.url, providerRef: String(data.processId || ''), providerToken: String(data.processToken || '') };
 }
 
-export async function verifyWebhook(req) {
-  // Grow posts form fields such as data[transactionId], data[processId], data[processToken], data[cField1]
-  const b = req.body || {};
-  const d = b.data || b;
-  const orderId = d.cField1 || d['cField1'];
-  const paid = String(b.status ?? d.status ?? '1') === '1';
-  if (paid) {
-    // Grow requires the merchant to acknowledge the transaction.
-    await call('approveTransaction', {
-      pageCode: cfg().pageCode,
-      userId: cfg().userId,
-      transactionId: d.transactionId,
-      transactionToken: d.transactionToken,
-      transactionTypeId: d.transactionTypeId,
-      paymentType: d.paymentType,
-      sum: d.sum,
-      firstPaymentSum: d.firstPaymentSum,
-      periodicalPaymentSum: d.periodicalPaymentSum,
-      paymentsNum: d.paymentsNum,
-      allPaymentsNum: d.allPaymentsNum,
-      paymentDate: d.paymentDate,
-      asmachta: d.asmachta,
-      description: d.description,
-      fullName: d.fullName,
-      payerPhone: d.payerPhone,
-      payerEmail: d.payerEmail,
-      cardSuffix: d.cardSuffix,
-      cardType: d.cardType,
-      cardTypeCode: d.cardTypeCode,
-      cardBrand: d.cardBrand,
-      cardBrandCode: d.cardBrandCode,
-      cardExp: d.cardExp,
-      processId: d.processId,
-      processToken: d.processToken,
-    }).catch((e) => console.error('[grow] approveTransaction failed:', e.message));
-  }
-  return { orderId, paid, providerRef: d.transactionId || d.processId, raw: b };
+// Grow posts form fields such as data[cField1] = our order. Anyone can post the same, so nothing else is taken from it.
+export const orderIdOf = (body) => { const d = body?.data || body || {}; return d.cField1; };
+
+/** Asks Grow about the payment page opened for this order. -> { paid, sum, ref }. Fields: developers.grow.business, "Get Payment Process Info Response" */
+export async function verifyPayment(order) {
+  const { pageCode, apiKey } = cfg();
+  if (!order.providerRef) return { paid: false };
+  const d = await call('getPaymentProcessInfo', { pageCode, apiKey, processId: order.providerRef, processToken: order.providerToken });
+  const tx = [...(Array.isArray(d.transactions) ? d.transactions : []), d].find((x) => String(x.statusCode) === '2');
+  if (!tx) return { paid: false };
+  // Grow asks for an acknowledgement; what it holds itself is sent back to it
+  await call('approveTransaction', { pageCode, ...Object.fromEntries(ACK.map((k) => [k, tx[k]])), processId: order.providerRef, processToken: order.providerToken })
+    .catch((e) => console.error('[grow] approveTransaction failed:', e.message));
+  return { paid: true, sum: Number(tx.sum), ref: tx.transactionId };
 }
+const ACK = ['transactionId', 'transactionToken', 'transactionTypeId', 'paymentType', 'sum', 'firstPaymentSum', 'periodicalPaymentSum', 'paymentsNum', 'allPaymentsNum',
+  'paymentDate', 'asmachta', 'description', 'fullName', 'payerPhone', 'payerEmail', 'cardSuffix', 'cardType', 'cardTypeCode', 'cardBrand', 'cardBrandCode', 'cardExp'];

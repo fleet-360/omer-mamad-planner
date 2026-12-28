@@ -14,10 +14,10 @@ export const config = {
   appUrl: (process.env.APP_URL || 'http://localhost:5173').replace(/\/$/, ''),
   apiPublicUrl: (process.env.API_PUBLIC_URL || process.env.APP_URL || 'http://localhost:8787').replace(/\/$/, ''),
   authSecret: process.env.AUTH_SECRET || 'dev-only-change-me',
-  // demo mode: login accepts any email/password so the client can walk through every screen
-  authDemo: bool(process.env.AUTH_DEMO, true),
+  // demo mode: login accepts any email with any password. Off unless asked for: with it on, anyone can open anyone's account
+  authDemo: bool(process.env.AUTH_DEMO, false),
   // review notes (Oren's remarks next to each question): the key that review links carry (?review=KEY).
-  // Empty = open (local demo). Set it on Vercel, or anyone could read / write the notes.
+  // Empty = closed to everybody.
   reviewKey: process.env.REVIEW_KEY || '',
   dataDir: path.resolve(ROOT, process.env.DATA_DIR || 'data'),
   uploadDir: path.resolve(ROOT, process.env.UPLOAD_DIR || 'uploads'),

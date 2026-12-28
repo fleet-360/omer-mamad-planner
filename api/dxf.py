@@ -6,7 +6,7 @@ x/y are cm on the plan, y down (src/app/scene.js toCm). The background is the sa
 architect's PDF by engine/sample_plan.py.
 Runs as a Vercel Python function; `python api/dxf.py < body.json > out.dxf` does the same locally.
 """
-import gzip, io, json, math, re, sys
+import gzip, hashlib, hmac, io, json, math, os, re, sys, time
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).parent))  # api/sheet.py, also as a Vercel function
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -310,13 +310,23 @@ def draw(doc, elements, place, k=1.0):
         mt.set_bg_color((255, 255, 255), scale=1.3)  # white behind it: the drawing under it does not show through
 
 
+def signed(header, body):
+    """Only our own API may call this function: server/routes.js signs the body with a key made from AUTH_SECRET."""
+    secret, (exp, _, sig) = os.environ.get("AUTH_SECRET", ""), (header or "").partition(".")
+    want = hmac.new(secret.encode(), f"dxf|{exp}|".encode() + body, hashlib.sha256).hexdigest()
+    return bool(secret) and hmac.compare_digest(want.encode(), sig.encode()) and int(exp) > time.time() * 1000
+
+
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             n = int(self.headers.get("content-length") or 0)
             if not 0 < n <= MAX_BODY:
                 raise ValueError("body too large or empty")
-            out = build(json.loads(self.rfile.read(n)))
+            body = self.rfile.read(n)
+            if not signed(self.headers.get("x-omer-sign"), body):
+                raise ValueError("not signed")
+            out = build(json.loads(body))
             pdf = out[:4] == b"%PDF"
             dxf = out if pdf else gzip.compress(out, 6)  # ~0.7 MB instead of ~5 MB
             self.send_response(200)

@@ -26,6 +26,29 @@ const rows = (pairs) =>
     .map(([k, v]) => `<tr><td style="color:#8C8A82;padding:3px 0 3px 22px">${esc(k)}</td><td style="padding:3px 0">${esc(v)}</td></tr>`)
     .join('')}</table>`;
 
+export function verifyCode({ code }) {
+  return {
+    subject: 'קוד אימות למערכת תכנון ממ״ד',
+    text: `קוד האימות: ${code}\nהקוד תקף ל-15 דקות. אם לא ביקשת אותו, אפשר להתעלם מההודעה.`,
+    html: layout('קוד אימות', `<div style="font-size:30px;font-weight:600;letter-spacing:.2em;direction:ltr;text-align:right">${esc(code)}</div>הקוד תקף ל-15 דקות. אם לא ביקשת אותו, אפשר להתעלם מההודעה.`),
+  };
+}
+
+export function resetCode({ code }) {
+  const note = 'הקוד תקף ל-15 דקות. אם לא ביקשת לאפס את הסיסמה, אפשר להתעלם מההודעה. הסיסמה לא השתנתה.';
+  return {
+    subject: 'איפוס סיסמה למערכת תכנון ממ״ד',
+    text: `קוד לאיפוס הסיסמה: ${code}\n${note}`,
+    html: layout('איפוס סיסמה', `<div style="font-size:30px;font-weight:600;letter-spacing:.2em;direction:ltr;text-align:right">${esc(code)}</div>${note}`),
+  };
+}
+
+/** Somebody tried to sign up with an address that already has an account: told to its owner only, not on the screen. */
+export function accountExists() {
+  const text = 'התבקשה הרשמה עם הכתובת הזו, אבל כבר יש לה חשבון. אפשר להתחבר, או לאפס את הסיסמה במסך ההתחברות. אם לא ביקשת להירשם, אין צורך לעשות דבר.';
+  return { subject: 'כבר יש חשבון עם הכתובת הזו', text, html: layout('כבר יש חשבון עם הכתובת הזו', esc(text), { url: config.appUrl, label: 'להתחברות' }) };
+}
+
 export function welcome({ firstName, planName }) {
   const title = 'החשבון נפתח';
   const text = `שלום ${firstName || ''},\nהחשבון שלך במערכת תכנון ממ״ד נפתח${planName ? ` (חבילת ${planName})` : ''}.\nאפשר להתחיל ולפתוח פרויקט: ${config.appUrl}/#/wizard`;

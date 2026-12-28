@@ -1,11 +1,41 @@
-// פרויקטים: the system's home after login. Not in the original design.
+// פרויקטים: the system's home after login. Not in the original design. Only the signed-in customer's own drawings;
+// a new account starts empty, with the sample plan one click away.
+import { useState } from 'react';
 import { sx } from '../ui/dom.jsx';
 
-const TH = "padding:10px 16px;font-size:11.5px;font-weight:600;color:#8C8A82;text-align:start;border-bottom:1px solid #DEDCD5;background:#FBFAF8";
+const TH = "padding:10px 16px;font-size:11.5px;font-weight:600;color:#6B6A63;text-align:start;border-bottom:1px solid #DEDCD5;background:#FBFAF8";
 const TD = "padding:14px 16px;font-size:13.5px;color:#4A4943;border-bottom:1px solid #EDEBE4;text-align:start";
+const NAME = "border:0;background:none;padding:0;color:#1A1A17;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;text-align:start";
+const MAIN = "height:44px;padding:0 22px;background:#4C6EF5;color:#fff;border:0;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit";
+const LINK = "border:0;background:none;padding:0;color:#4C6EF5;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;text-decoration:underline;text-underline-offset:3px";
+
+/** Deleting asks once more in the same place, and says that it cannot be undone. */
+function Remove({ p }) {
+  const [step, setStep] = useState(''), [error, setError] = useState('');
+  const run = () => { setStep('busy'); p.remove().catch(e => { setStep('ask'); setError(e.message); }); };
+  if (!step) return <button data-remove onClick={() => setStep('ask')} style={sx("border:0;background:none;padding:0;color:#A01B4B;font-size:13px;cursor:pointer;font-family:inherit")}>מחיקה</button>;
+  return (
+    <div style={sx("display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#4A4943")}>
+      <span>{error || 'השרטוט וכל התכנון עליו יימחקו לצמיתות'}</span>
+      <span style={sx("display:flex;gap:8px")}>
+        <button data-remove-yes disabled={step === 'busy'} onClick={run} style={sx("height:30px;padding:0 12px;background:#A01B4B;color:#fff;border:0;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit")}>{step === 'busy' ? 'מוחק…' : 'למחוק'}</button>
+        <button onClick={() => { setStep(''); setError(''); }} style={sx("height:30px;padding:0 12px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer;font-family:inherit")}>ביטול</button>
+      </span>
+    </div>
+  );
+}
+
+const Empty = ({ v }) => (
+  <div data-empty style={sx("background:#fff;border:1px solid #DEDCD5;padding:64px 24px;display:flex;flex-direction:column;align-items:center;text-align:center")}>
+    <h2 style={sx("font-size:20px;font-weight:600;margin:0 0 8px")}>אין עדיין פרויקטים</h2>
+    <p style={sx("font-size:14px;color:#55544D;line-height:1.6;margin:0 0 24px;max-width:460px")}>ממלאים שאלון קצר, מעלים את השרטוט, ומקבלים תכנון ובדיקה של רכיבי הממ״ד.</p>
+    <button className="hv-1" onClick={() => v.go('wizard')} style={sx(MAIN)}>+ פרויקט חדש</button>
+    <button data-try-sample onClick={v.trySample} style={sx(LINK + ";margin-top:20px")}>לנסות על תוכנית לדוגמה</button>
+  </div>
+);
 
 export default function Projects({ v }) {
-  const p = v.project;
+  const empty = !v.draft && !v.myPlans.length;
   return (
     <div style={sx("flex:1;padding:32px 28px 60px;display:flex;justify-content:center")}>
       <div style={sx("width:100%;max-width:1120px")}>
@@ -14,35 +44,56 @@ export default function Projects({ v }) {
             <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 4px")}>פרויקטים</h1>
             <div style={sx("font-size:13px;color:#6B6A63")}>{v.projectsSub}</div>
           </div>
-          <button className="hv-1" onClick={() => v.go('wizard')} style={sx("height:40px;padding:0 18px;background:#4C6EF5;color:#fff;border:0;font-size:13.5px;font-weight:500;cursor:pointer;font-family:inherit")}>+ פרויקט חדש</button>
+          {empty ? null : <button className="hv-1" onClick={() => v.go('wizard')} style={sx(MAIN)}>+ פרויקט חדש</button>}
         </div>
-        <div style={sx("background:#fff;border:1px solid #DEDCD5;overflow:hidden")}>
-          <table style={sx("width:100%;border-collapse:collapse")}>
-            <thead>
-              <tr>
-                <th style={sx(TH)}>פרויקט</th><th style={sx(TH)}>כתובת</th><th style={sx(TH)}>שרטוט</th>
-                <th style={sx(TH + ";text-align:end")}>ממ״דים</th><th style={sx(TH)}>סטטוס</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="hv-4" onClick={() => v.go('canvas')} style={sx("cursor:pointer")}>
-                <td style={sx(TD + ";color:#1A1A17;font-weight:600")}>{p.name}</td>
-                <td style={sx(TD)}>{p.addr}</td>
-                <td style={sx(TD)}>{p.drawing}</td>
-                <td style={sx(TD + ";text-align:end;font-variant-numeric:tabular-nums")}>{p.mamads}</td>
-                <td style={sx(TD)}>
-                  <span style={sx("display:inline-flex;align-items:center;gap:6px")}>
-                    <span style={sx("width:7px;height:7px;border-radius:50%;background:" + p.statusColor)} />
-                  <select data-status value={p.statusKey} onClick={e => e.stopPropagation()} onChange={e => p.setStatus(e.target.value)} title="סטטוס השרטוט"
-                    style={sx("height:28px;padding:0 6px;border:1px solid #DEDCD5;background:#fff;font-size:12.5px;font-family:inherit;color:" + p.statusColor)}>
-                    {p.statusOptions.map(o => <option key={o.k} value={o.k}>{o.label}</option>)}
-                  </select>
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        {empty ? <Empty v={v} /> : (
+          <>
+            <div style={sx("background:#fff;border:1px solid #DEDCD5;overflow:hidden")}>
+              <table style={sx("width:100%;border-collapse:collapse")}>
+                <thead>
+                  <tr>
+                    <th style={sx(TH)}>שרטוט</th><th style={sx(TH)}>פרויקט</th><th style={sx(TH)}>כתובת</th>
+                    <th style={sx(TH + ";text-align:end")}>ממ״דים</th><th style={sx(TH)}>סטטוס</th><th style={sx(TH + ";width:190px")} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {v.draft ? (
+                    <tr data-draft className="hv-4" onClick={v.draft.open} style={sx("cursor:pointer")}>
+                      <td style={sx(TD)}><button style={sx(NAME)}>{v.draft.drawings || 'עוד לא אושר שרטוט'}</button></td>
+                      <td style={sx(TD)}>{v.draft.name || '—'}</td>
+                      <td style={sx(TD)}>{v.draft.addr || '—'}</td>
+                      <td style={sx(TD + ";text-align:end")}>—</td>
+                      <td style={sx(TD)}>שאלון בטיוטה</td>
+                      <td style={sx(TD)} />
+                    </tr>
+                  ) : null}
+                  {v.myPlans.map(p => {
+                    const color = v.statuses.find(s => s.k === p.statusKey).color;
+                    return (
+                      <tr key={p.id} data-plan={p.id} className="hv-4" onClick={p.open} style={sx("cursor:pointer")}>
+                        <td style={sx(TD)}><button style={sx(NAME)}>{p.name}</button></td>
+                        <td style={sx(TD)}>{p.project || '—'}</td>
+                        <td style={sx(TD)}>{p.addr || '—'}</td>
+                        <td style={sx(TD + ";text-align:end;font-variant-numeric:tabular-nums")}>{p.rooms ?? '—'}</td>
+                        <td style={sx(TD)}>
+                          <span style={sx("display:inline-flex;align-items:center;gap:6px")}>
+                            <span style={sx("width:7px;height:7px;border-radius:50%;background:" + color)} />
+                            <select data-status value={p.statusKey} onClick={e => e.stopPropagation()} onChange={e => p.setStatus(e.target.value)} title="סטטוס השרטוט"
+                              style={sx("height:28px;padding:0 6px;border:1px solid #DEDCD5;background:#fff;font-size:12.5px;font-family:inherit;color:" + color)}>
+                              {v.statuses.map(o => <option key={o.k} value={o.k}>{o.label}</option>)}
+                            </select>
+                          </span>
+                        </td>
+                        <td style={sx(TD)} onClick={e => e.stopPropagation()}><Remove p={p} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <button data-try-sample onClick={v.trySample} style={sx(LINK + ";margin-top:16px")}>לנסות על תוכנית לדוגמה</button>
+          </>
+        )}
       </div>
     </div>
   );

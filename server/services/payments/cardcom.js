@@ -36,14 +36,13 @@ export async function createPayment({ order, customer, successUrl, cancelUrl, no
   return { redirectUrl: r.Url, providerRef: r.LowProfileId };
 }
 
-export async function verifyWebhook(req) {
-  const b = req.body || {};
-  const r = await call('LowProfile/GetLpResult', {
-    TerminalNumber: Number(cfg().terminal),
-    ApiName: cfg().apiName,
-    LowProfileId: b.LowProfileId,
-  });
+export const orderIdOf = (body) => body?.ReturnValue;
+
+/** Asks Cardcom about the payment page opened for this order. A refund is a successful transaction too, so it is told apart. */
+export async function verifyPayment(order) {
+  if (!order.providerRef) return { paid: false };
+  const r = await call('LowProfile/GetLpResult', { TerminalNumber: Number(cfg().terminal), ApiName: cfg().apiName, LowProfileId: order.providerRef });
   const tx = r.TranzactionInfo;
-  const paid = r.ResponseCode === 0 && (!tx || tx.ResponseCode === 0);
-  return { orderId: r.ReturnValue || b.ReturnValue, paid, providerRef: (tx && tx.TranzactionId) || b.LowProfileId, raw: r };
+  const paid = r.ReturnValue === order.id && !!tx && tx.ResponseCode === 0 && !tx.IsRefund;
+  return { paid, sum: Number(tx?.Amount), ref: tx?.TranzactionId };
 }

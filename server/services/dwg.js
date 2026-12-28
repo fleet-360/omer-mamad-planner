@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
+import { childEnv } from './env.js';
 
 const ODA = process.env.ODA_CONVERTER || '';
 export const dwgAvailable = () => !!ODA && fs.existsSync(ODA);
@@ -24,7 +25,7 @@ async function convert(buf, from, to, failText) {
     await fs.promises.mkdir(src); await fs.promises.mkdir(dst);
     await fs.promises.writeFile(path.join(src, 'plan.' + from), buf);
     await new Promise((resolve, reject) => {
-      const p = spawn(ODA, [src, dst, 'ACAD2018', to, '0', '1', '*.' + from.toUpperCase()], { windowsHide: true, timeout: 180_000 });
+      const p = spawn(ODA, [src, dst, 'ACAD2018', to, '0', '1', '*.' + from.toUpperCase()], { windowsHide: true, timeout: 180_000, env: childEnv() });
       p.on('error', reject);
       p.on('close', resolve);
     });
