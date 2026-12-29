@@ -19,7 +19,7 @@ function room(r) {
     const v = r.walls[k], len = k === 'N' || k === 'S' ? w : d;
     return [k, {
       thick: num(v.thick ?? 0, 0, 300), ext: spans(v.ext, len), holes: spans(v.holes, len), behind: spans(v.behind, len),
-      ...(['wet', 'shelter'].includes(v.beyond) ? { beyond: v.beyond } : {}),
+      ...(['wet', 'shelter'].includes(v.beyond) ? { beyond: v.beyond } : {}), ...(v.slant ? { slant: true } : {}),
       openings: list(v.openings, 20, (o) => {
         if (!TYPES.includes(o.type)) throw new Error('opening');
         return { type: o.type, from: num(o.from, 0, len), to: num(o.to, 0, len), top: o.top == null ? null : num(o.top, 0, 1000) };
@@ -31,7 +31,7 @@ function room(r) {
     id: String(r.id).slice(0, 20), by: r.by === 'manual' ? 'manual' : 'auto', edited: !!r.edited, status: r.status,
     kind: ['mamad', 'wet', 'mamak', 'mamam'].includes(r.kind) ? r.kind : 'mamad',
     x: num(r.x, -1e7, 1e7), y: num(r.y, -1e7, 1e7), w, d, walls,
-    ...(n ? { notch: { corner: ['NW', 'NE', 'SW', 'SE'].includes(n.corner) ? n.corner : 'NW', w: num(n.w, 0, w), d: num(n.d, 0, d) } } : {}),
+    ...(n ? { notch: { corner: ['NW', 'NE', 'SW', 'SE'].includes(n.corner) ? n.corner : 'NW', w: num(n.w, 0, w), d: num(n.d, 0, d), ...(n.cut ? { cut: true } : {}) } } : {}),
     check: list(r.check, 20, (t) => String(t).slice(0, 200)),
   };
 }

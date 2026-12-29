@@ -86,6 +86,7 @@ export function outline(room) {
     if (!n || n.corner !== c) return [all[c]];
     const sx = c[1] === 'W' ? 1 : -1, sy = c[0] === 'N' ? 1 : -1, [cx, cy] = all[c];
     const side = [cx, cy + sy * n.d], inner = [cx + sx * n.w, cy + sy * n.d], top = [cx + sx * n.w, cy];
+    if (n.cut) return c === 'NW' || c === 'SE' ? [side, top] : [top, side]; // a corner cut at an angle
     return c === 'NW' || c === 'SE' ? [side, inner, top] : [top, inner, side];
   });
 }

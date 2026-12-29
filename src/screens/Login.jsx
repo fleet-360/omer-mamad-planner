@@ -4,12 +4,30 @@
 import { useState } from 'react';
 import { sx } from '../ui/dom.jsx';
 import LoginPlan from '../ui/LoginPlan.jsx';
+import { INTRO_TEXT } from '../app/flow.js';
 
 const STEPS = [
   ['העלאת השרטוט', 'DWG, DXF או PDF וקטורי. המערכת מזהה את הממ״דים והאדריכל מאשר.'],
   ['תכנון ובדיקה', 'מיקום מוצע לעומר ולמעברים, ובדיקה מול הנחיות פיקוד העורף.'],
   ['הפקת הנספח', 'קובצי DWG, DXF ו‑PDF מוכנים להגשה.'],
 ];
+
+/** The entry page while there are no accounts: Oren's explanation and one way in. The office's details are the next step. */
+const Welcome = ({ v }) => (
+  <div style={sx("width:100%;max-width:440px")}>
+    <div style={sx("display:flex;align-items:center;gap:12px;margin-bottom:36px")}>
+      <div style={sx("width:32px;height:32px;border:2.5px solid #1A1A17;position:relative")}>
+        <div style={sx("position:absolute;inset:5px;background:#4C6EF5;border-radius:4px")} />
+      </div>
+      <div style={sx("font-size:17px;font-weight:600")}>התקן עומר · תכנון ממ״ד</div>
+    </div>
+    <h1 style={sx("font-size:32px;font-weight:600;letter-spacing:-.02em;line-height:1.2;margin:0 0 20px")}>תכנון ממ״ד עם התקן עומר</h1>
+    {INTRO_TEXT.split('\n').map(line => <p key={line} style={sx("font-size:15px;color:#4A4943;line-height:1.6;margin:0 0 14px")}>{line}</p>)}
+    <button type="button" data-start onClick={v.start} className="hv-1" style={sx("width:100%;height:52px;margin-top:16px;background:#4C6EF5;color:#fff;border:0;font-size:16px;font-weight:600;cursor:pointer")}>
+      התחלת פרויקט
+    </button>
+  </div>
+);
 
 export default function Login({ v }) {
   const [showPass, setShowPass] = useState(false);
@@ -20,7 +38,7 @@ export default function Login({ v }) {
           <>
             <div style={sx("flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)")}>
               <div style={sx("background:#fff;display:flex;align-items:center;justify-content:center;padding:48px 40px")}>
-                <form onSubmit={e => { e.preventDefault(); v.doLogin(); }} style={sx("width:100%;max-width:400px")}>
+                {v.guest ? <Welcome v={v} /> : <form onSubmit={e => { e.preventDefault(); v.doLogin(); }} style={sx("width:100%;max-width:400px")}>
                   <div style={sx("display:flex;align-items:center;gap:12px;margin-bottom:44px")}>
                     <div style={sx("width:32px;height:32px;border:2.5px solid #1A1A17;position:relative")}>
                       <div style={sx("position:absolute;inset:5px;background:#4C6EF5;border-radius:4px")} />
@@ -58,7 +76,7 @@ export default function Login({ v }) {
                     {"אין לך חשבון? "}
                     <a href="#" onClick={v.goSignup} style={sx("font-weight:600;text-decoration:underline;text-underline-offset:3px")}>הרשמה</a>
                   </div>
-                </form>
+                </form>}
               </div>
               <div style={sx("background:#F4F2ED;border-inline-start:1px solid #DEDCD5;display:flex;align-items:center;justify-content:center;padding:40px 48px;min-width:0")}>
                 <div style={sx("width:100%;max-width:860px")}>

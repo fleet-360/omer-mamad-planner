@@ -37,6 +37,7 @@ assert.deepEqual(onWall(L, 'W', 300), [1080, 800]);
 const wider = moveWall(L, 'W', 20);
 assert.deepEqual([wider.notch.w, outline(wider)[3][0]], [100, 1080]); // the inner edge did not move
 assert.equal(moveWall(L, 'W', -80).notch, undefined);
+assert.deepEqual(outline({ ...L, notch: { ...L.notch, cut: true } }), [[1000, 500], [1300, 500], [1300, 900], [1080, 900], [1000, 780]]);
 assert.equal(moveWall(L, 'E', -400).w, 130);
 for (const corner of ['NW', 'NE', 'SE']) {
   const p = outline({ ...L, notch: { ...L.notch, corner } });

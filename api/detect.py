@@ -22,7 +22,6 @@ import numpy as np
 from ezdxf import bbox, colors
 from ezdxf.addons.drawing import Frontend, RenderContext, layout
 from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration, LineweightPolicy
-from ezdxf.addons.drawing.pymupdf import PyMuPdfBackend
 from ezdxf.math import BoundingBox2d
 import fitz
 from PIL import Image, ImageChops, ImageDraw
@@ -32,6 +31,7 @@ sys.path.insert(0, str(ROOT / "engine"))
 sys.path.insert(0, str(ROOT / "api"))
 import dxf as D  # noqa: E402
 import rooms as R  # noqa: E402
+from sheet import PdfBackend  # noqa: E402
 
 TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "")
 STORED = re.compile(r"drawings/[A-Za-z0-9_-]+\.(dwg|dxf|pdf)" if TOKEN else r"\d+-[0-9a-f]{12}(-[0-9a-f]{16})?\.(dwg|dxf|pdf)")
@@ -115,6 +115,7 @@ def pdf_drawing(src, page=None):
     if not counts or counts[best] < 300:
         raise Refused("ה-PDF הוא סריקה (תמונה) ולא שרטוט וקטורי. יש להעלות DWG, DXF או PDF שהופק ישירות מתוכנת השרטוט")
     doc, info = pdf2dwg.to_dxf(str(src), page_no=best, marks=False)
+    doc.page = fitz.open("pdf", src.read_bytes())[best], info["pt_per_cm"]  # its picture is the page itself
     note = f"עמוד {best + 1} מתוך {len(pdf)}" if len(pdf) > 1 else ""
     if not info["scale"].startswith("auto"):
         note = (note + " · " if note else "") + "קנה המידה לא זוהה מהמידות: הונח 1:50, יש לאשר במדידה"
@@ -194,21 +195,25 @@ def extents(msp, found, u):
 
 
 def sheet_picture(doc, u, found):
-    msp = doc.modelspace()
-    (x0, y0, x1, y1), stray = extents(msp, found, u)
-    backend = PyMuPdfBackend()
-    config = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR,
-                           lineweight_policy=LineweightPolicy.RELATIVE, lineweight_scaling=0.5)
-    Frontend(RenderContext(doc), backend, config=config).draw_layout(msp, finalize=True, filter_func=lambda e: id(e) not in stray)
-    w_mm = 400.0
-    page = layout.Page(w_mm, w_mm * (y1 - y0) / (x1 - x0), layout.Units.mm, margins=layout.Margins.all(0))
-    pdf = backend.get_pdf_bytes(page, settings=layout.Settings(fit_page=True), render_box=BoundingBox2d([(x0, y0), (x1, y1)]))
-    sheet = fitz.open("pdf", pdf)[0]
+    if getattr(doc, "page", None):
+        sheet, k = doc.page
+        x0, y0, x1, y1 = 0, -sheet.rect.height / k, sheet.rect.width / k, 0
+    else:
+        msp = doc.modelspace()
+        (x0, y0, x1, y1), stray = extents(msp, found, u)
+        backend = PdfBackend()
+        config = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR,
+                               lineweight_policy=LineweightPolicy.RELATIVE, lineweight_scaling=0.5)
+        Frontend(RenderContext(doc), backend, config=config).draw_layout(msp, finalize=True, filter_func=lambda e: id(e) not in stray)
+        w_mm = 400.0
+        page = layout.Page(w_mm, w_mm * (y1 - y0) / (x1 - x0), layout.Units.mm, margins=layout.Margins.all(0))
+        pdf = backend.get_pdf_bytes(page, settings=layout.Settings(fit_page=True), render_box=BoundingBox2d([(x0, y0), (x1, y1)]))
+        sheet = fitz.open("pdf", pdf)[0]
     size = np.array([x1 - x0, y1 - y0]) * u  # cm
     px = min(2.0, MAX_PX / size.max(), (MAX_AREA / size.prod()) ** 0.5)
     while True:
         z = px * size[0] / sheet.rect.width
-        pix = sheet.get_pixmap(matrix=fitz.Matrix(z, z), alpha=False)
+        pix = sheet.get_pixmap(matrix=fitz.Matrix(z, z), alpha=False, annots=False)
         im = Image.frombytes("RGB", (pix.width, pix.height), pix.samples).quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
         # the octree averages white paper with the palest greys beside it (254): the lightest colour is the paper, so it is white
         pal = np.array(im.getpalette()).reshape(-1, 3)

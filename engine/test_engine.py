@@ -293,6 +293,89 @@ def test_thick_wall_with_the_door_is_not_outside():
     assert r["walls"]["E"]["ext"]
 
 
+def lines_pdf(path, lines=(), pen=1.4, label='ממ"ד', content=b""):
+    """An invented 1:50 sheet of single strokes: every line is a path of its own."""
+    doc = fitz.open()
+    page = doc.new_page(width=700, height=800)
+    P = lambda x, y: fitz.Point(200 + x * K, 200 + y * K)
+    for a, b in lines:
+        page.draw_line(P(*a), P(*b), width=pen)
+    for i in range(9):  # dimension lines with their values, for the scale
+        y, cm = 30 + i * 10, 300 - i % 2 * 100
+        page.draw_line((200, y), (200 + cm * K, y), width=0.3)
+        page.insert_text((200 + cm * K / 2 - 6, y - 2), str(cm), fontsize=6)
+    if content:
+        doc.update_stream(page.get_contents()[-1], doc.xref_stream(page.get_contents()[-1]) + content)
+    a = page.add_rect_annot(fitz.Rect(P(120, 180), P(180, 200)))
+    a.set_info(title="AutoCAD SHX Text", content=label)
+    a.update()
+    doc.xref_set_key(a.xref, "T", "(AutoCAD SHX Text)")
+    doc.save(path)
+    return path
+
+
+# a 300 x 380 room of bare lines: the inner faces broken at a door (west) and a window (east), and the outer faces
+BARE = [((0, 0), (300, 0)), ((0, 380), (300, 380)), ((0, 0), (0, 220)), ((0, 300), (0, 380)), ((300, 0), (300, 100)), ((300, 200), (300, 380)),
+        ((-20, -30), (330, -30)), ((-20, 400), (330, 400)), ((-20, -30), (-20, 220)), ((-20, 300), (-20, 400)), ((330, -30), (330, 100)), ((330, 200), (330, 400))]
+
+
+def test_level_and_upright_lines_are_kept(tmp_path):
+    import pdf2dwg
+    doc, _ = pdf2dwg.to_dxf(lines_pdf(tmp_path / "p.pdf", BARE))
+    assert len(doc.modelspace().query("LWPOLYLINE")) >= len(BARE) + 9
+
+
+def test_room_of_bare_lines(tmp_path):
+    import pdf2dwg
+    import rooms
+    doc, _ = pdf2dwg.to_dxf(lines_pdf(tmp_path / "p.pdf", BARE))
+    (r,) = [r for r in rooms.rooms(doc) if r["found"]]
+    assert abs(r["w"] - 300) <= 2 and abs(r["d"] - 380) <= 2, r
+    assert [o["type"] for w in "NESW" for o in r["walls"][w]["openings"]] == ["window", "door"] and len(r["check"]) == 1
+    assert abs(r["walls"]["E"]["thick"] - 30) <= 1 and abs(r["walls"]["W"]["thick"] - 20) <= 1
+    # the same lines without a room's name: any bedroom looks like that
+    doc, _ = pdf2dwg.to_dxf(lines_pdf(tmp_path / "q.pdf", BARE, label="H=2.60"))
+    assert not [r for r in rooms.rooms(doc) if r["found"]]
+
+
+def test_bare_lines_with_a_cut_corner(tmp_path):
+    import pdf2dwg
+    import rooms
+    short = {((300, 200), (300, 380)): ((300, 200), (300, 290)), ((0, 380), (300, 380)): ((0, 380), (220, 380))}
+    lines = [short.get(v, v) for v in BARE] + [((300, 290), (220, 380))]
+    doc, _ = pdf2dwg.to_dxf(lines_pdf(tmp_path / "p.pdf", lines))
+    (r,) = [r for r in rooms.rooms(doc) if r["found"]]
+    assert abs(r["w"] - 300) <= 2 and abs(r["d"] - 380) <= 2 and r["notch"]["corner"] == "SE", r
+    assert abs(r["notch"]["w"] - 80) <= 2 and abs(r["notch"]["d"] - 90) <= 2
+    assert [o["type"] for w in "NESW" for o in r["walls"][w]["openings"]] == ["window", "door"]
+
+
+def test_wall_painted_through_a_hole(tmp_path):
+    """Some plotters fill the walls by one rectangle seen through a hole of the walls' shape."""
+    import pdf2dwg
+    import rooms
+    holes = b" ".join(b"%.3f %.3f %.3f %.3f re" % (200 + a * K, 600 - d * K, (c - a) * K, (d - b) * K) for a, b, c, d in PLAIN)
+    whole = b"%.3f %.3f %.3f %.3f re" % (200 - 20 * K, 600 - 400 * K, 350 * K, 430 * K)
+    doc, _ = pdf2dwg.to_dxf(lines_pdf(tmp_path / "p.pdf", content=b"\nq " + holes + b" W n 0.5 g " + whole + b" f Q\n"))
+    (r,) = [r for r in rooms.rooms(doc) if r["found"]]
+    assert abs(r["w"] - 300) <= 2 and abs(r["d"] - 380) <= 2 and not r["check"], r
+
+
+def test_wall_at_an_angle():
+    import ezdxf
+    import rooms
+    doc = ezdxf.new("R2018")
+    doc.header["$INSUNITS"] = 5
+    msp = doc.modelspace()
+    west = [[(-20, -30), (0, 0), (16, 160), (-4, 160)], [(4, 240), (24, 240), (38, 380), (18, 400)]]  # 38 cm over 380, a window between
+    for ring in [[(x0, y0), (x1, y0), (x1, y1), (x0, y1)] for x0, y0, x1, y1 in PLAIN if x1 > 0 and x0 != -20 or y0 in (-30, 380)] + west:
+        msp.add_hatch(dxfattribs={"layer": "WALLS"}).paths.add_polyline_path([(x, -y) for x, y in ring], is_closed=True)
+    msp.add_text('ממ"ד', height=15).set_placement((150, -180))
+    (r,) = [r for r in rooms.rooms(doc) if r["found"]]
+    assert abs(r["w"] - 262) <= 3 and abs(r["d"] - 380) <= 2 and any("אלכסוני" in c for c in r["check"]), r
+    assert r["x"] >= 36, "the room starts where its narrow end does: nothing is offered beyond the wall"
+
+
 def test_what_stands_behind_a_wall():
     import rooms
     a = {"x": 0, "y": 0, "w": 300, "d": 300}
@@ -397,6 +480,42 @@ def test_converter_runs_only_the_expected_build(tmp_path, monkeypatch):
     assert detect.converter() == detect.converter() and len(calls) == 2  # fetched again after the bad one, then kept
     detect.converter().write_bytes(b"changed")
     assert detect.converter().read_bytes() == b"good"
+
+
+def test_pdf_picture_is_the_page_itself(tmp_path):
+    import io
+    import sys
+    from pathlib import Path
+    from PIL import Image
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "api"))
+    import detect
+    import rooms
+    path = tmp_path / "p.pdf"
+    lines_pdf(path, BARE * 40)  # a page with too few lines is taken for a scan
+    doc, *_ = detect.pdf_drawing(path)
+    parts = rooms.flatten(doc)
+    (r,) = [r for r in rooms.rooms(doc, parts=parts) if r["found"]]
+    png, at = detect.picture(doc, parts, 1.0, [r])
+    im = Image.open(io.BytesIO(png)).convert("L")
+    dark = lambda x, y: min(im.crop([int(v * at["px"]) for v in (x - at["x"] - 4, y - at["y"] - 4, x - at["x"] + 4, y - at["y"] + 4)]).getdata())
+    assert dark(r["x"] + 150, r["y"]) < 120 and dark(r["x"], r["y"] + 100) < 120  # the walls' faces, where the room says
+    assert dark(r["x"] + 60, r["y"] + 60) > 240
+
+
+def test_quick_pdf_drawing_is_the_same_page():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "api"))
+    import sheet
+    from ezdxf.addons.drawing.pymupdf import PyMuPdfBackend
+    doc = cad_plan(PLAIN, 'nn"s', (150, 180))
+    quick, *_ = sheet._plan_pdf(doc, 1)
+    mine, sheet.PdfBackend = sheet.PdfBackend, PyMuPdfBackend
+    try:
+        slow, *_ = sheet._plan_pdf(doc, 1)
+    finally:
+        sheet.PdfBackend = mine
+    assert quick[0].read_contents() == slow[0].read_contents()
 
 
 def test_plan_picture_matches_the_rooms():

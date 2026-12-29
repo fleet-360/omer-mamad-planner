@@ -29,12 +29,14 @@ REACH = 700        # cm around the label
 MIN_WALL = 18      # a ממ״ד wall is at least this thick; plaster and block facing are not
 OUTSIDE_WALL = 25  # from this thickness the wall is taken as an outside wall
 SLOT = 10          # a window-shutter pocket is a slot inside the wall, narrower than this
+LINED_WALL = 52    # the thickest wall read from its lines, without a fill
+USUAL_WALL = 20    # an inner wall whose other face is not drawn
 CUT_WALL = 9       # one wall may be this thin when the sheet cuts through it
 SHEET = 30_000_000  # cm2: a bigger sheet is only searched around its labels
 SCALES = (0.4, 0.5, 2, 2.5)  # tried when nothing fits, only to suggest one
-LABELS = re.compile("""מרחב מוגן|ממ[\\s]*["״'׳]{1,2}[\\s]*[דמק](?![א-ת])|(?<![א-ת])ממד(?![א-ת])""")
-SHARED = re.compile("""ממ[\\s]*["״'׳]{1,2}[\\s]*[מק](?![א-ת])""")  # a shelter of several flats or a floor
-SKIP = ("לבצע", "תכנית", "קירות")  # "build the ממ״ד by the approved plan" is a remark, not a room name
+LABELS = re.compile("""מרחב מוגן|ממ[\\s]*["״'׳]{1,2}[\\s]*[דמק](?![א-ת])|(?<![א-ת])ממ[דמק](?![א-ת])""")
+SHARED = re.compile("""(?<![א-ת])ממ[\\s]*["״'׳]{0,2}[\\s]*[מק](?![א-ת])""")  # a shelter of several flats or a floor
+SKIP = ("לבצע", "תכנית", "קירות", "עבור")  # "build the ממ״ד by the approved plan" is a remark, not a room name
 OPEN_AIR = ("מסתור", "מרפסת", "גינה", "חצר")
 WET = ("רחצה", "אמבט", "מקלחת", "שירות", "שרות", "כביסה", "נוחיות")
 ROOM = (*WET, *OPEN_AIR, "מגורים", "סלון", "מטבח", "אוכל", "שינה", "הורים", "ילדים", "ארונות", "לובי", "מבוא", "מדרגות", "מעלית", "מוגן")
@@ -124,6 +126,34 @@ def hatching(parts, u):
                 out["קווקוו", str(tuple(e.rgb) if e.rgb else e.dxf.color), a].append((x, y, dx, dy, long))
     # rounded: a line lying exactly on a whole cm must not change pixel with the last digit a converter wrote
     return {k: np.array(v).round(6) for k, v in out.items() if len(v) >= 40}
+
+
+def contours(parts, u, pen):
+    """Level and upright lines by layer and colour, once for every pen: that pen and all the thicker ones.
+    {key: [(x1, y1, x2, y2)]}, y down. A room whose walls have no fill is a box of such lines, in the thickest pens."""
+    out = defaultdict(list)
+    for e in parts["LINE"] + parts["LWPOLYLINE"]:
+        if e.dxf.layer.startswith("OMER"):
+            continue
+        if e.dxftype() == "LINE":
+            p = [e.dxf.start, e.dxf.end]
+        else:
+            p = list(e.vertices_in_wcs())
+            p += p[:1] if e.closed else []
+        s = [(a[0] * u, -a[1] * u, b[0] * u, -b[1] * u) for a, b in zip(p, p[1:])]
+        s = [v for v in s if min(abs(v[2] - v[0]), abs(v[3] - v[1])) < 0.5 and max(abs(v[2] - v[0]), abs(v[3] - v[1])) >= 5]
+        if s:
+            key = "קו", f"{e.dxf.layer} {tuple(e.rgb) if e.rgb else e.dxf.color}", pen.get(e.dxf.handle, e.dxf.get("lineweight", 0))
+            out[key] += s
+    for (layer, colour), v in fills(parts, u).items():  # a plotter may save a thick line as a thin filled bar
+        for rings in v:
+            lo, hi = rings[0].min(0), rings[0].max(0)
+            thin, long = sorted(hi - lo)
+            if len(rings) == 1 and thin <= 4 and long >= 30 and not pale((layer, colour)):
+                mid, flat = (lo + hi) / 2, hi[0] - lo[0] > hi[1] - lo[1]
+                out["קו", f"{layer} {colour}", 0].append((lo[0], mid[1], hi[0], mid[1]) if flat else (mid[0], lo[1], mid[0], hi[1]))
+    one = {k: np.array(v, float).round(6) for k, v in out.items()}
+    return {k: np.vstack([v for q, v in one.items() if q[1] == k[1] and q[2] >= k[2]]) for k in one}
 
 
 def outline(e, u):
@@ -315,6 +345,45 @@ def box(m, look, sx, sy):
     if not all(thick.values()) or sorted(thick.values())[1] < MIN_WALL:  # a floor or a background fill, not walls
         return None, "לא נמצאו קירות מלאים"
     return (f, thick), ""
+
+
+def slant(look, sx, sy):
+    """The one wall around a point that stands at an angle of 2 to 20 degrees: (wall, cm it moves away per cm along it), or None."""
+    best = None
+    for w in "NSWE":
+        d = (look[w][sy, sx - 150:sx + 150] if w in "NS" else look[w][sy - 150:sy + 150, sx]).astype(float)
+        t = np.arange(len(d)) - 150
+        t, d = t[d < 600], d[d < 600]
+        if len(d) < 90:
+            continue
+        count = {b: np.bincount((d - b * t + 200).round().astype(int).clip(0)).max() for b in (i / 200 for i in range(-70, 71))}
+        b = max(count, key=count.get)
+        if abs(b) >= 0.035 and count[b] >= 90 and count[b] > 2 * count[0.0] and (best is None or count[b] > best[0]):
+            best = (count[b], w, b)
+    return best and best[1:]
+
+
+def upright(m, wall, b, sx, sy, at):
+    """The plan with that wall turned straight: every row (or column) on its side of the point slides until the wall stands
+    where it is at `at`. The rest of the plan does not move."""
+    q = m.T if wall in "NS" else m
+    s = sx if wall in "WE" else sy
+    out, back = q.copy(), wall in "NW"
+    for i in range(q.shape[0]):
+        by = round(b * (i - at))  # how much further the wall is here
+        if not by:
+            continue
+        side = q[i, :s][::-1] if back else q[i, s:]
+        moved = np.zeros_like(side)
+        if by > 0:
+            moved[:-by] = side[by:]
+        else:
+            moved[-by:] = side[:by]
+        if back:
+            out[i, :s] = moved[::-1]
+        else:
+            out[i, s:] = moved
+    return out.T if wall in "NS" else out
 
 
 def span(f, w):
@@ -531,6 +600,23 @@ def by_label(shapes, lines, words, dims, seed):
                     r = describe(k, m, every, found, words, dims, x0, y0)
                     if not r["check"] and min(closed(m, found[0])) > 0.4:
                         return {"by": "label", **r}
+        for k, m in layers.items():  # or one of its walls stands at an angle
+            lean = slant(looks[k], REACH, REACH)
+            at = REACH
+            for turn in range(2 if lean else 0):  # the second time from the narrow end: no place is offered beyond the wall
+                wall, b = lean
+                flat = upright(m, wall, b, REACH, REACH, at)
+                found, _ = box(flat, rays(flat, MIN_WALL), REACH, REACH)
+                if not found:
+                    break
+                lo, hi = span(found[0], wall)
+                at = lo if b > 0 else hi
+            if lean and found:
+                r = describe(k, flat, upright(every, wall, b, REACH, REACH, at), found, words, dims, x0, y0)
+                if min(closed(flat, found[0])) > 0.4:
+                    r["walls"][wall]["slant"] = True
+                    r["check"].append(f"קיר {wall} אלכסוני: המידות לפי הצד הצר של החדר")
+                    return {"by": "label", **r}
         return {"found": False, "why": why}
     # the wall core and its cladding are often two layers: take the one that gives a whole ממ״ד, then the cleanest
     seen = [(cover, describe(k, m, every, found, words, dims, x0, y0)) for cover, k, m, found in fits]
@@ -538,6 +624,100 @@ def by_label(shapes, lines, words, dims, seed):
     if best.get("notch"):
         best["check"].append("חדר בצורת L: לאשר את הפינה החסרה")
     return {"by": "label", **best}
+
+
+def drawn(lines, x0, y0, n, least=0):
+    """Level and upright lines on a 1 cm raster: (the level ones, the upright ones)."""
+    a, b = np.minimum(lines[:, :2], lines[:, 2:]) - (x0, y0), np.maximum(lines[:, :2], lines[:, 2:]) - (x0, y0)
+    ok = (b > 0).all(1) & (a < n).all(1) & ((b - a).max(1) >= least)
+    a, b = np.floor(a[ok]).astype(int).clip(0), np.floor(b[ok]).astype(int).clip(None, n - 1)
+    level, up = np.zeros((n, n), bool), np.zeros((n, n), bool)
+    for (xa, ya), (xb, yb) in zip(a.tolist(), b.tolist()):
+        (level if xb - xa > yb - ya else up)[ya:yb + 1, xa:xb + 1] = True
+    return level, up
+
+
+def by_lines(lined, hatched, words, dims, seed):
+    """A room whose walls have no fill: the box of the inner faces around the label, in the thickest pens that give one.
+    A wall is as thick as the next line behind its face; an opening is where the face is broken."""
+    x0, y0, n = round(seed[0]) - REACH, round(seed[1]) - REACH, 2 * REACH
+    every = np.zeros((n, n), bool)
+    for _, m in masks({}, hatched, x0, y0, n, n):
+        every |= m
+    back = [np.zeros((n, n), bool), np.zeros((n, n), bool)]
+    thinnest = {k[1]: k for k in sorted(lined, key=lambda k: -k[2])}  # its lines include those of the thicker pens
+    for k in thinnest.values():
+        for q, m in zip(back, drawn(lined[k], x0, y0, n, 30)):
+            q |= m
+    back = [q | every for q in back]
+    best = None
+    for key in sorted(lined, key=lambda k: -k[2]):
+        level, up = drawn(lined[key], x0, y0, n, 30)
+        if level.sum() < 300 or up.sum() < 300:
+            continue
+        look = {"N": ahead(level, 0, True), "S": ahead(level, 0, False), "W": ahead(up, 1, True), "E": ahead(up, 1, False)}
+        for dx, dy in ((0, 0), (0, -60), (0, 60), (-60, 0), (60, 0)):
+            f = {"N": REACH + dy, "S": REACH + dy + 1, "W": REACH + dx, "E": REACH + dx + 1}
+            wide = {w: 60 for w in "NSWE"}
+            for _ in range(4):  # each side: the line that closes most of it, seen from the middle
+                for w in "NSWE":
+                    lo, hi = (max(0, f["W"] - wide["W"]), f["E"] + wide["E"]) if w in "NS" else (max(0, f["N"] - wide["N"]), f["S"] + wide["S"])
+                    d = look[w][REACH + dy, lo:hi] if w in "NS" else look[w][lo:hi, REACH + dx]
+                    d = d[(d > 60) & (d < 600)]
+                    if len(d) < 40:
+                        break
+                    at = int(np.bincount(d).argmax())
+                    f[w] = {"N": REACH + dy - at + 1, "S": REACH + dy + at, "W": REACH + dx - at + 1, "E": REACH + dx + at}[w]
+                    wide[w] = 0
+                else:
+                    continue
+                break
+            else:
+                if not all(200 <= v <= 700 for v in (f["E"] - f["W"], f["S"] - f["N"])) or (f["E"] - f["W"]) * (f["S"] - f["N"]) > 300_000:
+                    continue
+                # the inner face of a wall ends at the corner; a dimension line or a table's line goes on
+                goes_on = 0
+                for w in "NESW":
+                    lo, hi = span(f, w)
+                    past = view(level if w in "NS" else up, w, f[w], max(0, lo - 20), hi + 20)[:, :3].any(1)
+                    goes_on += past[:15].mean() > 0.9 or past[-15:].mean() > 0.9
+                if goes_on > 1:
+                    continue
+                faces = {w: close(view(level if w in "NS" else up, w, f[w], *span(f, w))[:, :3].any(1)[None], 3, 1)[0] for w in "NESW"}
+                cut = None  # a corner cut at an angle: both its walls stop short of it
+                for corner in ("NW", "NE", "SW", "SE"):
+                    a, b = faces[corner[0]], faces[corner[1]]
+                    a, b = a if corner[1] == "W" else a[::-1], b if corner[0] == "N" else b[::-1]  # both from the corner on
+                    if a.any() and b.any() and 25 <= a.argmax() <= 160 and 25 <= b.argmax() <= 160 and cut is None:
+                        cut = corner, int(a.argmax()), int(b.argmax())
+                        a[:cut[1]] = b[:cut[2]] = True
+                if min(v.mean() for v in faces.values()) < 0.4 or sum(v.mean() for v in faces.values()) < 2.8:
+                    continue
+                m, thick = np.zeros((n, n), bool), {}
+                for w, face in faces.items():
+                    lo, hi = span(f, w)
+                    behind = view(back[0 if w in "NS" else 1], w, f[w], lo, hi)[:, 15:LINED_WALL]
+                    near = np.bincount((behind.argmax(1) + 15)[face & behind.any(1)], minlength=1)
+                    thick[w] = int(near.argmax()) if near.max() >= 0.3 * face.sum() else USUAL_WALL
+                    view(m, w, f[w], lo, hi)[:, :thick[w]] = face[:, None]
+                r = describe(key, m, every, (f, thick), words, dims, x0, y0)
+                if any(c.startswith("רוחב דלת") for c in r["check"]) or not any(v["openings"] for v in r["walls"].values()):
+                    continue
+                r["check"].append("הקירות מצוירים בלי מילוי: לאשר את המידות והפתחים")
+                if cut:
+                    r["notch"] = {"corner": cut[0], "w": cut[1], "d": cut[2], "cut": True}
+                    for w, v in r["walls"].items():
+                        if w in cut[0]:
+                            size, first = span(f, w)[1] - span(f, w)[0], "W" in cut[0] if w in "NS" else "N" in cut[0]
+                            a, b = (cut[1 if w in "NS" else 2], size) if first else (0, size - cut[1 if w in "NS" else 2])
+                            v["ext"] = [[max(p, a), min(q, b)] for p, q in v["ext"] if min(q, b) - max(p, a) >= 20]
+                    r["check"].append("פינה חתוכה באלכסון: לאשר את הפינה החסרה")
+                if best is None or len(r["check"]) - bool(cut) < best[0]:
+                    best = len(r["check"]) - bool(cut), r
+                break
+        if best and best[0] == 1:
+            break
+    return best and {"found": True, "label": [round(seed[0]), round(seed[1])], "by": "label", **best[1]}
 
 
 def by_shape(shapes, lines, words, dims):
@@ -555,7 +735,7 @@ def by_shape(shapes, lines, words, dims):
     for key, m in masks(wide, lines, x0, y0, w, h):
         if not pale(key):
             every |= m
-        if m.sum() < 15000:
+        if m.sum() < 15000 or (pale(key) and min(key[1]) >= 240):  # walls may be light grey, but white is paper
             continue
         for thin in (MIN_WALL, CUT_WALL):
             look, seen = rays(m, thin), []
@@ -627,13 +807,16 @@ def two_doors(room, leaves):
 
 def rooms(doc, scale=1.0, suggest=True, parts=None):
     u = UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
-    parts = parts or flatten(doc)
+    parts, lined = parts or flatten(doc), None
     words, shapes, lines, dims, out = texts(parts, u), fills(parts, u), hatching(parts, u), spans(parts, u), []
     shapes = {k: v for k, v in shapes.items() if sum(np.ptp(np.vstack(r), 0).prod() for r in v) > 20000}  # too little to be walls
     for t, x, y, h in words:
         if not labelled(t) or says(t, SKIP) or any(o["found"] and 0 < x - o["x"] < o["w"] and 0 < y - o["y"] < o["d"] for o in out):
             continue
         r = {"label": [round(x), round(y)], **by_label(shapes, lines, words, dims, (x, y))}
+        if suggest and not r["found"] and len(t.strip()) <= 24 and not says(t, ("דלת",)):  # a name without filled walls around it: maybe only lines
+            lined = contours(parts, u, getattr(doc, "pen", {})) if lined is None else lined
+            r = by_lines(lined, lines, words, dims, (x, y)) or r
         if r["found"] and SHARED.search(t) and "דלתות: 0, חלונות: 2" in r["check"]:
             two_doors(r, swings(parts, u))
         if not any(same(o, r) for o in out):

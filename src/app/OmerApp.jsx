@@ -117,7 +117,10 @@ export default class OmerApp extends React.Component {
     };
     window.addEventListener('keydown', this._key);
     const initial = screenFromHash();
-    this.go(initial && !(initial === 'login' && this.state.user) ? initial : this.state.user ? 'projects' : 'login');
+    // a visitor without an account starts at the entry page; whoever already has work here goes straight to it
+    let been = null; try { been = localStorage.getItem('omer-started'); } catch(e) {}
+    const fresh = this.state.user && this.state.user.guest && !been;
+    this.go(initial && !(initial === 'login' && this.state.user) ? initial : this.state.user && !fresh ? 'projects' : 'login');
     this.handlePaymentReturn();
     if(this.state.user) this.loadMine();
   }
@@ -230,7 +233,6 @@ export default class OmerApp extends React.Component {
   go(screen){
     // the checks live beside the drawing now: the old review screen opens them there
     if(screen === 'review') { this.setState({side:'checks', resultHidden:false}); screen = 'canvas'; }
-    if(screen === 'login' && this.state.user && this.state.user.guest) screen = 'projects'; // no sign-in screen for now
     // without signing in only the sign-in screens open; the one asked for opens after it
     if(!OPEN.includes(screen) && !session.token()) { this._next = screen; screen = 'login'; }
     if(this._fresh && !OPEN.includes(screen)) { location.hash = '#/'+screen; location.reload(); return; } // another customer worked in this page before
@@ -1054,7 +1056,7 @@ export default class OmerApp extends React.Component {
       return {isGroup:true, title:b.title, hint:b.hint || '', blocks:viewBlocks(b.blocks, sec)};
     });
     const rawBlocks = sec => sec === 'char' ? flow.charBlocks(S.q) : sec === 'hvac' ? flow.hvacBlocks(S.q) : sec === 'pros' ? flow.prosBlocks()
-      : sec === 'intro' ? flow.introBlocks() : sec === 'sup' ? (S.q.sup === 'יש' ? flow.supBlocks() : null)
+      : sec === 'intro' ? flow.introBlocks().filter(b => !(this.state.user && this.state.user.guest && b.kind === 'text')) : sec === 'sup' ? (S.q.sup === 'יש' ? flow.supBlocks() : null)
       : sec.startsWith('b:') ? flow.buildBlocks(sec.slice(2), S.q, S.f) : null;
     const blockFields = list => list.flatMap(b => b.isFields ? b.fields : b.isGroup ? blockFields(b.blocks) : []);
     const buildSecs = flow.buildSteps(S.q);
@@ -1488,7 +1490,7 @@ export default class OmerApp extends React.Component {
         })()},
       brandA:S.vBrand === 'a', brandB:S.vBrand === 'b',
       goSignup:e => { if(e) e.preventDefault(); this.go('signup'); },
-      goWizard:() => this.go('wizard'), goPlans:() => this.go('plans'),
+      goWizard:() => this.go('wizard'), start:() => { try { localStorage.setItem('omer-started', '1'); } catch(e) {} this.go('wizard'); }, goPlans:() => this.go('plans'),
       goCanvas:() => this.go('canvas'), goReview:() => this.go('review'), goExport:() => this.go('export'),
 
       // signup

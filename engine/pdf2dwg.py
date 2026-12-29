@@ -75,6 +75,32 @@ def comments(page):
     return out, own
 
 
+def meets(a, b):
+    """Two rectangles touch. fitz's own test says no for a level or upright line: its rectangle has no width."""
+    return a.x0 <= b.x1 and b.x0 <= a.x1 and a.y0 <= b.y1 and b.y0 <= a.y1
+
+
+def holds(a, b):
+    return a.x0 <= b.x0 and b.x1 <= a.x1 and a.y0 <= b.y0 and b.y1 <= a.y1
+
+
+def drawings(page):
+    """The page's paths. Some plotters fill a wall by painting a whole rectangle through a hole of the wall's shape:
+    then the hole is the shape, and the rectangle is not on the sheet at all."""
+    holes = []
+    for d in page.get_drawings(extended=True):
+        while holes and holes[-1]["level"] >= d["level"]:
+            holes.pop()
+        if d["type"] in ("clip", "group"):
+            holes.append(d)
+            continue
+        hole = holes[-1] if holes and holes[-1]["type"] == "clip" else None
+        if hole and d["type"] == "f" and len(d["items"]) == 1 and d["items"][0][0] == "re" and hole["items"] \
+                and (d["rect"] + (-0.5, -0.5, 0.5, 0.5)).contains(hole["scissor"]):
+            d = {**d, "items": hole["items"], "rect": hole["scissor"]}
+        yield d
+
+
 def to_dxf(pdf, page_no=0, clip=None, marks=True):
     """The plan as an ezdxf document in cm. `clip` (PDF pt) keeps only that part of the sheet;
     marks=False leaves Oren's annotations out (a clean background for new placements)."""
@@ -110,19 +136,20 @@ def to_dxf(pdf, page_no=0, clip=None, marks=True):
         return len(t) > 5 and (t in said or t[::-1] in said) and any(n.intersects(s["bbox"]) for n in notes)
 
     def in_note(r, d=None):
-        if any(n.contains(r) for n in notes):
+        if any(holds(n, r) for n in notes):
             return True
         mine = [c for c in ((d or {}).get("color"), (d or {}).get("fill")) if c]
-        return any(box.contains(r) and any(max(abs(x - y) for x, y in zip(m, c)) < 0.02 for m in mine for c in cols)
+        return any(holds(box, r) and any(max(abs(x - y) for x, y in zip(m, c)) < 0.02 for m in mine for c in cols)
                    for box, cols in flat)
     for name, c in [("PLAN", None), ("PLAN-FILL", None), ("PLAN-TEXT", None), *(SIGN_LAYERS.items() if marks else [])]:
         lay = doc.layers.add(name, color=7)
         if c:
             lay.rgb = tuple(round(v * 255) for v in c)
 
+    doc.pen = {}  # {handle: plot width}: kept beside the drawing, which stays in hairlines; rooms.py tells walls by it
     # vector drawing: every path becomes polylines (curves flattened), fills become solid hatches
-    for d in page.get_drawings():
-        if not (d["rect"] * turn).intersects(clip) or in_note(d["rect"], d):  # junk off the sheet / flattened marks
+    for d in drawings(page):
+        if not meets((d["rect"] * turn).normalize(), clip) or in_note(d["rect"], d):  # junk off the sheet / flattened marks
             continue
         loops, cur = [], []
         for it in d["items"]:
@@ -159,7 +186,8 @@ def to_dxf(pdf, page_no=0, clip=None, marks=True):
                     h.paths.add_polyline_path([P(p) for p in lp], is_closed=True)
         if d["type"] in ("s", "fs"):
             for lp in loops:
-                msp.add_lwpolyline([P(p) for p in lp], dxfattribs=attr)
+                e = msp.add_lwpolyline([P(p) for p in lp], dxfattribs=attr)
+                doc.pen[e.dxf.handle] = round(d.get("width") or 0, 2)
 
     # real text (plans exported with TrueType fonts; SHX plans have none)
     for b in page.get_text("dict")["blocks"]:

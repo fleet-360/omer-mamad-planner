@@ -20,7 +20,7 @@ export function fromPlan(id, file, image, plan, img) {
     id, file, img, x0: image.x, y0: image.y, k, h: image.h / k, m: DEMO_K / k, keys: ok.map((r) => r.id), boxes: by(box), name: by(name),
     short: by((r) => (r.by === 'manual' ? '+' : '') + r.id.slice(1)), size: by((r) => Math.round(r.w) + '/' + Math.round(r.d)),
     // concrete face to concrete face: a little more than the net area, so the rule for 12 m² applies slightly early
-    rooms: by((r) => ({ x0: box(r).x, y0: box(r).y, k, w: r.w, d: r.d, area: (r.w * r.d - (r.notch ? r.notch.w * r.notch.d : 0)) / 1e4, kind: r.kind || 'mamad', walls: r.walls, ...(r.notch ? { notch: r.notch } : {}) })),
+    rooms: by((r) => ({ x0: box(r).x, y0: box(r).y, k, w: r.w, d: r.d, area: (r.w * r.d - (r.notch ? r.notch.w * r.notch.d / (r.notch.cut ? 2 : 1) : 0)) / 1e4, kind: r.kind || 'mamad', walls: r.walls, ...(r.notch ? { notch: r.notch } : {}) })),
     marks: ok.map((r) => ({ t: 'sprinkler', apt: r.id, ...middle(r, box(r)) })), // illustration only, as in the demo
   };
 }

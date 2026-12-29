@@ -219,6 +219,14 @@ console.log('rules ok');
   assert.ok(proposeOmer(D)[0].wall === 'S' && on('W', 'wet')[0].wall === 'W' && on('E', 'wet')[0].wall === 'E');
   assert.ok(proposeOmer(D).some(p => p.wall === 'S') && !on('S', 'shelter').some(p => p.wall === 'S'));
 }
+// a corner cut at an angle and a slanted wall: no straight wall to stand on, so nothing is offered there
+{
+  const wall = { openings: [], ext: [] }, R = { x0: 0, y0: 0, k: 1, w: 265, d: 400, area: 10, walls: { N: { openings: [{ type: 'window', from: 46, to: 146 }] }, E: wall, S: wall, W: { openings: [{ type: 'door', from: 315, to: 398, top: 200 }] } } };
+  const C = { ...R, notch: { corner: 'NE', w: 82, d: 144, cut: true } };
+  const spots = proposeOmer(C, { count: 9 });
+  assert.ok(spots.length && !spots.some(p => (p.wall === 'E' && p.s < 144) || (p.wall === 'N' && p.s > 183)));
+  assert.ok(!proposeOmer({ ...R, walls: { ...R.walls, E: { ...wall, slant: true } } }, { count: 9 }).some(p => p.wall === 'E'));
+}
 // the height by the kind of room, and one Omer's own height; the way, the version and the instruction as Oren writes it
 {
   const M = { ...A, kind: 'mamam' }, el = at('omer', 'W', 175);

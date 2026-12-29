@@ -91,6 +91,7 @@ const wallLen = (room, wall) => (wall === 'N' || wall === 'S' ? room.w : room.d)
 // An L-shaped room (room.notch = the missing corner: {corner: 'NW'…, w, d}) has two walls facing the same side.
 // Each part: from a to b along the wall, `deep` cm inside the bounding rectangle. An end is `real` when a wall
 // stands there across it; at the tip of the missing corner the wall just ends.
+// notch.cut = the corner is cut at an angle, and walls[w].slant = that whole wall stands at one: nothing is offered there.
 function parts(room, wall) {
   const len = wallLen(room, wall), n = room.notch;
   if (!n || !n.corner.includes(wall)) return [{ a: 0, b: len, deep: 0, real: [true, true] }];
@@ -231,6 +232,7 @@ function problems(room, el, others, ceiling) {
   const out = [], part = partAt(room, el.wall, el.s), w = room.walls[el.wall], h = heightOf(el.t, ceiling, room, el.drop), name = NAME[el.t], K = rulesFor(room);
   const add = (rule, level, text) => out.push({ rule, level, text });
 
+  if (w.slant || (part.deep && room.notch.cut)) add('corner', 0, `${name}: על קיר אלכסוני, המרחקים לא נבדקו`);
   if (h < (K.minHeight[el.t] || 0)) add('height', -1, `${name}: גובה ${r(h)} ס״מ, נדרש לפחות ${K.minHeight[el.t]}`);
   if (el.t === 'vent_in' && h > K.ventInMaxHeight) add('height', -1, `${name}: גובה ${r(h)} ס״מ, מותר עד ${K.ventInMaxHeight}`);
 

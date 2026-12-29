@@ -18,7 +18,7 @@ import fitz
 from ezdxf import bbox
 from ezdxf.addons.drawing import Frontend, RenderContext, layout
 from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration
-from ezdxf.addons.drawing.pymupdf import PyMuPdfBackend
+from ezdxf.addons.drawing.pymupdf import PyMuPdfBackend, PyMuPdfRenderBackend
 
 FONTS = fitz.Archive(str(Path(__file__).parent / "_data" / "fonts"))
 CSS = """
@@ -79,6 +79,41 @@ def _quiet(entity, properties):
     properties.color = colour
 
 
+class _Pile:
+    """The page's content in pieces. PyMuPDF adds every line to one growing text, which takes minutes on a full plan."""
+    def __init__(self, first=""):
+        self.parts = [first]
+
+    def __iadd__(self, text):
+        self.parts.append(text)
+        return self
+
+    def encode(self):
+        return "".join(self.parts).encode()
+
+
+class _Page(PyMuPdfRenderBackend):
+    def finish_line(self, shape, properties, close):
+        self._pile(shape)
+        super().finish_line(shape, properties, close)
+
+    def finish_filling(self, shape, properties):
+        self._pile(shape)
+        super().finish_filling(shape, properties)
+
+    @staticmethod
+    def _pile(shape):
+        if isinstance(shape.totalcont, str):
+            shape.totalcont = _Pile(shape.totalcont)
+
+
+class PdfBackend(PyMuPdfBackend):
+    """ezdxf's PDF drawing, the same page, quick with tens of thousands of lines."""
+    @staticmethod
+    def make_backend(page, settings):
+        return _Page(page, settings)
+
+
 def _render(doc, box=None, config=None, quiet=False):
     """The whole drawing as one vector PDF page at 1:50, and the mapping drawing units -> its points.
     Two marks just outside the drawing fix the page's extents, so the mapping is exact. box = the extents to use."""
@@ -93,7 +128,7 @@ def _render(doc, box=None, config=None, quiet=False):
         x0, y0, x1, y1 = ext.extmin.x - pad, ext.extmin.y - pad, ext.extmax.x + pad, ext.extmax.y + pad
     marks = [msp.add_point((x0, y0), dxfattribs={"color": 7}), msp.add_point((x1, y1), dxfattribs={"color": 7})]
     marks += [msp.add_line((x0, y0), (x0 + 1e-3, y0), dxfattribs={"color": 7}), msp.add_line((x1, y1), (x1 - 1e-3, y1), dxfattribs={"color": 7})]
-    backend = PyMuPdfBackend()
+    backend = PdfBackend()
     config = config or Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR)
     front = Frontend(RenderContext(doc), backend, config=config)
     if quiet:
