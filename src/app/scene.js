@@ -98,10 +98,10 @@ export function nearestRoom(scene, x, y) {
 }
 
 /** The zoom and pan that bring `keys` to the middle of a view of W × H pixels. sheetW = the sheet's width at zoom 1. */
-export function focusOn(scene, keys, { W, H, sheetW, left = 0, max = 3, around = 130 }) {
+export function focusOn(scene, keys, { W, H, sheetW, left = 0, right = 0, max = 3, around = 130 }) {
   const b = keys.map((k) => scene.boxes[k]), u = sheetW / 1000;
   const x0 = Math.min(...b.map((r) => r.x)), y0 = Math.min(...b.map((r) => r.y)), x1 = Math.max(...b.map((r) => r.x + r.w)), y1 = Math.max(...b.map((r) => r.y + r.h));
-  const air = around * scene.m, z = Math.min((W - left) / ((x1 - x0 + 2 * air) * u), H / ((y1 - y0 + 2 * air) * u));
+  const air = around * scene.m, z = Math.min((W - left - right) / ((x1 - x0 + 2 * air) * u), H / ((y1 - y0 + 2 * air) * u));
   const zoom = Math.max(0.5, Math.min(max / scene.m, z));
-  return { zoom, pan: { x: left / 2 - ((x0 + x1) / 2 - 500) * u * zoom, y: -((y0 + y1) / 2 - scene.h / 2) * u * zoom } };
+  return { zoom, pan: { x: (left - right) / 2 - ((x0 + x1) / 2 - 500) * u * zoom, y: -((y0 + y1) / 2 - scene.h / 2) * u * zoom } };
 }

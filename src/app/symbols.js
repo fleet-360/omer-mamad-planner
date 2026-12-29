@@ -71,9 +71,9 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
     dim = { x1: a[0], y1: a[1], x2: b[0], y2: b[1], tx: (a[0] + b[0]) / 2 + V[0] * 7 / k, ty: (a[1] + b[1]) / 2 + V[1] * 7 / k, text: String(m.cm), vertical: U[0] === 0,
       ext: [[m.ref.x, m.ref.y, a[0] + V[0] * 5 / k, a[1] + V[1] * 5 / k], [m.at.x, m.at.y, b[0] + V[0] * 5 / k, b[1] + V[1] * 5 / k]] };
   }
-  const reach = el.t === 'omer' ? UNIT + 8 : el.t === 'ac8' ? 48 : 16;
+  const reach = el.t === 'ac8' ? 48 : 16;
   return { x: base.x, y: base.y, wall: n.wall, onWall, shapes, note: { x: lx, y: ly, lines }, leader: [base.x, base.y, lx, ly], dim, m,
-    hit: el.t === 'sprinkler' ? box(-18, 18, -18, 18) : box(-reach, reach, -thick - 10, el.t === 'omer' ? DEPTH + 12 : 34) };
+    hit: el.t === 'sprinkler' ? box(-18, 18, -18, 18) : el.t === 'omer' ? box(Math.min(omerBody(room, n)[0] - n.s, -SLEEVE.omer / 2) - 7, Math.max(omerBody(room, n)[1] - n.s, SLEEVE.omer / 2) + 7, -thick - 8, DEPTH + 8) : box(-reach, reach, -thick - 10, 34) };
 }
 
 /** SVG path data for a list of points, closed or open. */

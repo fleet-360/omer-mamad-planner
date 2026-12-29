@@ -15,12 +15,12 @@ import { WheelDiv } from '../ui/WheelDiv.jsx';
 
 /** Something open, told at first sight: orange = to be checked, red = it blocks the files. A click leads to where it is dealt with. */
 function Alert({ c, where }) {
-  const color = c.block ? '#C2255C' : '#D9480F', Tag = c.show ? 'button' : 'div';
+  const color = c.todo ? '#4C6EF5' : c.block ? '#C2255C' : '#D9480F', Tag = c.show ? 'button' : 'div';
   return (
-    <Tag data-alert={c.block ? 'block' : 'warn'} onClick={c.show} style={sx("display:flex;gap:9px;align-items:flex-start;width:100%;text-align:start;font-family:inherit;padding:9px 11px;border:1.5px solid " + color + ";background:" + (c.block ? '#FFF0F4' : '#FFF1E6') + ";color:#1A1A17;" + (c.show ? "cursor:pointer" : ""))}>
-      <span aria-hidden="true" style={sx("flex:none;width:22px;height:22px;border-radius:50%;background:" + color + ";color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700")}>{c.block ? '×' : '!'}</span>
+    <Tag data-alert={c.todo ? 'todo' : c.block ? 'block' : 'warn'} onClick={c.show} style={sx("display:flex;gap:9px;align-items:flex-start;width:100%;text-align:start;font-family:inherit;padding:9px 11px;border:1.5px solid " + color + ";background:" + (c.todo ? '#F7F8FF' : c.block ? '#FFF0F4' : '#FFF1E6') + ";color:#1A1A17;" + (c.show ? "cursor:pointer" : ""))}>
+      <span aria-hidden="true" style={sx("flex:none;width:22px;height:22px;border-radius:50%;background:" + color + ";color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700")}>{c.todo ? '+' : c.block ? '×' : '!'}</span>
       <span style={sx("flex:1;min-width:0")}>
-        <span style={sx("display:block;font-size:13px;font-weight:700;line-height:1.4;color:" + color)}>{tx((c.block ? 'חוסם: ' : 'לבדיקה: ') + c.title)}</span>
+        <span style={sx("display:block;font-size:13px;font-weight:700;line-height:1.4;color:" + color)}>{tx(c.todo ? 'נותר להציב' : (c.block ? 'חוסם: ' : 'לבדיקה: ') + c.title)}</span>
         <span style={sx("display:block;font-size:12px;line-height:1.5")}>{where ? tx(where + ' · ') : ''}{tx(c.text)}</span>
       </span>
     </Tag>
@@ -98,6 +98,17 @@ export default function Canvas({ v }) {
               <button data-show-all onPointerDown={e => e.stopPropagation()} onClick={v.only.back} title="Esc"
                 style={sx("position:absolute;top:12px;left:12px;z-index:30;height:34px;padding:0 14px;border:1px solid #4C6EF5;background:#fff;color:#1A1A17;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(26,26,23,.14)")}>{tx('חזרה לכל הממ״דים')}</button>
             ) : null}
+            {v.dropMiss ? (
+              <div data-drop-miss role="status" onPointerDown={e => e.stopPropagation()}
+                style={sx("position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:32;background:#fff;border:1.5px solid #D9480F;box-shadow:0 6px 20px rgba(0,0,0,.14);padding:10px 14px;display:flex;gap:14px;align-items:center;white-space:nowrap")}>
+                <div>
+                  <div style={sx("font-size:13px;font-weight:700;color:#D9480F")}>{tx(v.dropMiss.text)}</div>
+                  <div style={sx("font-size:12px;margin-top:2px")}>{tx(v.dropMiss.why)}</div>
+                </div>
+                <button onClick={v.dropMiss.show} style={sx("height:34px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer")}>{tx(v.dropMiss.label)}</button>
+                <button onClick={v.dropMiss.close} aria-label="סגור" style={sx("border:none;background:none;cursor:pointer;font-size:16px;color:#6B6A63;line-height:1;padding:0 2px")}>×</button>
+              </div>
+            ) : null}
             {v.measureHint ? <div data-measure-hint style={sx("position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:30;background:#1A1A17;color:#fff;font-size:12px;padding:6px 12px;pointer-events:none;white-space:nowrap")}>{v.measureHint}</div> : null}
             {" "}
             <div style={sx("position:absolute;inset:0;background-image:linear-gradient(#EAE8E1 1px,transparent 1px),linear-gradient(90deg,#EAE8E1 1px,transparent 1px);background-size:24px 24px;opacity:.55")} />
@@ -132,15 +143,19 @@ export default function Canvas({ v }) {
                     <text x={o.label.x} y={o.label.y} dy=".35em" fontSize={o.fs} fontWeight="600" textAnchor="middle" fill="#fff" fontFamily="Rubik" pointerEvents="none">{o.label.num}</text>
                   </g>
                 ))}
+                {(v.roomFrames || []).map((r) => <rect key={'fr' + r.key} data-room-frame={r.key} x={r.x} y={r.y} width={r.w} height={r.h} pointerEvents="none"
+                  fill={recolor('#4C6EF5')} fillOpacity={r.on ? 0 : r.carry ? .12 : .04} stroke={recolor('#4C6EF5')} strokeWidth={v.litSw * (r.carry ? 1.5 : 1)} />)}
                 {(v.dragZones || []).map((z, i) => (
                   <line key={'z' + i} x1={z.x1} y1={z.y1} x2={z.x2} y2={z.y2} stroke={z.color} strokeOpacity=".6" strokeWidth={v.zoneSw} strokeLinecap="butt"><title>{z.why}</title></line>
                 ))}
+                {/* the lines to the names first, so that none runs over a name */}
+                {(v.markers || []).map((m) => m.note ? <line key={'l' + m.id} data-leader x1={m.note.leader[0]} y1={m.note.leader[1]} x2={m.note.leader[2]} y2={m.note.leader[3]} stroke={m.stroke} strokeWidth={m.sw * 0.9} pointerEvents="none" /> : null)}
                 {(v.markers || []).map((m) => (
                   <g key={m.id} onPointerDown={m.down} onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ cursor: 'grab', pointerEvents: 'auto', touchAction: 'none' }}>
                     <title>גרור להזזה · לחיצה לפרטים</title>
-                    <path data-el={m.id} d={m.hit} fill={m.focus ? 'rgba(76,110,245,.08)' : 'transparent'} pointerEvents="all" />
+                    <path data-el={m.id} d={m.hit} fill={m.focus && !m.selected ? 'rgba(76,110,245,.08)' : 'transparent'} pointerEvents="all" />
                     {m.current ? <path key={m.current} d={m.hit} fill="rgba(232,89,12,.12)" stroke="#E8590C" strokeWidth={m.sw * 3.2} style={{ animation: 'issueBlink .55s ease-in-out 4 alternate', transformBox: 'fill-box' }} data-current-el pointerEvents="none" /> : null}
-                    {m.selected ? <path d={m.hit} fill="none" stroke="#4C6EF5" strokeWidth={m.sw * 1.6} strokeDasharray={`${4 * m.sw} ${2.5 * m.sw}`} /> : null}
+                    {m.selected ? <path d={m.hit} fill="none" stroke={m.stroke} strokeOpacity=".55" strokeWidth={m.sw * 0.7} strokeDasharray={`${2.5 * m.sw} ${2 * m.sw}`} /> : null}
                     {m.level < 1 ? <path d={m.hit} fill="none" stroke={m.stroke} strokeWidth={m.sw * 1.2} strokeDasharray={`${3 * m.sw} ${2 * m.sw}`} /> : null}
                     {m.bold ? m.shapes.map((s, j) => s.circle ? null : <path key={'h' + j} d={s.d} fill="none" stroke="#fff" strokeWidth={m.sw * 3.4} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />) : null}
                     {m.shapes.map((s, j) => s.circle
@@ -158,9 +173,8 @@ export default function Canvas({ v }) {
                     ) : null}
                     {m.note ? (
                       <g pointerEvents="none">
-                        <line x1={m.note.leader[0]} y1={m.note.leader[1]} x2={m.note.leader[2]} y2={m.note.leader[3]} stroke={m.stroke} strokeWidth={m.sw * 0.9} />
                         <circle cx={m.note.leader[0]} cy={m.note.leader[1]} r={m.sw * 1.8} fill={m.stroke} />
-                        {m.note.box ? <rect x={m.note.box.x} y={m.note.box.y} width={m.note.box.w} height={m.note.box.h} rx={m.fs * 0.25} fill={m.note.issue ? m.stroke : '#fff'} fillOpacity={m.note.issue ? 1 : 0.95} stroke={m.stroke} strokeWidth={m.sw * 0.6} /> : null}
+                        {m.note.box ? <rect x={m.note.box.x} y={m.note.box.y} width={m.note.box.w} height={m.note.box.h} rx={m.fs * 0.25} fill={m.note.issue ? m.stroke : '#fff'} fillOpacity={1} stroke={m.stroke} strokeWidth={m.sw * 0.6} /> : null}
                         <text x={m.note.x} y={m.note.y} fontSize={m.fs} textAnchor="middle" fontFamily="Rubik" direction="rtl" stroke={m.note.box ? 'none' : '#fff'} strokeWidth={m.sw * 2.6} paintOrder="stroke">
                           {m.note.lines.map((l, j) => <tspan key={j} x={m.note.x} dy={j ? m.fs * 1.25 : m.fs * 0.35} fill={m.note.issue ? '#fff' : j ? '#4A4943' : '#1A1A17'} fontWeight={!j || (m.note.issue && j >= m.note.from) ? 600 : 400}>{l}</tspan>)}
                         </text>
@@ -386,7 +400,7 @@ export default function Canvas({ v }) {
                     {v.autoLabel}
                   </button>
                   <div style={sx("display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:#8C8A82")}>
-                    <span style={sx("flex:1;height:1px;background:#EDEBE4")} />או גרירת רכיב רכיב לשרטוט<span style={sx("flex:1;height:1px;background:#EDEBE4")} />
+                    <span style={sx("flex:1;height:1px;background:#EDEBE4")} />או גרירת רכיב אל ממ״ד בשרטוט<span style={sx("flex:1;height:1px;background:#EDEBE4")} />
                   </div>
                 </div>
                 <div style={sx("padding:10px;display:flex;flex-direction:column;gap:6px")}>
