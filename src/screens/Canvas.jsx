@@ -229,6 +229,24 @@ export default function Canvas({ v }) {
                 ) : (
                   <div style={sx("padding:10px 14px;border-bottom:1px solid #EDEBE4;font-size:11.5px;color:#8C8A82")}>אפשר לגרור את הרכיב למיקום אחר.</div>
                 )}
+                {v.selCard.omer ? (
+                  <div data-sel-omer style={sx("padding:12px 14px;border-bottom:1px solid #EDEBE4;display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;font-size:12px")}>
+                    <label htmlFor="omer-drop" style={sx("font-weight:600")}>מתחת לתקרה (ס״מ)</label>
+                    <input id="omer-drop" key={v.selCard.id + ':' + v.selCard.omer.drop} data-omer-drop type="number" min={v.selCard.omer.limits[0]} max={v.selCard.omer.limits[1]} step="1" defaultValue={v.selCard.omer.drop} title={tx('הרגיל:') + ' ' + v.selCard.omer.usual}
+                      onKeyDown={e => { if(e.key === 'Enter') e.currentTarget.blur(); }}
+                      onBlur={e => { const n = Number(e.currentTarget.value); if(n !== v.selCard.omer.drop) v.selCard.omer.set({drop:n === v.selCard.omer.usual ? 0 : n}); }}
+                      style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;padding:0 8px;font-family:'IBM Plex Mono',monospace;font-size:13px;text-align:center")} />
+                    <label htmlFor="omer-route" style={sx("font-weight:600")}>צנרת הגז</label>
+                    <select id="omer-route" data-omer-way value={v.selCard.omer.route} onChange={e => v.selCard.omer.set({route:e.target.value || undefined})} style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;background:#fff;font-family:inherit;font-size:12px")}>
+                      {v.selCard.omer.routes.map(([k, t]) => <option key={k} value={k}>{tx(t)}</option>)}
+                    </select>
+                    <label htmlFor="omer-dev" title="כיוון יציאת הצנרת, במבט מבחוץ אל הממ״ד" style={sx("font-weight:600")}>סוג ההתקן</label>
+                    <select id="omer-dev" data-omer-dev value={v.selCard.omer.dev} onChange={e => v.selCard.omer.set({dev:e.target.value || undefined})} style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;background:#fff;font-family:inherit;font-size:12px")}>
+                      {v.selCard.omer.devs.map(([k, t]) => <option key={k} value={k}>{tx(t)}</option>)}
+                    </select>
+                    <div style={sx("grid-column:1 / -1;font-size:11px;color:#8C8A82;line-height:1.45")}>L / R: הצד שאליו יוצאת הצנרת, במבט מבחוץ אל הממ״ד</div>
+                  </div>
+                ) : null}
                 {v.selCard.msg ? <div style={sx("padding:8px 14px;font-size:12px;color:#C92A2A;border-bottom:1px solid #EDEBE4")}>{v.selCard.msg}</div> : null}
                 {v.selCard.wallMark ? (
                   <div style={sx("padding:10px 14px 0")}>

@@ -642,7 +642,8 @@ DWG בלבד · אפשר כמה קבצים יחד · קנה מידה 1:100 או 
 מיקום ידני	Placed by hand	Placé à la main
 עם אזהרה	With a warning	Avec avertissement
 מול קיר ניצב	Facing a perpendicular wall	Face à un mur perpendiculaire
-115 ס״מ מהפינה	115 cm from the corner	115 cm de l’angle
+1.15 מ׳ מהפינה	1.15 m from the corner	1,15 m de l’angle
+1.30 מ׳ מהפינה	1.30 m from the corner	1,30 m de l’angle
 צד ימין	right side	côté droit
 צד שמאל	left side	côté gauche
 צד עליון	top side	côté haut
@@ -997,3 +998,32 @@ DWG, DXF או PDF וקטורי. המערכת מזהה את הממ״דים והא
 סעיפים	sections	articles
 פרק	chapter	chapitre
 הערות	notes	remarques
+מתחת לתקרה (ס״מ)	Below the ceiling (cm)	Sous le plafond (cm)
+הרגיל:	Usual:	Habituel :
+צנרת הגז	Gas pipes	Conduites de gaz
+סוג ההתקן	Device version	Version du dispositif
+טרם נקבע	Not decided yet	Pas encore choisi
+הצעה: S	Suggested: S	Proposé : S
+הצעה:	Suggested:	Proposé :
+שמאלה	Left	À gauche
+ימינה	Right	À droite
+סטנדרטי, כלפי מטה	Standard, downwards	Standard, vers le bas
+L / R: הצד שאליו יוצאת הצנרת, במבט מבחוץ אל הממ״ד	L / R: the side the pipes leave to, seen from outside the Mamad	L / R : le côté de sortie des conduites, vu de l’extérieur du Mamad
+כיוון יציאת הצנרת, במבט מבחוץ אל הממ״ד	The side the pipes leave to, seen from outside the Mamad	Côté de sortie des conduites, vu de l’extérieur du Mamad
+תעלה שקועה בקיר	Recessed channel in the wall	Saignée dans le mur
+לכיוון הרצפה	Down to the floor	Vers le sol
+אל המסתור	To the service shaft	Vers la gaine technique
+הולכת צנרת גז אל הנמכת התקרה	Run the gas pipes to the lowered ceiling	Mener les conduites de gaz vers le faux plafond
+הולכת צנרת גז בחריצה בקיר הבלוק הניצב, לפני ביצוע הטיח	Run the gas pipes in a chase in the perpendicular block wall, before plastering	Mener les conduites de gaz dans une saignée du mur en blocs perpendiculaire, avant l’enduit
+הולכת צנרת גז בתעלה שקועה בקיר	Run the gas pipes in a recessed channel in the wall	Mener les conduites de gaz dans une saignée du mur
+הולכת צנרת גז בתעלה שקועה לכיוון הרצפה	Run the gas pipes in a recessed channel down to the floor	Mener les conduites de gaz dans une saignée vers le sol
+הולכת צנרת גז אל המסתור	Run the gas pipes to the service shaft	Mener les conduites de gaz vers la gaine technique
+הולכת צנרת גז בסינר גבס או בתעלה שקועה	Run the gas pipes in a plasterboard apron or a recessed channel	Mener les conduites de gaz dans un coffrage en plâtre ou une saignée
+מעל הדלת	over the door	au-dessus de la porte
+ליד המשקוף השמאלי של הדלת, והמזגן מעל הדלת	by the left jamb of the door, with the AC unit over the door	près du montant gauche de la porte, l’unité au-dessus de la porte
+כ‑1.30 מ׳ מהפינה, כמו ברוב הסימונים של אורן בקיר בלי דלת	about 1.30 m from the corner, as in most of Oren’s marks on a wall without a door	à environ 1,30 m de l’angle, comme sur la plupart des repères d’Oren sur un mur sans porte
+מידות התקן עומר (אורנים) · כ‑90 ס״מ לאורך הקיר	Omer unit dimensions (Oranim) · about 90 cm along the wall	Dimensions de l’unité Omer (Oranim) · environ 90 cm le long du mur
+יחידה לשילוב מזגן בממ״ד, כ‑90 ס״מ לאורך הקיר	Unit for fitting an air conditioner in a Mamad, about 90 cm along the wall	Unité pour intégrer un climatiseur dans un Mamad, environ 90 cm le long du mur
+לאורך הקיר, מימין לצינור העומר	along the wall, to the right of the Omer pipe	le long du mur, à droite du tuyau Omer
+ממ״ק של	Floor shelter of	Abri d'étage de
+מ״ר: נדרשים 10 מ״ר לפחות	m²: at least 10 m² required	m² : au moins 10 m² requis

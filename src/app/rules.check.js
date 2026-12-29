@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
 import { ROOMS, MARKS } from './catalog.js';
-import { check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, heightOf, productNote, elementProblems, wallZones, rulesFor, SOURCE, omerBody, gasRoute, unblock, ROUTE_NOTE } from './rules.js';
+import { omerNote, deviceOf, check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, heightOf, productNote, elementProblems, wallZones, rulesFor, SOURCE, omerBody, gasRoute, unblock, ROUTE_NOTE } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -174,10 +174,10 @@ console.log('rules ok');
 }
 // the unit is always on the right of its pipe, seen from inside, on every wall; short of room it is cut and warned
 {
-  assert.deepEqual(['N', 'E', 'S', 'W'].map(w => omerBody(A, { wall: w, s: 150 })), [[150, 260], [150, 260], [40, 150], [40, 150]]);
-  assert.deepEqual(omerBody(A, { wall: 'W', s: 60 }), [0, 60]);
+  assert.deepEqual(['N', 'E', 'S', 'W'].map(w => omerBody(A, { wall: w, s: 150 })), [[147, 237], [147, 237], [63, 153], [63, 153]]);
+  assert.deepEqual(omerBody(A, { wall: 'W', s: 60 }), [0, 63]);
   assert.ok(warns([at('omer', 'S', 60)], only).includes('body'));
-  for (const room of [A, ROOMS.B, mirror(A)]) for (const c of proposeOmer(room)) { const [lo, hi] = omerBody(room, c); assert.ok(hi - lo >= 109.5, c.wall + c.s); }
+  for (const room of [A, ROOMS.B, mirror(A)]) for (const c of proposeOmer(room)) { const [lo, hi] = omerBody(room, c); assert.ok(hi - lo >= 89.5, c.wall + c.s); }
 }
 // the gas pipes' way: a lowered ceiling outside when the pipe is over it, else the wall behind, else a cover; always marked as assumed
 {
@@ -199,7 +199,7 @@ console.log('rules ok');
   // a cable passage put by hand in the only clean place of a narrow wall: moving it is the smallest change
   const tight = { ...A, walls: { ...A.walls, W: { ext: [[0, 9999]] }, N: { ext: [[0, 9999]] }, E: { ext: [[0, 9999]] }, S: { openings: [{ type: 'door', from: 290, to: 360, top: 200 }] } } };
   assert.ok(proposeOmer(tight).some(p => !p.warns.length));
-  const hand = [140, 190, 240].map(s => at('cable', 'S', s, tight));
+  const hand = [100, 160, 220].map(s => at('cable', 'S', s, tight));
   assert.ok(!proposeOmer(tight, { fixed: hand }).some(p => !p.warns.length));
   assert.match(unblock(tight, 'omer', { fixed: hand.slice(1, 2), needs: ['cable', 'omer'] }).fix, /מעבר כבילה|^$/);
   // a door in the way: shifted on its wall, and the shift is enough
@@ -211,5 +211,28 @@ console.log('rules ok');
   assert.ok(up > 250 && proposeOmer(usual, { ceiling: up }).some(p => !p.warns.length) && !proposeOmer(usual, { ceiling: up - 5 }).some(p => !p.warns.length));
   const way = /ימינה/.test(f) ? d : -d, moved = { ...door, walls: { ...door.walls, S: { openings: [{ type: 'door', from: 100 + way, to: 170 + way, top: 260 }] } } };
   assert.ok(proposeOmer(moved).some(p => !p.warns.length));
+}
+// a wall with a bathroom behind it goes first, one shared with another ממ״ד is never offered
+{
+  const D = { ...A, walls: { N: { openings: [{ type: 'window', from: 100, to: 200 }] }, S: { openings: [{ type: 'door', from: 150, to: 230, top: 200 }] }, E: {}, W: {} } };
+  const on = (wall, beyond) => proposeOmer({ ...D, walls: { ...D.walls, [wall]: { ...D.walls[wall], beyond } } });
+  assert.ok(proposeOmer(D)[0].wall === 'S' && on('W', 'wet')[0].wall === 'W' && on('E', 'wet')[0].wall === 'E');
+  assert.ok(proposeOmer(D).some(p => p.wall === 'S') && !on('S', 'shelter').some(p => p.wall === 'S'));
+}
+// the height by the kind of room, and one Omer's own height; the way, the version and the instruction as Oren writes it
+{
+  const M = { ...A, kind: 'mamam' }, el = at('omer', 'W', 175);
+  assert.deepEqual([heightOf('omer', 270, A), heightOf('omer', 270, { ...A, kind: 'mamak' }), heightOf('omer', 270, M), heightOf('omer', { cm: 270, low: 250 }, M), heightOf('omer', 270, M, 40)], [232, 225, 225, 205, 230]);
+  assert.deepEqual([measure(A, { ...el, drop: 40 }, 270).below, measure(M, el, 270).below], [40, 45]);
+  assert.equal(gasRoute(A, { ...el, route: 'shaft' }).kind, 'shaft');
+  assert.equal(gasRoute(A, { ...el, route: 'junk' }).kind, 'block');
+  assert.deepEqual([deviceOf(A, el), deviceOf(A, { ...el, route: 'floor' }), deviceOf(A, { ...el, route: 'floor', dev: 'L' })], ['', 'S', 'L']);
+  const note = omerNote(A, { ...el, drop: 40, route: 'lowered', dev: 'R' }, 270).join('\n');
+  assert.ok(/מינוס 40 ס״מ מתחתית התקרה/.test(note) && /אל הנמכת התקרה/.test(note) && !/הצעה/.test(note) && /R \(ימינה, במבט מבחוץ\)/.test(note) && /ניקוז/.test(note), note);
+  assert.ok(omerNote(A, el).some(l => /הצעה/.test(l)), 'a way nobody chose says that it is a proposal');
+  // over the door, the pipe at its left jamb: kept from a ceiling that leaves 25 cm over the door, and never offered as clean below it
+  const D = { ...A, walls: { ...A.walls, W: { ext: [[0, 9999]] }, E: { ext: [[0, 9999]] }, N: { ext: [[0, 9999]] }, S: { openings: [{ type: 'door', from: 150, to: 230, top: 200 }] } } };
+  assert.ok(proposeOmer(D, { ceiling: 270 }).some(p => p.kind === 'over' && p.s === 224 && !p.warns.length));
+  assert.ok(!proposeOmer(D, { ceiling: 250 }).some(p => p.kind === 'over' && !p.warns.length));
 }
 console.log('rules: ok');

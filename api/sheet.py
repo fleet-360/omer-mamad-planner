@@ -245,11 +245,17 @@ def _summary(out, sheet, items, pages, rooms, src=None, at=None):
     listing = "<h2>הממ״דים בגיליון</h2><table><tr><th>ממ״ד</th><th>מידות (ס״מ)</th><th>רכיבים</th><th>גיליון</th></tr>"
     listing += "".join(f"<tr><td>{_esc(r.get('name'))}</td><td class='n'>{_esc(r.get('size') or str(round(r['w'])) + '/' + str(round(r['d'])))}</td><td class='n'>{sum(1 for e in items if e.get('room') == r.get('name'))}</td><td class='n'>{pages.get(r.get('id'), '—')}</td></tr>" for r in rooms)
     listing += "</table>"
-    legend = ("<h2>מקרא</h2><p>שרוול: מלבן לרוחב הקיר, עם ציר הצינור · התקן עומר: מלבן מלא על פני הקיר הפנימיים, 110 × 20 ס״מ · "
+    legend = ("<h2>מקרא</h2><p>שרוול: מלבן לרוחב הקיר, עם ציר הצינור · התקן עומר: מלבן מלא על פני הקיר הפנימיים, 90 × 20 ס״מ · "
               "קו מידה: מהפינה הקרובה למרכז הרכיב, מפני הבטון · H: גובה המרכז מפני הריצוף; בעומר גם המרחק מתחתית התקרה. "
               "רכיב באדום מפר כלל, בכתום לבדיקה.</p>")
     used = _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), listing + legend + _revs(sheet))
     _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "ריכוז ודוח תאימות", n=1, of=max(pages.values(), default=1) + (1 if sheet.get("elev") else 0))
+
+
+def _guide(e):
+    """The installation lines of one element: at most 6 short strings; anything else is dropped."""
+    lines = e.get("guide")
+    return [str(t)[:160] for t in lines[:6] if isinstance(t, str) and t.strip()] if isinstance(lines, list) else []
 
 
 def _room_page(out, sheet, room, items, src, at, n, of, overlay=None):
@@ -278,6 +284,10 @@ def _room_page(out, sheet, room, items, src, at, n, of, overlay=None):
              + "".join(f"<tr><td>{_esc(e.get('name'))}</td><td class='n'>{_esc(e.get('code'))}</td><td>{_esc(e.get('wall') or '—')}</td>"
                        f"<td class='n'>{_esc(e.get('cm', '—'))}</td><td class='n'>{_esc(e.get('h', '—'))}</td><td class='n'>{_esc(e.get('below', '—'))}</td></tr>" for e in mine)
              + "</table><p class='muted'>כל המידות בס״מ. המרחק מהפינה נמדד לאורך פני הבטון; הגובה ממפלס הריצוף הגמור.</p>")
+    for e in mine:  # how to install the Omer, in Oren's wording (src/app/rules.js omerNote)
+        lines = _guide(e)
+        if lines:
+            table += "<h2>הנחיות להתקנת העומר</h2><p>" + "<br/>".join(_esc(t) for t in lines) + "</p>"
     mine_rows = [r for r in sheet.get("rows") or [] if r.get("level", 1) < 1 and room.get("short") in str(r.get("apts", "")).split(" · ")]
     checks = "<h2>בדיקות</h2>" + ("<table>" + "".join(f"<tr><td>{_level(r['level'], r.get('acked'))}</td><td>{_esc(r.get('title'))}: {_esc(r.get('text'))}<br/><span class='muted'>{_esc(r.get('source') or '')}</span></td></tr>" for r in mine_rows) + "</table>"
                                   if mine_rows else "<p class='ok'>כל הבדיקות עברו.</p>")

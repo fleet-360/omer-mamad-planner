@@ -56,7 +56,7 @@ export function copyTo(from, to, view, els, { ceiling } = {}) {
   if (!view.startsWith('mirror') || i < 0) return copy;
   const count = (room, list) => elementProblems(room, list, { ceiling }).reduce((n, p) => n + p.reduce((m, x) => m + (x.level < 0 ? 100 : 1), 0), 0);
   const limit = count(from, els), n = nearest(from, els[i].x, els[i].y), [lo, hi] = omerBody(from, n);
-  const other = toPlan(from, { wall: n.wall, s: Math.abs(lo - n.s) < 0.5 ? hi : lo });
+  const other = toPlan(from, { wall: n.wall, s: n.s - lo < hi - n.s ? hi : lo });
   const [swap] = laid(from, to, view, [{ ...els[i], ...other }]);
   const spots = [copy[i], swap, ...proposeOmer(to, { fixed: copy.filter((_, j) => j !== i), ceiling }).map(p => ({ ...copy[i], x: p.x, y: p.y }))];
   const tries = spots.map((o, j) => { const list = copy.map((el, k) => (k === i ? (j ? { ...o, shifted: true } : o) : el)); return [count(to, list), list]; });

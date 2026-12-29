@@ -32,12 +32,14 @@ SLOT = 10          # a window-shutter pocket is a slot inside the wall, narrower
 CUT_WALL = 9       # one wall may be this thin when the sheet cuts through it
 SHEET = 30_000_000  # cm2: a bigger sheet is only searched around its labels
 SCALES = (0.4, 0.5, 2, 2.5)  # tried when nothing fits, only to suggest one
-LABELS = re.compile("""מרחב מוגן|ממ[\\s]*["״'׳]{1,2}[\\s]*[דמק](?![א-ת])|^\\s*ממד\\s*$""")
+LABELS = re.compile("""מרחב מוגן|ממ[\\s]*["״'׳]{1,2}[\\s]*[דמק](?![א-ת])|(?<![א-ת])ממד(?![א-ת])""")
 SHARED = re.compile("""ממ[\\s]*["״'׳]{1,2}[\\s]*[מק](?![א-ת])""")  # a shelter of several flats or a floor
 SKIP = ("לבצע", "תכנית", "קירות")  # "build the ממ״ד by the approved plan" is a remark, not a room name
 OPEN_AIR = ("מסתור", "מרפסת", "גינה", "חצר")
+WET = ("רחצה", "אמבט", "מקלחת", "שירות", "שרות", "כביסה", "נוחיות")
+ROOM = (*WET, *OPEN_AIR, "מגורים", "סלון", "מטבח", "אוכל", "שינה", "הורים", "ילדים", "ארונות", "לובי", "מבוא", "מדרגות", "מעלית", "מוגן")
 # Old AutoCAD fonts draw Hebrew but store the key that types it: ממ״ד is saved as nn"s
-KEYS = str.maketrans("tcdsvuzjyhlfkonibxg;p.mera,", "אבגדהוזחטיךכלםמןנסעףפץצקרשת")
+KEYS = str.maketrans("tcdsvuzjyhlfkonibxg;p.mera,w", "אבגדהוזחטיךכלםמןנסעףפץצקרשת'")
 
 
 # ---------- reading ----------
@@ -51,7 +53,7 @@ def read(path):
 
 def flatten(doc):
     """{type: [entity]} of the model space with every block opened, without layers that are off or frozen."""
-    out, hidden = defaultdict(list), {la.dxf.name.lower() for la in doc.layers if la.is_off() or la.is_frozen()}
+    out, hidden = defaultdict(list), {la.dxf.name.lower() for la in doc.layers if la.is_off() or la.is_frozen()} - {"plan-read"}
 
     def add(e, layer, depth):
         if e.dxf.layer == "0" and layer:  # inside a block, layer 0 means the layer of the block itself
@@ -171,15 +173,18 @@ def raster(shapes, x0, y0, w, h):
         lo, hi = pts.min(0) - (x0, y0), pts.max(0) - (x0, y0)
         if hi[0] < 0 or hi[1] < 0 or lo[0] > w or lo[1] > h:
             continue
-        for row in range(max(0, int(lo[1])), min(h, int(hi[1]) + 1)):
-            y, xs = y0 + row + 0.5, []
-            for r in rings:
-                a, b = r, np.roll(r, -1, 0)
-                c = (a[:, 1] <= y) != (b[:, 1] <= y)
-                xs += list(a[c, 0] + (y - a[c, 1]) / (b[c, 1] - a[c, 1]) * (b[c, 0] - a[c, 0]))
-            xs.sort()
-            for a, b in zip(xs[::2], xs[1::2]):
-                m[row, max(0, round(a - x0)):max(0, round(b - x0))] = True
+        a, b = pts, np.vstack([np.roll(r, -1, 0) for r in rings])
+        up = a[:, 1] != b[:, 1]  # a level edge never crosses a row's middle
+        a, b = a[up], b[up]
+        rows = np.arange(max(0, int(lo[1])), min(h, int(hi[1]) + 1))
+        for part in np.array_split(rows, len(rows) * len(a) // 2_000_000 + 1):  # all crossings at once, in bounded memory
+            y = (y0 + part + 0.5)[:, None]
+            r, e = np.nonzero((a[:, 1] <= y) != (b[:, 1] <= y))
+            x = a[e, 0] + (y[r, 0] - a[e, 1]) / (b[e, 1] - a[e, 1]) * (b[e, 0] - a[e, 0])
+            order = np.lexsort((x, r))
+            r, x = part[r[order]], np.maximum(0, np.round(x[order] - x0)).astype(int).tolist()
+            for row, p, q in zip(r[::2].tolist(), x[::2], x[1::2]):
+                m[row, p:q] = True
     return m
 
 
@@ -361,6 +366,27 @@ def outside(wall, face, lo, hi, thick, every, words, x0, y0):
     return out
 
 
+def beyond(room, wall, words, found):
+    """What stands behind a wall: "shelter" (another ממ״ד shares it), "wet" (the nearest room name there is a bathroom,
+    toilet or laundry room), or None. Oren never marks an Omer on the first, and prefers the second: the drain and the gas go there."""
+    flat, x0, y0, x1, y1 = wall in "NS", room["x"], room["y"], room["x"] + room["w"], room["y"] + room["d"]
+    for o in found:
+        ox1, oy1 = o["x"] + o["w"], o["y"] + o["d"]
+        gap = {"N": y0 - oy1, "S": o["y"] - y1, "W": x0 - ox1, "E": o["x"] - x1}[wall]
+        over = min(x1, ox1) - max(x0, o["x"]) if flat else min(y1, oy1) - max(y0, o["y"])
+        if o is not room and 5 < gap < 60 and over > 0.3 * (room["w"] if flat else room["d"]):
+            return "shelter"
+    near = []
+    for t, x, y, h in words:
+        if len(t.strip()) > 24 or not (labelled(t) or says(t, ROOM)):  # a sentence is a remark, not a room name
+            continue
+        x += len(t) * h * 0.3  # from the start of the text to its middle
+        off = {"N": y0 - y, "S": y - y1, "W": x0 - x, "E": x - x1}[wall]
+        if 10 < off < 260 and (x0 - 40 < x < x1 + 40 if flat else y0 - 40 < y < y1 + 40):
+            near.append((off, t))
+    return "wet" if near and says(min(near)[1], WET) else None
+
+
 def notch(m, f):
     """A corner cut out of the room, which makes it an L: (corner, along x, along y) from the outer rectangle, or None.
     One of its two walls is whole; the other may hold the door."""
@@ -457,6 +483,9 @@ def describe(key, m, every, found, words, dims, x0, y0):
     notes += [f"קיר {w} דק מהצפוי ({t} ס״מ)" for w, t in thick.items() if t < MIN_WALL]
     notes += ["רוחב דלת לא סביר: לבדוק קנה מידה" for _, o in holes if o["type"] == "door" and not 60 <= o["to"] - o["from"] <= 130]
     if doors == 1 and windows == 1:
+        way, light = (next(w for w, o in holes if o["type"] == t) for t in ("door", "window"))
+        if way != light and thick[way] >= OUTSIDE_WALL:  # thick, but its door opens to the flat: not an outside wall
+            walls[way]["ext"] = []
         door, window = (next(o["to"] - o["from"] for _, o in holes if o["type"] == t) for t in ("door", "window"))
         if abs(window / door - 1.25) < 0.03 and abs(window - 100) > 8:  # an 80 door with a 100 window, both off alike
             notes.append(f"לבדוק קנה מידה: אולי פי {100 / window:.2f}")
@@ -481,20 +510,28 @@ def by_label(shapes, lines, words, dims, seed):
         if hit:
             near[k] = hit
     layers = {k: m for k, m in masks(near, lines, x0, y0, n, n) if m.sum() > 2000}
-    why, fits = "לא נמצאו קירות מלאים", []
+    why, fits, looks = "לא נמצאו קירות מלאים", [], {}
     for k, m in layers.items():
-        found, reason = box(m, rays(m, MIN_WALL), REACH, REACH)
+        looks[k] = rays(m, MIN_WALL)
+        found, reason = box(m, looks[k], REACH, REACH)
         if found:
             cover = sum(closed(m, found[0])) + (k[0] != "קווקוו") * 0.2  # a fill has cleaner edges than its hatching
             fits.append((cover, k, m, found))
         elif reason != "קיר חסר" or m.sum() > 20000:
             why = reason
-    if not fits:
-        return {"found": False, "why": why}
     every = np.zeros((n, n), bool)
     for k, mk in layers.items():
         if not pale(k):
             every |= mk
+    if not fits:  # the label may stand just outside its room, or over a wall: look from points around it, whole rooms only
+        for k, m in layers.items():
+            for dx, dy in ((0, -130), (0, 130), (-130, 0), (130, 0), (-130, -130), (130, -130), (-130, 130), (130, 130)):
+                found, _ = box(m, looks[k], REACH + dx, REACH + dy)
+                if found:
+                    r = describe(k, m, every, found, words, dims, x0, y0)
+                    if not r["check"] and min(closed(m, found[0])) > 0.4:
+                        return {"by": "label", **r}
+        return {"found": False, "why": why}
     # the wall core and its cladding are often two layers: take the one that gives a whole ממ״ד, then the cleanest
     seen = [(cover, describe(k, m, every, found, words, dims, x0, y0)) for cover, k, m, found in fits]
     best = max(seen, key=lambda s: (not s[1]["check"], s[0]))[1]
@@ -601,9 +638,14 @@ def rooms(doc, scale=1.0, suggest=True, parts=None):
             two_doors(r, swings(parts, u))
         if not any(same(o, r) for o in out):
             out.append(r)
-    if not any(r["found"] for r in out):
-        out += by_shape(shapes, lines, words, dims)
-    if suggest and not any(r["found"] for r in out):
+    # no label led to a room; or the labels were read from a plotter's comments (pdf2dwg.py), where some are often missing
+    if not any(r["found"] for r in out) or any(e.dxf.layer == "PLAN-READ" for e in parts["TEXT"]):
+        out += [r for r in by_shape(shapes, lines, words, dims) if not any(same(o, r) for o in out)]
+    found = [r for r in out if r["found"]]
+    for r in found:
+        for wall, w in r["walls"].items():
+            w["beyond"] = beyond(r, wall, words, found)
+    if suggest and not found:
         fits = [s for s in SCALES if any(r["found"] and not r["check"] for r in rooms(doc, scale * s, False, parts))]
         if fits:
             out.append({"label": None, "found": False, "why": "קנה המידה כנראה שגוי", "try_scale": fits})

@@ -67,13 +67,14 @@ def _merge(segs, gap=1.5):
     return np.array(rows) if rows else np.zeros((0, 4))
 
 
-def calibrate(page, segs, near=None, radius=900):
+def calibrate(page, segs, near=None, radius=900, words=None):
     """pt per real cm, voted from dimension texts: a number sits just above a horizontal line
     whose length is number*k. Votes are taken near `near` first (sheets can mix 1:50 and 1:100).
-    `segs` must be the raw (unmerged) segments: chained dimensions are collinear."""
+    `segs` must be the raw (unmerged) segments: chained dimensions are collinear.
+    `words`: (x0, y0, x1, y1, text), when they are not simply the page's own."""
     hz = segs[(segs[:, 3] - segs[:, 1]) < 0.3]
     votes = []
-    for x0, y0, x1, y1, w, *_ in page.get_text("words"):
+    for x0, y0, x1, y1, w, *_ in page.get_text("words") if words is None else words:
         if not re.fullmatch(r"\d{2,4}", w) or not 20 <= int(w) <= 2000:
             continue
         cx, cy, h = (x0 + x1) / 2, (y0 + y1) / 2, y1 - y0
@@ -83,13 +84,14 @@ def calibrate(page, segs, near=None, radius=900):
         m = (np.abs((hz[:, 0] + hz[:, 2]) / 2 - cx) < h) & (below > 0) & (below < 2.5 * h) & (hz[:, 2] - hz[:, 0] > h)
         if m.any():
             s = hz[m][np.argmin(hz[m, 1])]
-            votes.append(round((s[2] - s[0]) / int(w), 3))
+            votes.append((round((s[2] - s[0]) / int(w), 3), int(w)))
     if votes:
-        k, n = Counter(votes).most_common(1)[0]
-        if n >= 8:
+        k, n = Counter(v for v, _ in votes).most_common(1)[0]
+        # one number repeated all over the sheet ("20" next to equal lines) is not a scale: two different dimensions must agree
+        if n >= 8 and len({w for v, w in votes if abs(v / k - 1) < 0.015}) > 1:
             return k, f"auto ({n} cotes)"
     if near is not None:
-        return calibrate(page, segs)
+        return calibrate(page, segs, words=words)
     # ponytail: text-less plans (AutoCAD SHX fonts) fall back to a true-size 1:50 plot;
     # the MVP replaces this with a 2-click calibration on a known dimension
     return K_1_50, "supposée 1:50"

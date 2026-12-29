@@ -15,9 +15,9 @@ def synthetic_plan():
         for a, b in ((r.tl, r.tr), (r.tr, r.br), (r.br, r.bl), (r.bl, r.tl)):
             page.draw_line(a, b)
     for i in range(10):  # chained-free dimension lines with their value written above
-        y = 30 + i * 10
-        page.draw_line((x0, y), (x0 + side, y), width=0.3)
-        page.insert_text((x0 + side / 2 - 6, y - 2), "300", fontsize=6)
+        y, cm = 30 + i * 10, 300 - i % 2 * 100  # 300 and 200 in turn: one repeated number is not taken as a scale
+        page.draw_line((x0, y), (x0 + cm * K, y), width=0.3)
+        page.insert_text((x0 + cm * K / 2 - 6, y - 2), str(cm), fontsize=6)
     cy = y0 + 80 * K  # Omer centre: 80 cm below the top inner corner, on the left wall
     pipe = page.add_line_annot((x0 - 40 * K, cy), (x0 + 40 * K, cy))
     arrow = page.add_line_annot((x0 + 20 * K, cy + 60), (x0 + 20 * K, cy))
@@ -245,6 +245,72 @@ def test_shared_shelter_with_two_doors_in_thick_walls():
     pair.modelspace().add_blockref("LEAF", (330, -109))
     pair.modelspace().add_blockref("LEAF", (-30, -109), dxfattribs={"xscale": -1})
     assert kinds(pair) == ["door", "door"]
+
+
+def cad_pdf(path, turn=0, labels=(), note=None):
+    """An invented 1:50 sheet as a CAD plotter saves it: filled walls; the room names are drawn as lines, so they are only
+    in the plotter's hidden comments. turn = the sheet is stored sideways (/Rotate). note = (label, note) printed over it."""
+    doc = fitz.open()
+    page = doc.new_page(width=700, height=800)
+    page.set_rotation(turn)
+    back = page.derotation_matrix
+
+    def at(x, y):
+        return fitz.Point(200 + x * K, 200 + y * K) * back
+
+    for x0, y0, x1, y1 in PLAIN:
+        page.draw_rect(fitz.Rect(at(x0, y0), at(x1, y1)).normalize(), color=None, fill=(.5, .5, .5))
+    for text, x, y in labels:
+        r = fitz.Rect(at(x - 30, y - 10), at(x + 30, y + 10)).normalize()
+        a = page.add_rect_annot(r)
+        a.set_info(title="AutoCAD SHX Text", content=text)
+        a.update()
+        doc.xref_set_key(a.xref, "T", "(AutoCAD SHX Text)")
+    if note:
+        page.add_freetext_annot(fitz.Rect(at(40, 60), at(260, 160)).normalize(), note)
+    doc.save(path)
+    return path
+
+
+def test_names_drawn_as_lines_and_a_sideways_sheet(tmp_path):
+    import pdf2dwg
+    import rooms
+    for turn in (0, 90, 270):
+        pdf = cad_pdf(tmp_path / f"p{turn}.pdf", turn, [('ח.שינה ממ"ד', 150, 190)], "H = -38")
+        doc, info = pdf2dwg.to_dxf(pdf)
+        read = [t for t in doc.modelspace().query("TEXT") if t.dxf.layer == pdf2dwg.READ_LAYER]
+        assert len(read) == 1 and doc.layers.get(pdf2dwg.READ_LAYER).is_off(), turn
+        assert info["oren_marks"] == 1, "the plotter's comments are not marks a person made"
+        (r,) = [r for r in rooms.rooms(doc) if r["found"]]
+        assert abs(r["w"] - 300) <= 3 and abs(r["d"] - 380) <= 3, (turn, r["w"], r["d"])
+
+
+def test_thick_wall_with_the_door_is_not_outside():
+    import rooms
+    thick = [(-26, -30, 330, 0), (-26, 380, 330, 400), (-26, 0, 0, 220), (-26, 300, 0, 380), (300, 0, 330, 100), (300, 200, 330, 380)]
+    (r,) = [r for r in rooms.rooms(cad_plan(thick, 'ממ"ד', (150, 190))) if r["found"]]
+    assert [o["type"] for o in r["walls"]["W"]["openings"]] == ["door"] and not r["walls"]["W"]["ext"]
+    assert r["walls"]["E"]["ext"]
+
+
+def test_what_stands_behind_a_wall():
+    import rooms
+    a = {"x": 0, "y": 0, "w": 300, "d": 300}
+    b = {"x": 320, "y": 20, "w": 300, "d": 300}
+    words = [("הצחר .ח", 100, -120, 15), ("הניש .ח", 100, 420, 15), ("רוטיש רדח לא זוקינ תכלוהל תכל", -90, 150, 15)]
+    assert [rooms.beyond(a, w, words, [a, b]) for w in "NESW"] == ["wet", "shelter", None, None]
+    words += [("לובי", 100, -60, 15)]  # the lobby is nearer than the bathroom
+    assert rooms.beyond(a, "N", words, [a]) is None
+
+
+def test_one_number_repeated_is_not_a_scale():
+    import numpy as np
+    page = fitz.open().new_page()
+    segs = np.array([(100, 50 + 30 * i, 120, 50 + 30 * i) for i in range(12)], float)
+    words = [(105, 40 + 30 * i, 115, 47 + 30 * i, "20") for i in range(12)]  # twelve times "20" over equal lines
+    assert e.calibrate(page, segs, words=words)[1] == "supposée 1:50"
+    segs, words = np.vstack([segs, (100, 450, 140, 450)]), words + [(115, 440, 125, 447, "40")]
+    assert e.calibrate(page, segs, words=words) == (1.0, "auto (13 cotes)")
 
 
 def test_mirrored_flat():

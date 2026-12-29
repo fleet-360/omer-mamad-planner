@@ -10,6 +10,7 @@ from pathlib import Path
 
 import ezdxf
 import fitz
+import numpy as np
 from ezdxf import colors
 
 from engine import calibrate, segments
@@ -20,6 +21,8 @@ SIGN_LAYERS = {
     "OMER-UNIT": (0.898, 0.133, 0.216), "OMER-AXIS": (0.898, 0.133, 0.216), "OMER-ARROW": (0.898, 0.133, 0.216),
     "OMER-NOTE": (0.898, 0.133, 0.216), "OMER-VENT4": (0.75, 0.22, 0.77), "OMER-CABLE": (0.02, 0.54, 0.11),
 }
+
+READ_LAYER = "PLAN-READ"
 
 
 _LTR = re.compile(r"[A-Za-z0-9.,:/%=+\-]+")
@@ -54,13 +57,42 @@ def _layer_for(a):
     return "OMER-ARROW" if a.line_ends and any(a.line_ends) else "OMER-AXIS"
 
 
+def comments(page):
+    """(texts, marks). texts = [(text, rect)]: drawn as lines (AutoCAD SHX fonts), and saved by the plotter as hidden comments
+    too. marks = the comments a person made. Read from the raw objects: a sheet can hold over a thousand, and page.annots() takes minutes on them."""
+    doc, out, own = page.parent, [], []
+    kind, v = doc.xref_get_key(page.xref, "Annots")
+    if kind == "xref":
+        v = doc.xref_object(int(v.split()[0]), compressed=True)
+    for x in map(int, re.findall(r"(\d+) 0 R", v if kind != "null" else "")):
+        if doc.xref_get_key(x, "T")[1] == "AutoCAD SHX Text":
+            r = [float(n) for n in re.findall(r"-?\d*\.?\d+", doc.xref_get_key(x, "Rect")[1])]
+            t = doc.xref_get_key(x, "Contents")[1].strip()
+            if len(r) == 4 and t:
+                out.append((t, (fitz.Rect(r) * page.transformation_matrix).normalize()))
+        elif doc.xref_get_key(x, "Subtype")[1] not in ("/Popup", "/Link", "/Widget"):
+            own.append(page.load_annot(x))
+    return out, own
+
+
 def to_dxf(pdf, page_no=0, clip=None, marks=True):
     """The plan as an ezdxf document in cm. `clip` (PDF pt) keeps only that part of the sheet;
     marks=False leaves Oren's annotations out (a clean background for new placements)."""
     page = fitz.open(pdf)[page_no]
     clip = fitz.Rect(clip) if clip else page.rect
-    k, how = calibrate(page, segments(page))  # PDF pt per real cm
-    P = lambda p: (p[0] / k, -p[1] / k)  # PDF y points down, CAD y points up
+    # the page as it is read on screen: a sheet stored sideways (/Rotate) gives its lines and texts unturned
+    turn = page.rotation_matrix if page.rotation else fitz.Matrix(1, 1)
+    shx, oren = comments(page)
+    segs, shx = segments(page), [(t, r * turn) for t, r in shx]
+    if page.rotation and len(segs):
+        a, b = segs[:, :2] @ [[turn.a, turn.b], [turn.c, turn.d]], segs[:, 2:] @ [[turn.a, turn.b], [turn.c, turn.d]]
+        segs = np.hstack([np.minimum(a, b), np.maximum(a, b)]) + [turn.e, turn.f] * 2
+    words = [(*(fitz.Rect(w[:4]) * turn), w[4]) for w in page.get_text("words")] + [(*r, t) for t, r in shx]
+    k, how = calibrate(page, segs, words=words)  # PDF pt per real cm
+
+    def P(p):  # PDF y points down, CAD y points up
+        q = fitz.Point(p) * turn
+        return q.x / k, -q.y / k
 
     doc = ezdxf.new("R2018", setup=True)
     doc.header["$INSUNITS"] = 5  # centimetres
@@ -68,9 +100,14 @@ def to_dxf(pdf, page_no=0, clip=None, marks=True):
     msp = doc.modelspace()
     # Oren's marks are sometimes also flattened into the page: drop that copy (the OMER-* layers have it).
     # A flattened mark = drawn inside an annotation's box, in that annotation's colour (notes: anything inside).
-    oren = [a for a in page.annots() if a.info.get("title") != "AutoCAD SHX Text"]
     notes = [a.rect for a in oren if a.type[1] == "FreeText"]
     flat = [(a.rect + (-3, -3, 3, 3), [c for c in (a.colors.get("stroke"), a.colors.get("fill")) if c]) for a in oren if a.type[1] != "FreeText"]
+
+    said = re.sub(r"\s", "", " ".join(a.info.get("content", "") for a in oren if a.type[1] == "FreeText"))
+
+    def noted(s):  # a line of a flattened note; what the plan itself says under the note (a room's name) stays
+        t = re.sub(r"\s", "", s["text"])
+        return len(t) > 5 and (t in said or t[::-1] in said) and any(n.intersects(s["bbox"]) for n in notes)
 
     def in_note(r, d=None):
         if any(n.contains(r) for n in notes):
@@ -85,7 +122,7 @@ def to_dxf(pdf, page_no=0, clip=None, marks=True):
 
     # vector drawing: every path becomes polylines (curves flattened), fills become solid hatches
     for d in page.get_drawings():
-        if not d["rect"].intersects(clip) or in_note(d["rect"], d):  # junk off the sheet / flattened marks
+        if not (d["rect"] * turn).intersects(clip) or in_note(d["rect"], d):  # junk off the sheet / flattened marks
             continue
         loops, cur = [], []
         for it in d["items"]:
@@ -128,28 +165,35 @@ def to_dxf(pdf, page_no=0, clip=None, marks=True):
     for b in page.get_text("dict")["blocks"]:
         for ln in b.get("lines", []):
             for s in ln["spans"]:
-                if s["text"].strip() and clip.intersects(s["bbox"]) and not any(n.intersects(s["bbox"]) for n in notes):
-                    dx, dy = ln["dir"]
+                if s["text"].strip() and clip.intersects(fitz.Rect(s["bbox"]) * turn) and not noted(s):
+                    dx, dy = fitz.Point(ln["dir"]) * fitz.Matrix(turn.a, turn.b, turn.c, turn.d, 0, 0)
                     msp.add_text(visual(s["text"]), height=s["size"] * 0.75 / k, rotation=math.degrees(math.atan2(-dy, dx)),
                                  dxfattribs={"layer": "PLAN-TEXT"}).set_placement(P(s["origin"]))
 
+    # what the SHX texts say: already drawn as lines, so on a layer that is off; rooms.py reads the room names from it
+    if shx:
+        doc.layers.add(READ_LAYER, color=8).off()
+    for t, r in shx:
+        if clip.intersects(r):
+            up = r.height > r.width and len(t) > 1  # written sideways
+            msp.add_text(t, height=min(r.width, r.height) * 0.75 / k, rotation=90 if up else 0,
+                         dxfattribs={"layer": READ_LAYER}).set_placement((r.x0 / k, -r.y1 / k))
+
     # Oren's annotations (skip Acrobat's "AutoCAD SHX Text" recognition comments)
     n_marks = 0
-    for a in page.annots() if marks else []:
-        if a.info.get("title") == "AutoCAD SHX Text":
-            continue
+    for a in oren if marks else []:
         layer, n_marks = _layer_for(a), n_marks + 1
         attr = {"layer": layer, "true_color": _rgb(a.colors.get("stroke"))}
         if a.type[1] == "FreeText":  # Hebrew, right-aligned from the box's top-right corner
-            r, attr["true_color"] = a.rect, _rgb(SIGN_LAYERS[layer])
+            r, attr["true_color"] = a.rect * turn, _rgb(SIGN_LAYERS[layer])
             # visual-order lines cannot be wrapped by AutoCAD (it would cut the wrong end), so wrap here first
             per_line = max(8, int((r.width - 6) / (9 * 0.55)))
             lines = [w for para in a.info.get("content", "").replace("\r", "\n").split("\n")
                      for w in (textwrap.wrap(para, per_line) or [""])]
             msp.add_mtext("\\P".join(visual(l) for l in lines),
                           dxfattribs={**attr, "char_height": 9 / k, "width": 0,
-                                      "insert": P(r.tr + (-3, 3)), "attachment_point": 3})
-            msp.add_lwpolyline([P(p) for p in (r.tl, r.tr, r.br, r.bl)], close=True, dxfattribs=attr)
+                                      "insert": ((r.x1 - 3) / k, -(r.y0 + 3) / k), "attachment_point": 3})
+            msp.add_lwpolyline([(p.x / k, -p.y / k) for p in (r.tl, r.tr, r.br, r.bl)], close=True, dxfattribs=attr)
         elif a.type[1] == "Square":
             r = a.rect
             box = [P(p) for p in (r.tl, r.tr, r.br, r.bl)]

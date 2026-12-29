@@ -8,7 +8,7 @@ import { zipBlobs } from './zip.js';
 import { dxfFacts, pdfFacts, judge } from './verify.js';
 import { twinsOf, copyTo } from './twins.js';
 import { elevations } from './elev.js';
-import { check, propose, proposeOmer, unblock, ROUTE_NOTE, ROUTE_LABEL, omerNames, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productNote, SOURCE, measure, toPlan } from './rules.js';
+import { check, propose, proposeOmer, unblock, ROUTE_NOTE, ROUTE_LABEL, ROUTES, DEVICES, RULES, gasRoute, deviceOf, rulesFor, omerNames, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productNote, SOURCE, measure, toPlan } from './rules.js';
 import { WALL_NAME } from './plan.js';
 import { symbol, path } from './symbols.js';
 import { api } from '../services/api.js';
@@ -176,7 +176,7 @@ export default class OmerApp extends React.Component {
     if(!scene.id || !scene.keys.length) return;
     this.setState({saved:'שומר…'});
     // one at a time, so an older state never lands on a newer one
-    this._pq = (this._pq || Promise.resolve()).then(() => api.uploads.savePlacement(scene.id, {placed:placed.map(({t, apt, x, y, manual}) => ({t, apt, x, y, manual})), blocked, apt, result:autoPhase === 'result', inner}))
+    this._pq = (this._pq || Promise.resolve()).then(() => api.uploads.savePlacement(scene.id, {placed:placed.map(({t, apt, x, y, manual, drop, route, dev}) => ({t, apt, x, y, manual, drop, route, dev})), blocked, apt, result:autoPhase === 'result', inner}))
       .then(() => this.setState({saved:'נשמר'})).catch(e => this.setState({saved:'השמירה נכשלה: '+e.message}));
   }
   componentWillUnmount(){
@@ -785,13 +785,14 @@ export default class OmerApp extends React.Component {
   /** One apartment: the Omer (the given place, or the first proposal), then the pipes and cable passage around it. */
   autoApt(a, hand = [], omer = this.omerPlaces(a, hand)[0]){
     const o = this.ruleOpts(), byHand = t => hand.some(h => h.t === t);
-    const fixed = [...(omer ? [{t:'omer', x:omer.x, y:omer.y}] : []), ...this.state.scene.marks.filter(m => m.apt === a && m.t !== 'omer' && o.needs.includes(m.t) && !byHand(m.t))];
+    const was = this.state.placed.find(p => p.apt === a && p.t === 'omer') || {}; // its own height and version stay when it moves
+    const fixed = [...(omer ? [{t:'omer', x:omer.x, y:omer.y, drop:was.drop, dev:was.dev}] : []), ...this.state.scene.marks.filter(m => m.apt === a && m.t !== 'omer' && o.needs.includes(m.t) && !byHand(m.t))];
     const p = propose(this.state.scene.rooms[a], {fixed:[...hand, ...fixed], ...o});
     const missing = o.needs.includes('omer') && !omer ? [{t:'omer', name:'התקן עומר', why:''}] : [];
     // what stands in the way of each one, and the smallest change that would make room for it (kept in `why`, saved with the plan)
     const say = b => { const u = unblock(this.state.scene.rooms[a], b.t, {fixed:[...hand, ...fixed], needs:o.needs, ceiling:o.ceiling});
       return {...b, why:[b.why, u.near, u.fix ? 'השינוי הקטן ביותר שיפתור: '+u.fix : 'לא נמצא שינוי יחיד שפותר'].filter(Boolean).join('. ')}; };
-    return {placed:[...fixed, ...p.placed].map(({t, x, y}) => ({t, x, y, apt:a, step:STEP_OF[t]})), blocked:[...missing, ...p.blocked].map(say)};
+    return {placed:[...fixed, ...p.placed].map(({t, x, y, drop, dev}) => ({t, x, y, ...(t === 'omer' ? {drop, dev} : {}), apt:a, step:STEP_OF[t]})), blocked:[...missing, ...p.blocked].map(say)};
   }
   /** The architect picks another place for the Omer: the automatic elements are arranged again around it. */
   pickOmer(a, place){
@@ -815,6 +816,13 @@ export default class OmerApp extends React.Component {
     const cm = Math.max(0, d != null ? d : ms.cm + by), p = snap(room, {...m, ...toPlan(room, {wall:n.wall, s:s0 + dir*cm})});
     this.remember();
     this.setState(s => ({selMsg:'', placed:s.placed.map(x => x.id === m.id ? {...x, x:p.x, y:p.y, manual:true} : x)}));
+  }
+  /** What the architect sets for the selected Omer: its height under the ceiling (drop), the gas pipes' way, the version. */
+  setOmer(o){
+    const id = this.state.sel;
+    if('drop' in o) { const [lo, hi] = RULES.omerDrops; o = {drop:o.drop ? Math.max(lo, Math.min(hi, Math.round(o.drop))) : undefined}; }
+    this.remember();
+    this.setState(s => ({selMsg:'', placed:s.placed.map(x => x.id === id && x.t === 'omer' ? {...x, ...o} : x)}));
   }
   /** A warning approved by the architect, or taken back. key = the row's own text, so a change makes it a new warning. */
   /** The fixes on this plan as rows of the compliance report: passed, said what was done. */
@@ -886,14 +894,14 @@ export default class OmerApp extends React.Component {
   autoSel(){
     const S = this.state, m = S.placed.find(p => p.id === S.sel), room = m && S.scene.rooms[m.apt];
     if(!room) return;
-    const o = this.ruleOpts(), others = S.placed.filter(p => p.apt === m.apt && p.id !== m.id).map(({t, x, y}) => ({t, x, y}));
+    const o = this.ruleOpts(), others = S.placed.filter(p => p.apt === m.apt && p.id !== m.id).map(({t, x, y, drop}) => ({t, x, y, drop}));
     let p = null;
     if(m.t === 'omer') p = proposeOmer(room, {fixed:others, ceiling:o.ceiling})[0];
     else if(m.t === 'sprinkler') p = S.scene.marks.find(k => k.apt === m.apt && k.t === 'sprinkler');
     else p = propose(room, {fixed:others, needs:m.t.startsWith('vent') ? ['vent_in', 'vent_out'] : [m.t], ceiling:o.ceiling}).placed.find(k => k.t === m.t);
     if(!p) return this.setState({selMsg:'אין לרכיב הזה מיקום מותר אוטומטי כשהשאר נשארים במקומם'});
     this.remember();
-    this.setState(s => ({selMsg:'', placed:s.placed.map(x => x.id === m.id ? {...x, x:p.x, y:p.y, manual:false} : x)}));
+    this.setState(s => ({selMsg:'', placed:s.placed.map(x => x.id === m.id ? {...x, x:p.x, y:p.y, manual:false, ...(x.t === 'omer' ? {drop:undefined, route:undefined} : {})} : x)}));
   }
 
   startAuto(){
@@ -1208,6 +1216,10 @@ export default class OmerApp extends React.Component {
       const c = meta(sm.t), ms = measure(SC.rooms[sm.apt], sm, ceilingNow);
       return {id:sm.id, t:sm.t, name:c.name, code:c.code, color:c.color, apt:SC.name[sm.apt], facts:hoverFacts(sm), issues:issuesOf[sm.id] || [],
         cm:ms.cm, canMove:ms.cm != null, manual:!!sm.manual, msg:S.selMsg,
+        omer:sm.t === 'omer' && ms.cm != null ? {drop:ms.below, usual:rulesFor(SC.rooms[sm.apt]).omerDrop, own:!!sm.drop, limits:RULES.omerDrops,
+          route:sm.route || '', routes:[['', 'הצעה: ' + ROUTE_LABEL[(gasRoute(SC.rooms[sm.apt], {...sm, route:''}, ceilingNow) || {}).kind]], ...ROUTES.map(k => [k, ROUTE_LABEL[k]])],
+          dev:sm.dev || '', devs:[['', deviceOf(SC.rooms[sm.apt], {...sm, dev:''}, ceilingNow) ? 'הצעה: S' : 'טרם נקבע'], ...Object.entries(DEVICES).map(([k, t]) => [k, k + ' · ' + t])],
+          set:o => this.setOmer(o)} : null,
         wallMark:(() => {
           const w = wallStretch(SC.rooms[sm.apt], sm, S.inner[sm.apt]);
           if(!w || w.a === undefined || nearestWall(SC.rooms[sm.apt], sm.x, sm.y).off > 10) return null;

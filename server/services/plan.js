@@ -19,6 +19,7 @@ function room(r) {
     const v = r.walls[k], len = k === 'N' || k === 'S' ? w : d;
     return [k, {
       thick: num(v.thick ?? 0, 0, 300), ext: spans(v.ext, len), holes: spans(v.holes, len), behind: spans(v.behind, len),
+      ...(['wet', 'shelter'].includes(v.beyond) ? { beyond: v.beyond } : {}),
       openings: list(v.openings, 20, (o) => {
         if (!TYPES.includes(o.type)) throw new Error('opening');
         return { type: o.type, from: num(o.from, 0, len), to: num(o.to, 0, len), top: o.top == null ? null : num(o.top, 0, 1000) };

@@ -11,6 +11,12 @@ const list = (v, max, f) => {
   return v.map(f);
 };
 
+// what the architect set for one Omer (src/app/rules.js): cm under the ceiling, the gas pipes' way, the version
+const ROUTES = ['lowered', 'block', 'channel', 'floor', 'shaft', 'cover'];
+const omer = (p) => (p.t !== 'omer' ? {} : {
+  ...(p.drop ? { drop: num(p.drop, 30, 60) } : {}), ...(ROUTES.includes(p.route) ? { route: p.route } : {}), ...(['L', 'R', 'S'].includes(p.dev) ? { dev: p.dev } : {}),
+});
+
 /** plan = the approved rooms (services/plan.js). -> the placement to store, or null when it makes no sense */
 export function cleanPlacement(body, plan) {
   try {
@@ -19,7 +25,7 @@ export function cleanPlacement(body, plan) {
     const type = (t) => { if (!TYPES.includes(t)) throw new Error('type'); return t; };
     const state = (v) => (STATES.includes(v) ? v : 'idle');
     return {
-      placed: list(body.placed, 2000, (p) => ({ t: type(p.t), apt: known(p.apt), x: num(p.x, -100, 1100), y: num(p.y, -100, 1e5), ...(p.manual ? { manual: true } : {}) })),
+      placed: list(body.placed, 2000, (p) => ({ t: type(p.t), apt: known(p.apt), x: num(p.x, -100, 1100), y: num(p.y, -100, 1e5), ...(p.manual ? { manual: true } : {}), ...omer(p) })),
       apt: Object.fromEntries(keys.map((k) => [k, state(body.apt?.[k])])),
       blocked: Object.fromEntries(keys.map((k) => [k, list(body.blocked?.[k] ?? [], 20, (b) => ({ t: type(b.t), name: text(b.name), why: text(b.why) }))])),
       result: body.result === true,

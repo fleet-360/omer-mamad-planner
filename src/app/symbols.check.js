@@ -11,10 +11,10 @@ assert.equal(v.shapes[0].kind, 'poly');
 assert.ok(Math.abs(cm(sleeve[0], sleeve[1]) - 11) < 0.01 && Math.abs(cm(sleeve[1], sleeve[2]) - 25) < 0.01);
 assert.ok(v.shapes.some((s) => s.axis));
 assert.deepEqual([v.note.lines, v.dim.text], [['כניסת אוויר 4״', 'H = 150'], '40']);
-// the Omer: its unit, 110 × 20 cm, to the right of its pipe seen from inside, as Oren draws it; the height as he writes it
+// the Omer: its unit, 90 × 20 cm, to the right of its pipe seen from inside, as Oren draws it; the height as he writes it
 const o = symbol(A, at('omer', 'W', 156), 260), unit = o.shapes.find((s) => s.fill === true).pts;
-assert.ok(Math.abs(cm(unit[0], unit[1]) - 110) < 0.01 && Math.abs(cm(unit[1], unit[2]) - 20) < 0.01);
-assert.ok(unit.every(([, y]) => y <= o.y + 0.01), 'facing the west wall, right is north');
+assert.ok(Math.abs(cm(unit[0], unit[1]) - 90) < 0.01 && Math.abs(cm(unit[1], unit[2]) - 20) < 0.01);
+assert.ok(unit.every(([, y]) => y <= o.y + 3 / A.k + 0.01), 'facing the west wall, right is north');
 // the arrows: air in points into the room, air out points at the wall
 const tip = (t) => { const q = symbol(A, at(t, 'N', 60), 250), l = q.shapes.find((s) => s.kind === 'line' && !s.axis); return l.pts[1][1] - l.pts[0][1]; };
 assert.ok(tip('vent_in') > 0 && tip('vent_out') < 0);

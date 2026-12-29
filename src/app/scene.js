@@ -2,7 +2,7 @@
 // an uploaded drawing with the rooms the architect approved (src/app/plan.js). Pure functions, no React.
 // The sheet is always 1000 units wide and `h` high. Self-check: node src/app/scene.check.js
 import SAMPLE from './samplePlan.js';
-import { nearest as nearestWall, measure, KINDS as KIND_NAME } from './rules.js';
+import { nearest as nearestWall, measure, omerNote, KINDS as KIND_NAME } from './rules.js';
 import { symbol } from './symbols.js';
 import { WALL_NAME } from './plan.js';
 
@@ -78,7 +78,7 @@ export function toCm(scene, placed, meta, ceiling) {
       ? { kind: 'poly', pts: ring(s).map(pt) }
       : { kind: s.kind, pts: s.pts.map(pt), ...(s.fill === true ? { fill: true } : {}) }));
     return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, turn: n.off <= 10 && (n.wall === 'W' || n.wall === 'E'), ...cm(p), ...m, ...(ref ? { ref: cm(ref), at: cm(at) } : {}), draw,
-      name: c.name, room: scene.name[p.apt], ...(p.t !== 'sprinkler' && n.off <= 10 ? { wall: WALL_NAME[n.wall] } : {}) };
+      name: c.name, room: scene.name[p.apt], ...(p.t === 'omer' ? { guide: omerNote(room, p, ceiling) } : {}), ...(p.t !== 'sprinkler' && n.off <= 10 ? { wall: WALL_NAME[n.wall] } : {}) };
   });
 }
 

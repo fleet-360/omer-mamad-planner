@@ -17,10 +17,14 @@ export const RULES = {
   inOut: 200, diagonalFrom: 12, // cm; m²
   omerWarn: 20,                 // regulation 214(a)(5): 15 cm from the sleeve's edge, about 20 to the axis of the Ø110 sleeve;
                                 // the guide asks 25 to the axis. 20-24 warns with both sources, under 20 blocks
-  omerBody: 115,                // the unit is about 110 long: from its pipe to the corner on its right, with the unit in between
-  omerUnit: 110,                // the unit along the wall, from its pipe to the right (src/app/symbols.js draws the same)
+  // The unit is 90 long: from 3 cm before its pipe to 87 after it (Oren's plan detail, and the rectangles on his plans).
+  omerUnit: 87, omerBefore: 3,
+  omerBody: 115,                // pipe to the corner on its right, with the unit in between (his notes: mostly 1.00-1.30 m)
+  omerFar: 130,                 // pipe to the corner on its left: 1.15-1.55 m on his plans
+  omerJamb: 6,                  // right of the door's left jamb, the unit over the door ("5 cm right of the jamb", seen from inside)
   sleeve: { vent_in: 11, vent_out: 11, omer: 11, cable: 12, ac8: 20 }, // cm across, from catalog.js dim
-  omerDrop: 38,                 // Oren's usual H: 38 cm under the ceiling
+  omerDrop: 38,                 // Oren's usual H: 38 cm under the ceiling (88 of his 141 notes with a height; 40 in 46). One Omer's own: el.drop
+  omerDrops: [30, 60],          // what the architect may set for one Omer
   snap: 40, onWall: 6,
 };
 export const DEFAULT_CEILING = 250;
@@ -37,7 +41,10 @@ const SHARED_SPACE = {
 /** The numbers for one room, by its kind. A wet ממ״ד keeps the regular numbers and gets its own extra checks (check). */
 export function rulesFor(room) {
   const kind = room && room.kind;
-  return kind === 'mamak' || kind === 'mamam' ? { ...RULES, ...SHARED_SPACE } : { ...RULES, preferred: PREFERRED_HEIGHT };
+  // ממ״ק: "not less than 45" in Oren's one note on it. ממ״מ: 45 in the maker's section and in most of his notes, 40 in
+  // some (kindergartens): the architect can set it for one Omer
+  if (kind === 'mamak' || kind === 'mamam') return { ...RULES, ...SHARED_SPACE, omerDrop: 45 };
+  return { ...RULES, preferred: PREFERRED_HEIGHT };
 }
 const WALLS = ['N', 'E', 'S', 'W'];
 const NAME = { vent_in: 'צינור כניסת אוויר 4״', vent_out: 'צינור שחרור אוויר 4״', omer: 'התקן עומר', ac8: 'שני צינורות 8״', cable: 'מעבר כבילה', sprinkler: 'מעבר ספרינקלר' };
@@ -57,7 +64,7 @@ export const SOURCE = {
   inner: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', overdoor: GUIDE + ' · טבלה 4 · הנחיית אורנים', leaf: GUIDE + ' · סעיף 6.3',
   sprinkler: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', product: 'רשימת המוצרים המאושרים 06/2026',
   // not in the guide nor in the specification: the unit stands on the wall's inner face and covers what passes behind it
-  body: 'מידות התקן עומר (אורנים) · כ‑110 ס״מ לאורך הקיר',
+  body: 'מידות התקן עומר (אורנים) · כ‑90 ס״מ לאורך הקיר',
 };
 /** Who set a rule, in a word or two, read off its source: shown as tags before each warning (src/ui/Tags.jsx). */
 const AUTHORITY = [
@@ -138,9 +145,10 @@ export function snap(room, el) {
  * gas pipes' way (gasRoute). */
 export const ceilingParts = (c) => (c && typeof c === 'object' ? { cm: c.cm, low: c.low || null, out: c.out || null } : { cm: c ?? DEFAULT_CEILING, low: null, out: null });
 
-export function heightOf(t, ceiling, room) {
+/** drop = this Omer's own height under the ceiling, when the architect set one. */
+export function heightOf(t, ceiling, room, drop) {
   const { cm, low } = ceilingParts(ceiling), K = rulesFor(room);
-  if (t === 'omer') return (low || cm) - K.omerDrop;
+  if (t === 'omer') return (low || cm) - (drop || K.omerDrop);
   return Math.min(K.preferred[t] ?? Infinity, cm - K.ceilingGap);
 }
 /**
@@ -152,7 +160,7 @@ export function heightOf(t, ceiling, room) {
  */
 export function measure(room, el, ceiling = DEFAULT_CEILING) {
   if (el.t === 'sprinkler') return {};
-  const { cm, low } = ceilingParts(ceiling), h = heightOf(el.t, ceiling, room);
+  const { cm, low } = ceilingParts(ceiling), h = heightOf(el.t, ceiling, room, el.drop);
   const out = { h: r(h), ...(el.t === 'omer' ? { below: r((low || cm) - h), ...(low ? { lowered: true } : {}) } : {}) };
   const n = nearest(room, el.x, el.y);
   if (n.off > RULES.onWall) return out;
@@ -169,7 +177,8 @@ const RIGHT = { N: 1, E: 1, S: -1, W: -1 };
  * (16 of the 17 units Oren drew; the maker's SA-3 leaflet). Cut at the end of the wall; problems() warns when it is short. */
 export function omerBody(room, om) {
   const p = partAt(room, om.wall, om.s);
-  return RIGHT[om.wall] > 0 ? [om.s, Math.min(p.b, om.s + RULES.omerUnit)] : [Math.max(p.a, om.s - RULES.omerUnit), om.s];
+  const [lo, hi] = RIGHT[om.wall] > 0 ? [om.s - RULES.omerBefore, om.s + RULES.omerUnit] : [om.s - RULES.omerUnit, om.s + RULES.omerBefore];
+  return [Math.max(p.a, lo), Math.min(p.b, hi)];
 }
 
 /** Where the gas pipes can go hidden once they leave the ממ״ד behind the Omer. The order (a lowered ceiling outside that the
@@ -177,11 +186,21 @@ export function omerBody(room, om) {
  * ASSUMPTION until he confirms it: every text shown says so. Never a check: it blocks nothing.
  * -> {kind: 'lowered' | 'block' | 'outside' | 'cover', text} or null when the Omer is not on a wall */
 export const ROUTE_NOTE = 'הנחה: סדר העדיפות טרם אושר על ידי אורנים';
-export const ROUTE_LABEL = { lowered: 'ישירות להנמכה החיצונית', block: 'בתוך הקיר הניצב', outside: 'כיסוי חיצוני', cover: 'סינר גבס או תעלה שקועה' };
+export const ROUTE_LABEL = { lowered: 'ישירות להנמכה החיצונית', block: 'בתוך הקיר הניצב', channel: 'תעלה שקועה בקיר', floor: 'לכיוון הרצפה', shaft: 'אל המסתור', outside: 'כיסוי חיצוני', cover: 'סינר גבס או תעלה שקועה' };
+/** The same as an instruction, in the words of Oren's notes on the plans (omerNote). */
+const ROUTE_ORDER = {
+  lowered: 'הולכת צנרת גז אל הנמכת התקרה', block: 'הולכת צנרת גז בחריצה בקיר הבלוק הניצב, לפני ביצוע הטיח', channel: 'הולכת צנרת גז בתעלה שקועה בקיר',
+  floor: 'הולכת צנרת גז בתעלה שקועה לכיוון הרצפה', shaft: 'הולכת צנרת גז אל המסתור', outside: 'הולכת צנרת גז בתעלה שקועה, לפני חיפוי הקיר', cover: 'הולכת צנרת גז בסינר גבס או בתעלה שקועה',
+};
+/** What the architect may choose for one Omer instead of the proposal (el.route). */
+export const ROUTES = ['lowered', 'block', 'channel', 'floor', 'shaft', 'cover'];
+/** The Omer's version, by the side its pipes leave to, SEEN FROM OUTSIDE the ממ״ד (Oren's control table): S = straight down. */
+export const DEVICES = { L: 'שמאלה', R: 'ימינה', S: 'סטנדרטי, כלפי מטה' };
 export function gasRoute(room, el, ceiling = DEFAULT_CEILING) {
+  if (ROUTES.includes(el.route)) return { kind: el.route, text: ROUTE_ORDER[el.route], chosen: true };
   const n = nearest(room, el.x, el.y);
   if (n.off > RULES.onWall) return null;
-  const h = heightOf('omer', ceiling, room), { out } = ceilingParts(ceiling), w = room.walls[n.wall];
+  const h = heightOf('omer', ceiling, room, el.drop), { out } = ceilingParts(ceiling), w = room.walls[n.wall];
   if (isExt(room, n.wall, n.s)) return { kind: 'outside', text: 'הצינור יוצא אל מחוץ לבניין: נדרש כיסוי חיצוני לצנרת' };
   if (out && h - RULES.sleeve.omer / 2 >= out) return { kind: 'lowered', text: `הצינור (${r(h)} ס״מ) מעל תחתית ההנמכה החיצונית (${r(out)} ס״מ): הצנרת נכנסת אליה ישירות` };
   const low = out ? `הצינור (${r(h)} ס״מ) לא נכנס ישירות להנמכה החיצונית (${r(out)} ס״מ). ` : '';
@@ -189,9 +208,27 @@ export function gasRoute(room, el, ceiling = DEFAULT_CEILING) {
   return { kind: 'cover', text: low + 'אין קיר ניצב מאחורי הצינור: נדרש סינר גבס, או תעלה שקועה בבטון' };
 }
 
+/** The version to order: the architect's choice (el.dev), or S when the pipes go down to the floor; '' = still open. */
+export const deviceOf = (room, el, ceiling) => (DEVICES[el.dev] ? el.dev : (gasRoute(room, el, ceiling) || {}).kind === 'floor' ? 'S' : '');
+
+/** The instruction for one Omer, line by line, as Oren writes it on the plans. [] when it is not on a wall. */
+export function omerNote(room, el, ceiling = DEFAULT_CEILING) {
+  const m = measure(room, el, ceiling), route = gasRoute(room, el, ceiling), n = nearest(room, el.x, el.y);
+  if (m.cm == null || !route) return [];
+  const facing = !route.chosen && (room.walls[n.wall].behind || []).some(([a, b]) => Math.abs((a + b) / 2 - n.s) <= 5);
+  const dev = deviceOf(room, el, ceiling);
+  return [
+    `למקם מרכז צינור עומר כ־${m.cm >= 100 ? (m.cm / 100).toFixed(2) + ' מטר' : m.cm + ' ס״מ'} מפינת קיר ניצב${facing ? ', מול מרכז קיר ניצב' : ''}`,
+    `H = מינוס ${m.below} ס״מ מתחתית ${m.lowered ? 'ההנמכה' : 'התקרה'} למרכז הצינור (${m.h} ס״מ מהרצפה)`,
+    ROUTE_ORDER[route.kind] + (route.chosen ? '' : ' (הצעה)'),
+    `סוג ההתקן: ${dev ? `${dev} (${DEVICES[dev]}, במבט מבחוץ)` : 'טרם נקבע (L / R / S)'}`,
+    'לתאם ניקוז ומחסום ריח פעיל',
+  ];
+}
+
 /** Everything wrong with one placed element: [{rule, level: -1 blocks | 0 warns, text}]. */
 function problems(room, el, others, ceiling) {
-  const out = [], part = partAt(room, el.wall, el.s), w = room.walls[el.wall], h = heightOf(el.t, ceiling, room), name = NAME[el.t], K = rulesFor(room);
+  const out = [], part = partAt(room, el.wall, el.s), w = room.walls[el.wall], h = heightOf(el.t, ceiling, room, el.drop), name = NAME[el.t], K = rulesFor(room);
   const add = (rule, level, text) => out.push({ rule, level, text });
 
   if (h < (K.minHeight[el.t] || 0)) add('height', -1, `${name}: גובה ${r(h)} ס״מ, נדרש לפחות ${K.minHeight[el.t]}`);
@@ -212,13 +249,14 @@ function problems(room, el, others, ceiling) {
   }
   if (el.t === 'omer') { // the unit needs its length to the right of the pipe: from its size, not from a regulation
     const [lo, hi] = omerBody(room, el);
-    if (hi - lo < K.omerUnit - 0.5) add('body', 0, `${name}: מימין לצינור נשארו ${r(hi - lo)} ס״מ עד סוף הקיר, והמזגן תופס כ‑${K.omerUnit}`);
+    const right = RIGHT[el.wall] > 0 ? hi - el.s : el.s - lo;
+    if (right < K.omerUnit - 0.5) add('body', 0, `${name}: מימין לצינור נשארו ${r(right)} ס״מ עד סוף הקיר, והמזגן תופס כ‑${K.omerUnit}`);
   }
   if (w.leaf && h < 200 && el.s >= w.leaf[0] && el.s <= w.leaf[1]) add('leaf', 0, `${name}: הדלת הפתוחה מכסה את הרכיב`);
 
   for (const o of others) {
     if (o.wall !== el.wall) continue;
-    const dh = Math.hypot(h - heightOf(o.t, ceiling, room), part.deep - partAt(room, o.wall, o.s).deep);
+    const dh = Math.hypot(h - heightOf(o.t, ceiling, room, o.drop), part.deep - partAt(room, o.wall, o.s).deep);
     const d = Math.min(...pipes(el).flatMap(a => pipes(o).map(b => Math.hypot(a - b, dh))));
     if (d < K.between - 0.5) add('between', -1, `${name}: ${r(d)} ס״מ מ${/^\d/.test(NAME[o.t]) ? '-' : ''}${NAME[o.t]}, נדרש לפחות ${K.between}`);
     // a sleeve behind the Omer unit: the unit covers its opening in the room (whichever of the two is checked)
@@ -226,7 +264,7 @@ function problems(room, el, others, ceiling) {
     if (om && sl.t !== 'omer' && partAt(room, sl.wall, sl.s).a === partAt(room, om.wall, om.s).a) {
       const [lo, hi] = omerBody(room, om), half = (RULES.sleeve[sl.t] || 11) / 2;
       if (pipes(sl).some(s => s > lo - half && s < hi + half))
-        add('body', -1, `${NAME[sl.t]}: עובר מאחורי גוף התקן העומר, שתופס כ‑${RULES.omerUnit} ס״מ לאורך הקיר, מימין לצינור העומר`);
+        add('body', -1, `${NAME[sl.t]}: עובר מאחורי גוף התקן העומר, שתופס כ‑${RULES.omerUnit + RULES.omerBefore} ס״מ לאורך הקיר, מימין לצינור העומר`);
     }
   }
   if (pipes(el).some(s => isExt(room, el.wall, s))) {
@@ -283,7 +321,7 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
     }
     const n = nearest(room, e.x, e.y);
     if (n.off > RULES.onWall) bad.push({ rule: 'wall', level: -1, text: `${NAME[e.t]}: לא על קיר` });
-    else on.push({ t: e.t, wall: n.wall, s: n.s });
+    else on.push({ t: e.t, wall: n.wall, s: n.s, drop: e.drop });
   }
   on.forEach((e, i) => bad.push(...problems(room, e, on.slice(0, i), ceiling)));
   bad.push(...kindChecks(room, els));
@@ -294,7 +332,7 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
     && (k !== 'body' || (on.some(e => e.t === 'omer') && on.some(e => e.t !== 'omer'))));
   const shared = room.kind === 'mamak' || room.kind === 'mamam', src = rule => (shared && ['height', 'corner', 'between', 'missing'].includes(rule) ? SOURCE.shared : SOURCE[rule]);
   const routes = els.filter(e => e.t === 'omer').map(e => gasRoute(room, e, ceiling)).filter(Boolean)
-    .map(g => tag({ rule: 'route', level: 1, title: 'מסלול צנרת הגז (הצעה)', text: `${g.text}. ${ROUTE_NOTE}`, source: OREN }));
+    .map(g => tag({ rule: 'route', level: 1, title: 'מסלול צנרת הגז (הצעה)', text: g.chosen ? g.text : `${g.text}. ${ROUTE_NOTE}`, source: OREN }));
   return [...bad.map(b => tag({ title: TITLE[b.rule], source: src(b.rule), ...b })), ...routes, ...passed.map(rule => tag({ rule, level: 1, title: TITLE[rule], text: PASS[rule], source: src(rule) }))]
     .sort((a, b) => a.level - b.level);
 }
@@ -304,7 +342,7 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
  * -> [[{rule, level: -1 | 0, title, text}], ...] in the order of els; [] = nothing wrong.
  */
 export function elementProblems(room, els, { ceiling = DEFAULT_CEILING } = {}) {
-  const at = els.map(e => (e.t === 'sprinkler' ? null : { t: e.t, ...nearest(room, e.x, e.y) }));
+  const at = els.map(e => (e.t === 'sprinkler' ? null : { t: e.t, drop: e.drop, ...nearest(room, e.x, e.y) }));
   const on = at.map(a => (a && a.off <= RULES.onWall ? a : null));
   return els.map((e, i) => {
     if (e.t === 'sprinkler') {
@@ -353,7 +391,7 @@ export function wallZones(room, others, t, { ceiling = DEFAULT_CEILING, step = 5
  * -> {placed: [{t, x, y}], blocked: [{t, name, why}]}
  */
 export function propose(room, { fixed = [], needs = required(), ceiling = DEFAULT_CEILING, step = 5 } = {}) {
-  const taken = fixed.filter(e => e.t !== 'sprinkler').map(e => ({ t: e.t, ...nearest(room, e.x, e.y) }));
+  const taken = fixed.filter(e => e.t !== 'sprinkler').map(e => ({ t: e.t, drop: e.drop, ...nearest(room, e.x, e.y) }));
   const placed = [], blocked = [];
   const spots = t => WALLS.flatMap(wall => Array.from({ length: Math.floor(wallLen(room, wall) / step) + 1 }, (_, i) => ({ t, wall, s: i * step })));
   const options = t => {
@@ -400,13 +438,15 @@ export function propose(room, { fixed = [], needs = required(), ceiling = DEFAUL
 // Where Oren measures the Omer from, in his own notes on the plans. First what keeps every distance in the guide.
 const OMER_WHY = {
   block: 'מול מרכז קיר ניצב מאחורי הממ״ד',
+  over: 'ליד המשקוף השמאלי של הדלת, והמזגן מעל הדלת',
+  far: 'כ‑1.30 מ׳ מהפינה, כמו ברוב הסימונים של אורן בקיר בלי דלת',
   beside: 'ליד הדלת, במרחק המותר ממנה',
   body: 'המזגן כולו נכנס בין הצינור לפינה שמימינו',
   corner: 'סמוך לפינה, במרחק המותר מהקיר הניצב',
   edge: 'בקצה הדלת או מעליה',
 };
 /** The same, in a few words, for a button. */
-export const OMER_LABEL = { block: 'מול קיר ניצב', body: '115 ס״מ מהפינה', beside: 'ליד הדלת', corner: 'סמוך לפינה', edge: 'מעל קצה הדלת' };
+export const OMER_LABEL = { block: 'מול קיר ניצב', over: 'מעל הדלת', far: '1.30 מ׳ מהפינה', body: '1.15 מ׳ מהפינה', beside: 'ליד הדלת', corner: 'סמוך לפינה', edge: 'מעל קצה הדלת' };
 /** A name for each proposed place: what it is, on which wall, and which side of it when two would read the same. */
 export function omerNames(list, wallName) {
   const base = list.map(p => OMER_LABEL[p.kind] + ' · ' + wallName[p.wall]);
@@ -416,32 +456,36 @@ export function omerNames(list, wallName) {
     return base[i] + ' · ' + (p.wall === 'N' || p.wall === 'S' ? (p.x > twin.x ? 'צד ימין' : 'צד שמאל') : (p.y > twin.y ? 'צד תחתון' : 'צד עליון'));
   });
 }
-export const OMER_ORDER = ['block', 'body', 'beside', 'corner', 'edge'];
+export const OMER_ORDER = ['block', 'over', 'beside', 'body', 'far', 'corner', 'edge'];
 
 /**
  * Up to `count` places for the Omer, best first, for a person to choose from. Only places that keep every rule; one that
  * needs a warning (such as above the door) is offered only when the room has no other, never next to a valid one.
  * `room.walls[w].behind` = walls that meet this one from the other side ([from, to]), as engine/rooms.py returns them.
- * Never on the window's wall (Oren never does), and on an outside wall only when nothing else is left.
+ * Never on the window's wall or on a wall shared with another ממ״ד (Oren never does), and on an outside wall only when
+ * nothing else is left. A wall with a bathroom or a laundry room behind it goes first: he chose 35 of 52 such walls, and
+ * 61 of the 243 others. `room.walls[w].beyond` = 'wet' | 'shelter', from engine/rooms.py.
  * -> [{wall, s, x, y, kind, why, warns: [text], route: gasRoute}]
  */
 export function proposeOmer(room, { fixed = [], ceiling = DEFAULT_CEILING, count = 3, order = OMER_ORDER, apart = 40 } = {}) {
-  const taken = fixed.filter(e => e.t !== 'sprinkler' && e.t !== 'omer').map(e => ({ t: e.t, ...nearest(room, e.x, e.y) }));
+  const taken = fixed.filter(e => e.t !== 'sprinkler' && e.t !== 'omer').map(e => ({ t: e.t, drop: e.drop, ...nearest(room, e.x, e.y) }));
   const all = [], gap = RULES.opening.door, corner = RULES.corner.omer[0];
   for (const wall of WALLS) {
     const w = room.walls[wall], open = w.openings || [];
-    if (open.some(o => o.type === 'window')) continue;
+    if (open.some(o => o.type === 'window') || w.beyond === 'shelter') continue;
     const doors = open.filter(o => o.type === 'door'); // Oren stays on the door's wall on 14 of 20 plans
     const add = (kind, s) => {
       const c = { t: 'omer', wall, s: r(s) }, { a, b } = partAt(room, wall, s), len = b - a, bad = s > a && s < b ? problems(room, c, taken, ceiling) : [{ level: -1 }];
       if (bad.some(b => b.level < 0)) return;
       const mid = Math.abs(s - a - len / 2) / len; // between equals: the one further from the corners
-      all.push({ wall, s: c.s, kind, why: OMER_WHY[kind], warns: bad.map(b => b.text), out: isExt(room, wall, s), rank: order.indexOf(kind) + mid + (doors.length || kind === 'block' ? 0 : 10) });
+      all.push({ wall, s: c.s, kind, why: OMER_WHY[kind], warns: bad.map(b => b.text), out: isExt(room, wall, s), rank: order.indexOf(kind) + mid + (w.beyond === 'wet' ? -3 : doors.length || kind === 'block' ? 0 : 10) });
     };
     for (const [a, b] of w.behind || []) add('block', (a + b) / 2);
+    for (const o of doors) add('over', RIGHT[wall] > 0 ? o.from + RULES.omerJamb : o.to - RULES.omerJamb);
     for (const o of doors) { add('beside', o.from - gap); add('beside', o.to + gap); add('edge', o.from); add('edge', o.to); }
     for (const p of parts(room, wall)) {
       if (p.b - p.a > RULES.omerBody) add('body', RIGHT[wall] > 0 ? p.b - RULES.omerBody : p.a + RULES.omerBody); // the unit between its pipe and the corner on its right
+      if (p.b - p.a > RULES.omerFar) add('far', RIGHT[wall] > 0 ? p.a + RULES.omerFar : p.b - RULES.omerFar);
       if (p.b - p.a > corner) { add('corner', p.a + corner); add('corner', p.b - corner); }
     }
   }
@@ -449,9 +493,9 @@ export function proposeOmer(room, { fixed = [], ceiling = DEFAULT_CEILING, count
   const out = [], take = (list, n) => {
     for (const c of list) if (out.length < n && !out.some(o => o.wall === c.wall && Math.abs(o.s - c.s) < (c.warns.length ? 20 : apart))) out.push(c);
   };
-  // all with a warning: over the door's edge first, as Oren does, but never before a place where the whole unit fits
-  const noRoom = c => { const [lo, hi] = omerBody(room, c); return hi - lo < RULES.omerUnit - 0.5 ? 1 : 0; };
-  const kept = all.filter(c => order.includes(c.kind)), clean = kept.filter(c => !c.warns.length), warned = kept.filter(c => c.warns.length).sort((a, b) => noRoom(a) - noRoom(b) || (b.kind === 'edge') - (a.kind === 'edge'));
+  // all with a warning: over the door first, as Oren does, but never before a place where the whole unit fits
+  const noRoom = c => { const [lo, hi] = omerBody(room, c); return Math.max(hi - c.s, c.s - lo) < RULES.omerUnit - 0.5 ? 1 : 0; };
+  const kept = all.filter(c => order.includes(c.kind)), clean = kept.filter(c => !c.warns.length), warned = kept.filter(c => c.warns.length).sort((a, b) => noRoom(a) - noRoom(b) || (b.kind === 'over') - (a.kind === 'over') || (b.kind === 'edge') - (a.kind === 'edge'));
   take(clean.length ? clean : warned, count);
   return out.map(({ wall, s, kind, why, warns }) => { const at = toPlan(room, { wall, s }); return { wall, s, kind, why, warns, route: gasRoute(room, at, ceiling), ...at }; });
 }
@@ -464,7 +508,7 @@ const WALL = { N: 'העליון', E: 'הימני', S: 'התחתון', W: 'השמ
  * -> {near: what is wrong at the place closest to being valid, fix: the change, or '' when no single one is enough}
  */
 export function unblock(room, t, { fixed = [], needs = required(), ceiling = DEFAULT_CEILING } = {}) {
-  const others = fixed.filter(e => e.t !== t), bare = e => ({ t: e.t, x: e.x, y: e.y });
+  const others = fixed.filter(e => e.t !== t), bare = e => ({ t: e.t, x: e.x, y: e.y, drop: e.drop });
   const plan = (rm, fx, c) => propose(rm, { fixed: fx, needs, ceiling: c }).blocked;
   const was = t === 'omer' ? 0 : plan(room, others, ceiling).length;
   const works = (rm, fx, c) => (t === 'omer' ? proposeOmer(rm, { fixed: fx, ceiling: c }).some(p => !p.warns.length)
@@ -473,7 +517,7 @@ export function unblock(room, t, { fixed = [], needs = required(), ceiling = DEF
   const again = (rm, c) => { const rest = others.filter(e => e.t !== 'omer'), [p] = t !== 'omer' && rest.length < others.length ? proposeOmer(rm, { fixed: rest, ceiling: c }) : [];
     return works(rm, others, c) && (!p || works(rm, [...rest, { ...bare(p), t: 'omer' }], c)); };
   // the place closest to being valid, and what is wrong there
-  const taken = others.filter(e => e.t !== 'sprinkler').map(e => ({ t: e.t, ...nearest(room, e.x, e.y) }));
+  const taken = others.filter(e => e.t !== 'sprinkler').map(e => ({ t: e.t, drop: e.drop, ...nearest(room, e.x, e.y) }));
   let near = null, free = false; // free: a place with nothing wrong by itself, so what blocks is the pairing, not a distance
   for (const wall of WALLS) {
     if (t === 'omer' && (room.walls[wall].openings || []).some(o => o.type === 'window')) continue;

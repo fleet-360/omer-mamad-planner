@@ -9,7 +9,7 @@ const NEAR = 20, rows = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const places = (row, order) => proposeOmer(row.room, { order });
 const hit = (row, list) => list.some(p => p.wall === row.wall && Math.abs(p.s - row.s) <= NEAR);
 const permute = a => (a.length < 2 ? [a] : a.flatMap((x, i) => permute([...a.slice(0, i), ...a.slice(i + 1)]).map(p => [x, ...p])));
-const orders = permute(OMER_ORDER), plans = [...new Set(rows.map(r => r.plan))];
+const orders = permute(OMER_ORDER.slice(0, 5)).map(o => [...o, ...OMER_ORDER.slice(5)]), plans = [...new Set(rows.map(r => r.plan))];
 const score = (list, order, n = 3) => list.filter(r => hit(r, places(r, order).slice(0, n))).length;
 
 function chance(row, n) {

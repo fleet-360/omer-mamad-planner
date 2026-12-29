@@ -33,7 +33,7 @@ for (const [a, b] of pa.map((p, i) => [p, pb[i]]).filter(([p]) => p.t !== 'sprin
 for (const place of proposeOmer(A)) for (const [from, to] of [[A, B]]) {
   const om = { id: 'o', apt: 'A', t: 'omer', x: place.x, y: place.y }, src = [om, ...propose(from, { needs, fixed: [om] }).placed];
   const got = copyTo(from, to, 'mirrorX', src), o = got.find(p => p.t === 'omer'), n = nearest(to, o.x, o.y), [lo, hi] = omerBody(to, n);
-  assert.ok(hi - lo >= 109.5, place.wall + place.s + ' ' + (hi - lo));
+  assert.ok(hi - lo >= 89.5, place.wall + place.s + ' ' + (hi - lo));
   assert.deepEqual(check(to, got, { needs: needs.filter(t => t !== 'sprinkler') }).filter(c => c.level < 0).map(c => c.text), [], place.kind);
 }
 console.log('twins: ok');
