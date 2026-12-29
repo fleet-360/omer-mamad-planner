@@ -92,7 +92,7 @@ export default function Billing({ v }) {
             ))}
             {" "}
           </div>
-          <RemoveAccount v={v} />
+          {v.guest ? null : <RemoveAccount v={v} />}
         </div>
       </div>
     </>

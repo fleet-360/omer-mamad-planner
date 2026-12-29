@@ -47,7 +47,7 @@ export async function attachUser(req, _res, next) {
     const h = req.headers.authorization || '', data = h.startsWith('Bearer ') ? readToken(h.slice(7)) : null;
     const user = data?.jti ? await db.find('users', { id: String(data.sub) }) : null;
     // validFrom: a password was reset, and every sign-in from before it ended
-    req.user = user && !(user.revoked || []).some((r) => r.jti === data.jti) && !(user.validFrom && !(data.iat >= user.validFrom)) ? { ...data, email: user.email } : null;
+    req.user = user && !(user.guest && config.loginScreen) && !(user.revoked || []).some((r) => r.jti === data.jti) && !(user.validFrom && !(data.iat >= user.validFrom)) ? { ...data, email: user.email } : null;
     next();
   } catch (e) { next(e); }
 }

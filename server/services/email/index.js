@@ -38,6 +38,7 @@ async function deliver({ to, subject, html, text }) {
 export async function sendEmail(name, to, data = {}) {
   const tpl = templates[name];
   if (!tpl) throw new Error(`Unknown email template "${name}"`);
+  if (!to) return { id: 'none' }; // a guest left no address
   const { subject, html, text } = tpl(data);
   try {
     return await deliver({ to, subject, html, text });

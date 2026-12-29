@@ -22,7 +22,7 @@ export const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const bad = (res, error, status = 400) => res.status(status).json({ error });
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s || '').trim());
-const publicUser = (u) => ({ id: u.id, email: u.email, firstName: u.firstName, lastName: u.lastName, office: u.office, plan: u.plan });
+const publicUser = (u) => ({ id: u.id, email: u.email, firstName: u.firstName, lastName: u.lastName, office: u.office, plan: u.plan, ...(u.guest ? { guest: true } : {}) });
 
 /** Refuses a body with a text longer than `max` anywhere in it: no field on a screen holds that much. */
 const short = (max) => (req, res, next) => {
@@ -131,6 +131,14 @@ router.post('/auth/signup', wrap(async (req, res) => {
   }
   user = user ? await db.update('users', user.id, profile) : await db.insert('users', { ...profile, password: hashPassword(b.password || crypto.randomUUID()) });
   return res.json({ token: issueToken(user), user: publicUser(user) });
+}));
+
+// No sign-in screen for now: a visitor gets an account of their own, with no name and no password, kept by the browser alone
+router.post('/auth/guest', wrap(async (req, res) => {
+  if (config.loginScreen) return bad(res, 'not found', 404);
+  if (await tooMany(res, [[`guest|${ipOf(req)}`, 60, 60 * MIN]])) return undefined;
+  const user = await db.insert('users', { guest: true });
+  return res.json({ token: issueToken(user, 90), user: publicUser(user) });
 }));
 
 router.post('/auth/login', wrap(async (req, res) => {

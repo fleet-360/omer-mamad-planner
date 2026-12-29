@@ -16,6 +16,9 @@ export const config = {
   authSecret: process.env.AUTH_SECRET || 'dev-only-change-me',
   // demo mode: login accepts any email with any password. Off unless asked for: with it on, anyone can open anyone's account
   authDemo: bool(process.env.AUTH_DEMO, false),
+  // false = the sign-in screen is set aside: every browser gets a private guest account of its own, by itself.
+  // true = back to accounts with a password; guests are no longer let in
+  loginScreen: bool(process.env.LOGIN_SCREEN, false),
   // review notes (Oren's remarks next to each question): the key that review links carry (?review=KEY).
   // Empty = closed to everybody.
   reviewKey: process.env.REVIEW_KEY || '',

@@ -86,6 +86,8 @@ export const api = {
     /** Always the same answer; the code is in the mail, if the address has an account */
     forgot: (body) => request('/auth/forgot', { method: 'POST', body }),
     reset: (body) => request('/auth/reset', { method: 'POST', body }),
+    /** No sign-in screen: an account for this browser. 404 when the server wants people to sign in. */
+    guest: () => request('/auth/guest', { method: 'POST', body: {} }),
     logout: () => request('/auth/logout', { method: 'POST', body: {} }),
     removeAccount: (password) => request('/auth/account', { method: 'DELETE', body: { password } }),
   },

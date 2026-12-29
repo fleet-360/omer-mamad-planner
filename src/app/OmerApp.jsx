@@ -93,7 +93,7 @@ export default class OmerApp extends React.Component {
     this._hash = () => { const s = screenFromHash(); if(s && s !== this.state.screen) this.go(s); };
     window.addEventListener('hashchange', this._hash);
     this.checkDwg();
-    this._out = () => { this._next = this.state.screen; this.setState({user:null, loginError:'החיבור הסתיים. יש להתחבר שוב.'}, () => this.go('login')); };
+    this._out = () => { if(this.state.user && this.state.user.guest) return location.reload(); this._next = this.state.screen; this.setState({user:null, loginError:'החיבור הסתיים. יש להתחבר שוב.'}, () => this.go('login')); };
     window.addEventListener('omer-signed-out', this._out);
     // Ctrl+Z on the drawing screen: back one step (a move, a drop, an automatic run, another Omer place)
     this._key = e => {
@@ -230,6 +230,7 @@ export default class OmerApp extends React.Component {
   go(screen){
     // the checks live beside the drawing now: the old review screen opens them there
     if(screen === 'review') { this.setState({side:'checks', resultHidden:false}); screen = 'canvas'; }
+    if(screen === 'login' && this.state.user && this.state.user.guest) screen = 'projects'; // no sign-in screen for now
     // without signing in only the sign-in screens open; the one asked for opens after it
     if(!OPEN.includes(screen) && !session.token()) { this._next = screen; screen = 'login'; }
     if(this._fresh && !OPEN.includes(screen)) { location.hash = '#/'+screen; location.reload(); return; } // another customer worked in this page before
@@ -1677,10 +1678,10 @@ export default class OmerApp extends React.Component {
         running:'מריץ על התוכנית · '+nRooms+' · נותרו ', runningShort:nRooms,
         approve:'אשר ממ״ד', approveAll:'אשר את כל הממ״דים', summary:'סיכום ההצבה ואישור ממ״דים '},
       planLabel:SAMPLE_NAME,
-      logout:() => this.logout(),
+      logout:() => this.logout(), guest:!!(S.user && S.user.guest),
       ...(() => {
         const u = S.user || {}, name = [u.firstName, u.lastName].filter(Boolean).join(' ');
-        return {userName:name || u.email || 'אורח', userSub:name ? (u.office || u.email || '') : u.email ? '' : 'לא מחובר',
+        return {userName:name || u.email || 'אורח', userSub:name ? (u.office || u.email || '') : u.email || u.guest ? '' : 'לא מחובר',
           userInitials:(name ? name.split(' ').map(w => w[0]).join('').slice(0, 2) : (u.email || '?')[0].toUpperCase()),
           projectsSub:[S.plans.length === 1 ? 'שרטוט אחד' : S.plans.length ? S.plans.length+' שרטוטים' : 'אין עדיין שרטוטים', u.office].filter(Boolean).join(' · ')};
       })(),

@@ -22,7 +22,7 @@ async function server(name, env) {
   const port = await freePort(), log = [];
   const p = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env: {
     ...process.env, VERCEL: '', NODE_ENV: 'development', API_PORT: port, DATA_DIR: path.join(tmp, name), UPLOAD_DIR: path.join(tmp, name + '-up'),
-    DATABASE_URL: '', POSTGRES_URL: '', BLOB_READ_WRITE_TOKEN: '', EMAIL_PROVIDER: 'console', PAYMENT_PROVIDER: 'mock', AUTH_DEMO: 'false', AUTH_SECRET: 'test-' + name, REVIEW_KEY: '', NOTIFY_EMAIL: '', ...env } });
+    DATABASE_URL: '', POSTGRES_URL: '', BLOB_READ_WRITE_TOKEN: '', EMAIL_PROVIDER: 'console', PAYMENT_PROVIDER: 'mock', AUTH_DEMO: 'false', LOGIN_SCREEN: 'true', AUTH_SECRET: 'test-' + name, REVIEW_KEY: '', NOTIFY_EMAIL: '', ...env } });
   p.stdout.on('data', (b) => log.push(b)); p.stderr.on('data', (b) => log.push(b));
   running.push(p);
   const base = `http://127.0.0.1:${port}/api`;
@@ -143,6 +143,19 @@ async function identity() {
   check('CFG-1', 'low', !['db', 'payments', 'demo'].some((k) => k in h.json), 'בדיקת הבריאות לא חושפת הגדרות', Object.keys(h.json));
 }
 
+async function guests() { // the sign-in screen set aside: everybody has an account of their own, nobody has another's
+  const s = await server('guests', { LOGIN_SCREEN: '' }), one = (await s.call('/auth/guest', { body: {} })).json, two = (await s.call('/auth/guest', { body: {} })).json;
+  const st = (await s.call('/uploads/drawing/start', { token: one.token, body: { name: 'g.dxf', size: DXF.length } })).json;
+  await s.call(st.uploadUrl, { method: 'PUT', token: one.token, raw: DXF });
+  const row = (await s.call('/uploads/drawing', { token: one.token, body: { name: 'g.dxf', path: st.path } })).json;
+  const seen = [await s.call('/uploads/' + row.id, { token: one.token }), await s.call('/uploads/' + row.id, { token: two.token }), await s.call('/uploads/' + row.id)].map((r) => r.status);
+  check('GST-1', 'critical', one.user.id !== two.user.id && seen.join() === '200,404,401', 'בלי מסך כניסה: כל אורח רואה רק את השרטוטים שלו', seen);
+  const pass = (await s.call('/auth/login', { body: { email: '', password: '' } })).status;
+  check('GST-2', 'critical', pass === 401, 'לחשבון אורח אי אפשר להיכנס בלי האסימון שלו', pass);
+  const on = await server('guests', {}), shut = [(await on.call('/auth/guest', { body: {} })).status, (await on.call('/uploads', { token: one.token })).status];
+  check('GST-3', 'critical', shut.join() === '404,401', 'כשמסך הכניסה חוזר, אורחים לא נכנסים', shut);
+}
+
 async function reset() {
   const s = await server('reset', {}), a = await s.join('a'), next = 'Fresh-start-77', ask = (email) => s.call('/auth/forgot', { body: { email } }), set = (code, password = next, email = a.email) => s.call('/auth/reset', { body: { email, code, password } });
   const t0 = performance.now(), known = await ask(a.email), t1 = performance.now(), none = await ask('nobody@x.test'), t2 = performance.now(), code = known.json.devCode;
@@ -217,7 +230,7 @@ process.env.AUTH_SECRET = 'S1'; process.env.DATABASE_URL = 'S2'; process.env.SMT
   check('CFG-5', 'high', !/"S[123]"/.test(kid) && spawns.every(([n, k]) => n && n === k), 'התהליכים שקוראים קבצים זרים לא מקבלים את הסודות של השרת', JSON.stringify(spawns));
 }
 
-try { await Promise.all([documents(), identity(), reset(), payments(), setup()].map((p) => p.catch((e) => check('ERR', 'critical', false, 'הבדיקה עצמה נעצרה', e.stack)))); }
+try { await Promise.all([documents(), guests(), identity(), reset(), payments(), setup()].map((p) => p.catch((e) => check('ERR', 'critical', false, 'הבדיקה עצמה נעצרה', e.stack)))); }
 finally { running.forEach((p) => p.kill()); await sleep(300); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 const order = ['critical', 'high', 'medium', 'low'];
 results.sort((a, b) => a.ok - b.ok || order.indexOf(a.level) - order.indexOf(b.level) || a.id.localeCompare(b.id));

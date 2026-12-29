@@ -84,7 +84,7 @@ export function Sidebar({ v }) {
           <div style={sx("font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>{v.userName}</div>
           <div style={sx("font-size:11.5px;color:#8C8A82;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>{v.userSub}</div>
         </div>
-        <button onClick={v.logout} className="hv-9" style={sx("height:30px;padding:0 9px;border:1px solid #3A3934;background:transparent;color:#A8A69C;font-size:11.5px;cursor:pointer;font-family:inherit")}>התנתקות</button>
+        {v.guest ? null : <button onClick={v.logout} className="hv-9" style={sx("height:30px;padding:0 9px;border:1px solid #3A3934;background:transparent;color:#A8A69C;font-size:11.5px;cursor:pointer;font-family:inherit")}>התנתקות</button>}
       </div>
     </aside>
   );
