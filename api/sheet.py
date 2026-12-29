@@ -48,8 +48,12 @@ TINT = "#EFEEEA"              # its light fills (tags, floors): there, but nothi
 BLUE = (0.28, 0.35, 0.96)     # Pro Algo blue: the room of the sheet, the rooms on the key plan
 
 
+_FILE = re.compile(r"(?<!\S)(?=\d\S*\.(?:pdf|dwg|dxf)\b)", re.I)
+
+
 def _esc(v):
-    return html.escape(str(v if v is not None else "—").replace("\u2011", "-"))  # Rubik has no non-breaking hyphen
+    s = str(v if v is not None else "—").replace("\u2011", "-")  # Rubik has no non-breaking hyphen
+    return html.escape(_FILE.sub("\u200e", s))  # a file name that starts with a number: 083.pdf, not pdf.083, in a Hebrew line
 
 
 _ROW = re.compile(r"<tr>(.*?)</tr>", re.S)

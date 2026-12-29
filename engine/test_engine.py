@@ -93,6 +93,18 @@ def test_dxf_export():
     assert [(c.dxf.center.x, c.dxf.center.y, c.dxf.radius) for c in doc.query("CIRCLE")] == [(100, -110, 20), (100, 10, 20)]
 
 
+def test_sheet_file_name_reads_from_the_left():
+    import fitz
+    import pathlib
+    import sys
+    sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "api"))
+    import sheet
+    page = fitz.open().new_page(width=300, height=100)
+    sheet._box(page, page.rect, f"<h1>{sheet._esc('שרטוט · 083.pdf')}</h1>")
+    x = {c["c"]: c["bbox"][0] for b in page.get_text("rawdict")["blocks"] for ln in b["lines"] for s in ln["spans"] for c in s["chars"]}
+    assert x["0"] < x["8"] < x["3"] < x["p"] < x["d"] < x["f"]
+
+
 def test_sheet_keeps_white_fills_white():
     """The architect's plan on the PDF sheets: the white laid under every room must not print as a grey block."""
     import pathlib, sys, types
