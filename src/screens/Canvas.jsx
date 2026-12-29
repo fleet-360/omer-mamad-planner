@@ -13,6 +13,20 @@ import CheckRow from '../ui/CheckRow.jsx';
 const NEXT = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ flex: 'none' }}><path d="M8 2L4 6l4 4" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>;
 import { WheelDiv } from '../ui/WheelDiv.jsx';
 
+/** Something open, told at first sight: orange = to be checked, red = it blocks the files. A click leads to where it is dealt with. */
+function Alert({ c, where }) {
+  const color = c.block ? '#C2255C' : '#D9480F', Tag = c.show ? 'button' : 'div';
+  return (
+    <Tag data-alert={c.block ? 'block' : 'warn'} onClick={c.show} style={sx("display:flex;gap:9px;align-items:flex-start;width:100%;text-align:start;font-family:inherit;padding:9px 11px;border:1.5px solid " + color + ";background:" + (c.block ? '#FFF0F4' : '#FFF1E6') + ";color:#1A1A17;" + (c.show ? "cursor:pointer" : ""))}>
+      <span aria-hidden="true" style={sx("flex:none;width:22px;height:22px;border-radius:50%;background:" + color + ";color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700")}>{c.block ? '×' : '!'}</span>
+      <span style={sx("flex:1;min-width:0")}>
+        <span style={sx("display:block;font-size:13px;font-weight:700;line-height:1.4;color:" + color)}>{tx((c.block ? 'חוסם: ' : 'לבדיקה: ') + c.title)}</span>
+        <span style={sx("display:block;font-size:12px;line-height:1.5")}>{where ? tx(where + ' · ') : ''}{tx(c.text)}</span>
+      </span>
+    </Tag>
+  );
+}
+
 export default function Canvas({ v }) {
   const [shown, setShown] = useState(''); // the picture that has loaded: half a picture looks like a drawing cut off
   return (
@@ -80,6 +94,10 @@ export default function Canvas({ v }) {
                 <button onClick={v.issueCallout.close} aria-label="סגור" style={sx("border:none;background:none;cursor:pointer;font-size:16px;color:#8C8A82;line-height:1;padding:0 2px")}>×</button>
               </div>
             ) : null}
+            {v.only ? (
+              <button data-show-all onPointerDown={e => e.stopPropagation()} onClick={v.only.back} title="Esc"
+                style={sx("position:absolute;top:12px;left:12px;z-index:30;height:34px;padding:0 14px;border:1px solid #4C6EF5;background:#fff;color:#1A1A17;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(26,26,23,.14)")}>{tx('חזרה לכל הממ״דים')}</button>
+            ) : null}
             {v.measureHint ? <div data-measure-hint style={sx("position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:30;background:#1A1A17;color:#fff;font-size:12px;padding:6px 12px;pointer-events:none;white-space:nowrap")}>{v.measureHint}</div> : null}
             {" "}
             <div style={sx("position:absolute;inset:0;background-image:linear-gradient(#EAE8E1 1px,transparent 1px),linear-gradient(90deg,#EAE8E1 1px,transparent 1px);background-size:24px 24px;opacity:.55")} />
@@ -92,8 +110,11 @@ export default function Canvas({ v }) {
                 {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" data-plan-img onLoad={() => setShown(v.scene.img)} opacity={shown === v.scene.img ? v.sheetImgOpacity : 0} style={{ transition: 'opacity .15s' }} /> : null}
                 {v.scene.img && shown === v.scene.img && v.litRooms.length ? (
                   <g data-lit-rooms>
-                    <clipPath id="lit-rooms">{v.litRooms.map((r) => <rect key={r.key} x={r.x} y={r.y} width={r.w} height={r.h} />)}</clipPath>
-                    <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" opacity={v.litOpacity} clipPath="url(#lit-rooms)" />
+                    <clipPath id="lit-rooms">{v.litRooms.map((r) => <rect key={r.key} x={r.inner.x} y={r.inner.y} width={r.inner.w} height={r.inner.h} />)}</clipPath>
+                    <clipPath id="lit-walls">{v.litRooms.map((r) => <path key={r.key} clipRule="evenodd" d={`M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}z M${r.inner.x} ${r.inner.y}h${r.inner.w}v${r.inner.h}h${-r.inner.w}z`} />)}</clipPath>
+                    {v.litRooms.map((r) => <rect key={'b' + r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill="#fff" />)}
+                    <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" opacity={v.litWalls} clipPath="url(#lit-walls)" />
+                    <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" opacity={v.litInside} clipPath="url(#lit-rooms)" />
                     {v.litRooms.map((r) => <rect key={r.key} data-lit={r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke={recolor('#4C6EF5')} strokeWidth={v.litSw} />)}
                   </g>
                 ) : null}
@@ -121,31 +142,34 @@ export default function Canvas({ v }) {
                     {m.current ? <path key={m.current} d={m.hit} fill="rgba(232,89,12,.12)" stroke="#E8590C" strokeWidth={m.sw * 3.2} style={{ animation: 'issueBlink .55s ease-in-out 4 alternate', transformBox: 'fill-box' }} data-current-el pointerEvents="none" /> : null}
                     {m.selected ? <path d={m.hit} fill="none" stroke="#4C6EF5" strokeWidth={m.sw * 1.6} strokeDasharray={`${4 * m.sw} ${2.5 * m.sw}`} /> : null}
                     {m.level < 1 ? <path d={m.hit} fill="none" stroke={m.stroke} strokeWidth={m.sw * 1.2} strokeDasharray={`${3 * m.sw} ${2 * m.sw}`} /> : null}
+                    {m.bold ? m.shapes.map((s, j) => s.circle ? null : <path key={'h' + j} d={s.d} fill="none" stroke="#fff" strokeWidth={m.sw * 3.4} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />) : null}
                     {m.shapes.map((s, j) => s.circle
                       ? <circle key={j} cx={s.cx} cy={s.cy} r={s.r} fill="none" stroke={m.stroke} strokeWidth={m.sw} strokeDasharray={s.dash ? `${3 * m.sw} ${2 * m.sw}` : undefined} />
-                      : <path key={j} d={s.d} fill={s.fill === true ? recolor(m.level < 1 ? m.stroke : m.color) : s.fill === 'soft' ? '#fff' : 'none'} stroke={m.stroke} strokeWidth={s.axis ? m.sw * 1.6 : m.sw} strokeLinecap="round" />)}
+                      : <path key={j} d={s.d} fill={s.fill === true ? recolor(m.level < 1 ? m.stroke : m.color) : s.fill === 'soft' ? '#fff' : 'none'} stroke={m.stroke} strokeWidth={s.axis ? m.sw * (m.bold ? 1.3 : 1.6) : m.sw} strokeLinecap="round" />)}
+                    {m.bold ? m.shapes.map((s, j) => s.fill === 'soft' ? <path key={'f' + j} d={s.d} fill={recolor(m.level < 1 ? m.stroke : m.color)} fillOpacity=".35" pointerEvents="none" /> : null) : null}
                     {m.dim ? (
-                      <g pointerEvents="none" stroke={m.dim.bad ? '#E03131' : '#1A1A17'} strokeWidth={m.sw * 0.8} fill={m.dim.bad ? '#E03131' : '#1A1A17'}>
+                      <g pointerEvents="none" stroke={m.dim.bad ? '#E03131' : m.bold ? m.stroke : '#1A1A17'} strokeWidth={m.sw * (m.bold ? 0.6 : 0.8)} fill={m.dim.bad ? '#E03131' : m.bold ? m.stroke : '#1A1A17'}>
                         {m.dim.ext.map((e, j) => <line key={j} x1={e[0]} y1={e[1]} x2={e[2]} y2={e[3]} strokeOpacity=".55" />)}
                         <line x1={m.dim.x1} y1={m.dim.y1} x2={m.dim.x2} y2={m.dim.y2} />
                         {[[m.dim.x1, m.dim.y1], [m.dim.x2, m.dim.y2]].map(([x, y], j) => <line key={'t' + j} x1={x - 3 * m.sw} y1={y + 3 * m.sw} x2={x + 3 * m.sw} y2={y - 3 * m.sw} strokeWidth={m.sw * 1.3} />)}
-                        <text x={m.dim.tx} y={m.dim.ty} fontSize={m.fs * 0.95} textAnchor="middle" dominantBaseline="middle" stroke="#fff" strokeWidth={m.sw * 2.4} paintOrder="stroke" fontFamily="IBM Plex Mono" transform={m.dim.vertical ? `rotate(-90 ${m.dim.tx} ${m.dim.ty})` : undefined}>{m.dim.text}</text>
+                        {m.dim.box ? <rect data-dim x={m.dim.box.x} y={m.dim.box.y} width={m.dim.box.w} height={m.dim.box.h} rx={m.fs * 0.2} fill="#fff" stroke="none" /> : null}
+                        <text x={m.dim.tx} y={m.dim.ty} fontWeight={m.bold ? 600 : 400} fontSize={m.fs * 0.95} textAnchor="middle" dominantBaseline="middle" stroke="#fff" strokeWidth={m.sw * 2.4} paintOrder="stroke" fontFamily="IBM Plex Mono" transform={m.dim.vertical ? `rotate(-90 ${m.dim.tx} ${m.dim.ty})` : undefined}>{m.dim.text}</text>
                       </g>
                     ) : null}
                     {m.note ? (
                       <g pointerEvents="none">
                         <line x1={m.note.leader[0]} y1={m.note.leader[1]} x2={m.note.leader[2]} y2={m.note.leader[3]} stroke={m.stroke} strokeWidth={m.sw * 0.9} />
                         <circle cx={m.note.leader[0]} cy={m.note.leader[1]} r={m.sw * 1.8} fill={m.stroke} />
-                        {m.note.box ? <rect x={m.note.box.x} y={m.note.box.y} width={m.note.box.w} height={m.note.box.h} rx={m.fs * 0.25} fill="#fff" fillOpacity="0.95" stroke={m.stroke} strokeWidth={m.sw * 0.6} /> : null}
-                        <text x={m.note.x} y={m.note.y} fontSize={m.fs} textAnchor="middle" fontFamily="Rubik" direction="rtl" stroke="#fff" strokeWidth={m.sw * 2.6} paintOrder="stroke">
-                          {m.note.lines.map((l, j) => <tspan key={j} x={m.note.x} dy={j ? m.fs * 1.25 : m.fs * 0.35} fill={j === m.note.issueAt ? m.stroke : j ? '#4A4943' : '#1A1A17'} fontWeight={j ? 400 : 600}>{l}</tspan>)}
+                        {m.note.box ? <rect x={m.note.box.x} y={m.note.box.y} width={m.note.box.w} height={m.note.box.h} rx={m.fs * 0.25} fill={m.note.issue ? m.stroke : '#fff'} fillOpacity={m.note.issue ? 1 : 0.95} stroke={m.stroke} strokeWidth={m.sw * 0.6} /> : null}
+                        <text x={m.note.x} y={m.note.y} fontSize={m.fs} textAnchor="middle" fontFamily="Rubik" direction="rtl" stroke={m.note.box ? 'none' : '#fff'} strokeWidth={m.sw * 2.6} paintOrder="stroke">
+                          {m.note.lines.map((l, j) => <tspan key={j} x={m.note.x} dy={j ? m.fs * 1.25 : m.fs * 0.35} fill={m.note.issue ? '#fff' : j ? '#4A4943' : '#1A1A17'} fontWeight={!j || (m.note.issue && j >= m.note.from) ? 600 : 400}>{l}</tspan>)}
                         </text>
                       </g>
                     ) : null}
                     {m.badge ? (
                       <g pointerEvents="none" data-badge={m.badge.n}>
                         <circle cx={m.badge.x} cy={m.badge.y} r={m.badge.r} fill={m.stroke} stroke="#fff" strokeWidth={m.sw} />
-                        <text x={m.badge.x} y={m.badge.y} fontSize={m.badge.fs} textAnchor="middle" dominantBaseline="central" fill="#fff" fontWeight="700" fontFamily="IBM Plex Mono">{m.badge.n}</text>
+                        <text x={m.badge.x} y={m.badge.y} fontSize={m.badge.fs} textAnchor="middle" dominantBaseline="central" fill="#fff" fontWeight="700" fontFamily="IBM Plex Mono">!</text>
                       </g>
                     ) : null}
                   </g>
@@ -180,7 +204,8 @@ export default function Canvas({ v }) {
               {(v.aptBadges || []).map((b, i3) => (
                 <Fragment key={i3}>
                   {" "}
-                  <div style={sx(b.style)}>
+                  <div style={sx(b.style)} data-room-tag={b.apt} {...(b.go ? { role: 'button', tabIndex: 0, 'aria-pressed': b.on, onPointerDown: e => e.stopPropagation(), onClick: b.go,
+                    onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.go(); } }, title: b.on ? 'חזרה לכל הממ״דים' : 'התמקדות בממ״ד הזה בלבד' } : {})}>
                     {" "}
                     <span style={sx(b.dotStyle)} />
                     {tx(b.text)}
@@ -546,6 +571,7 @@ export default function Canvas({ v }) {
                   <>
                     <div style={sx("padding:10px 14px 0;font-size:12px;color:#6B6A63;line-height:1.5")}>{tx(v.resultSummary)}</div>
                 <div style={sx("padding:12px;display:flex;flex-direction:column;gap:10px")}>
+                  {(v.openForAll || []).map((c) => <Alert key={c.key} c={c} where="בכל הממ״דים" />)}
                   {(v.resultApts || []).map((a, i11) => (
                     <Fragment key={i11}>
                       <div style={sx(a.cardStyle)}>
@@ -562,7 +588,7 @@ export default function Canvas({ v }) {
                             {" "}
                           </div>
                         </div>
-                        {" "}
+                        {(a.alerts || []).length ? <div style={sx("display:flex;flex-direction:column;gap:6px;margin-bottom:12px")}>{a.alerts.map((c) => <Alert key={c.title + c.text} c={c} />)}</div> : null}
                         {a.omer ? (
                           <div role="group" aria-label="מיקום העומר" style={sx("display:flex;flex-direction:column;gap:5px;margin-bottom:11px")}>
                             <div style={sx("display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600")}>
@@ -636,8 +662,8 @@ export default function Canvas({ v }) {
                 </div>
                 {" "}
                 <div style={sx("padding:12px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:flex;gap:8px;position:sticky;bottom:0")}>
-                  <button className="hv-2" onClick={v.approveAll} style={sx("flex:1;height:36px;background:#1A1A17;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>
-                    {tx(v.scene.approveAll)}
+                  <button className="hv-2" onClick={v.only ? v.only.back : v.approveAll} style={sx("flex:1;height:36px;background:#1A1A17;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>
+                    {tx(v.only ? 'חזרה לכל הממ״דים' : v.scene.approveAll)}
                   </button>
                 </div>
                 {" "}
