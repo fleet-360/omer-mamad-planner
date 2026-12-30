@@ -1368,13 +1368,10 @@ export default class OmerApp extends React.Component {
 
     // ---- the rules (src/app/rules.js), run on what is placed right now
     const opts = this.ruleOpts();
-    // the elements still missing in a room, told in one line and not in one box each
-    const joinMissing = list => { const miss = list.filter(n => String(n.text).startsWith('חסר: '));
-      return miss.length < 2 ? list : [{...miss[0], text:'חסרים: ' + miss.map(n => n.text.slice(5)).join(', ')}, ...list.filter(n => !miss.includes(n))]; };
     const checksOf = Object.fromEntries(KEYS.map(a => [a, check(SC.rooms[a], S.placed.filter(p => p.apt === a), opts)]));
     // a room is approved only when everything it needs is placed and nothing in it is blocking
     const notYet = a => { const bad = checksOf[a].filter(c => c.level < 0);
-      return !bad.length ? '' : bad.some(c => c.rule === 'missing') ? 'האישור ייפתח אחרי הצבת כל הרכיבים הנדרשים' : 'האישור ייפתח אחרי תיקון הבעיות החוסמות'; };
+      return !bad.length ? '' : bad.some(c => c.rule === 'missing') ? 'האישור ייפתח אחרי שכל הרכיבים יוצבו או יסומנו "כבר קיים"' : 'האישור ייפתח אחרי תיקון הבעיות החוסמות'; };
     const general = [
       ...(S.q.hvac === 'ייקבע על ידי יועץ המיזוג' ? [{level:0, title:'שיטת המיזוג טרם נקבעה', text:'השיטה תיקבע על ידי יועץ המיזוג. בינתיים התכנון לפי מזגן עילי עם התקן עומר. כשהשיטה תיקבע, יש לעדכן בשאלון ולהריץ תכנון מחדש.'}] : []),
       ...(opts.assumed && !KEYS.every(a => S.ceil[a]) ? [{level:0, title:'גובה התקרה לא הוזן', text:'החישוב לפי '+opts.ceilingCm+' ס״מ מפני הריצוף. יש להשלים בשלב המיזוג.', in:KEYS.filter(a => !S.ceil[a])}] : []),
@@ -1494,9 +1491,13 @@ export default class OmerApp extends React.Component {
           ...openRows.filter(c => !c.rule && !c.ids.length && c.rooms.includes(a)).map(c => c.title === 'גובה התקרה לא הוזן'
             ? {title:c.title, text:c.desc, ceiling:field, show:() => this.flashOmers(c.key, a)}
             : {...alertOf({title:c.title, text:c.desc, level:c.ok}, c), input:c.input, ack:c.input ? null : alertOf({}, c).ack}),
-          ...joinMissing(lines.filter(n => n.level < 1 && !n.acked)).map(n => ({...alertOf(n, rowOf(n)), show:showNote(a, n), flash:flashOf(a, n),
-            ...(n.rule === 'missing' && S.apt[a] === 'idle' ? {todo:true, text:n.text.replace(/^חסר(ים)?: /, '')} : {})}))],
-        given:st === 'running' || decided(a) && !given.length ? [] : opts.needs.filter(t => given.includes(t) || (!decided(a) && missing.includes(t))).map(t => ({t, name:meta(t).name, on:given.includes(t), set:decided(a) ? null : on => this.markHas(a, t, on)})),
+          ...lines.filter(n => n.level < 1 && !n.acked && n.rule !== 'missing').map(n => ({...alertOf(n, rowOf(n)), show:showNote(a, n), flash:flashOf(a, n)}))],
+        // the elements that are not on the drawing, each to be placed or told to be already there: one list, one line for each
+        todo:st === 'running' || st === 'rejected' ? null : (() => {
+          const list = opts.needs.filter(t => given.includes(t) || (!decided(a) && missing.includes(t)));
+          return !list.length ? null : {left:missing.length, block:missing.length > 0 && S.apt[a] !== 'idle', flash:missing.length ? flashOf(a, {rule:'missing'}) : 0,
+            rows:list.map(t => ({t, name:meta(t).name, color:meta(t).color, on:given.includes(t), set:decided(a) ? null : () => this.markHas(a, t, !given.includes(t))}))};
+        })(),
         ceiling:opts.assumed && !ownCeiling || st === 'running' ? null : {...field, open:S.roomEdit === 'ceiling', toggle:edit('ceiling')},
         omer:omer && !had.includes('omer') && {manual:omer.manual, open:S.roomEdit === 'omer', toggle:edit('omer'), now:omer.list.map(p => ({num:p.num, label:p.name, on:p.on, pick:() => { this.setState({roomEdit:''}); p.pick(); },
           warnText:p.warns.join(' · '), route:p.route && {label:ROUTE_LABEL[p.route.kind], text:p.route.text}, title:[p.why, ...p.warns].join(' · '), why:p.why})), color:omerColor, routeNote:ROUTE_NOTE, fix:this.omerFix(a, omer.list)},

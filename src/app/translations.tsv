@@ -1060,11 +1060,9 @@ L / R: הצד שאליו יוצאת הצנרת, במבט מבחוץ אל הממ�
 מסומן במסגרת אדומה בשרטוט	Marked with a red frame on the drawing	Encadré en rouge sur le plan
 לפני ההגשה: גיליון הפריסות נוסף לנוחות ועוד לא אומת מול דרישות ההגשה, ומסלול צנרת הגז הוא הצעה שטרם אושרה על ידי אורנים.	Before submission: the elevations sheet was added for convenience and is not yet verified against the submission requirements, and the gas pipe route is a proposal not yet confirmed by Oranim.	Avant le dépôt : la planche des élévations est ajoutée par commodité et n’a pas encore été vérifiée au regard des exigences, et le tracé du gaz est une proposition non encore confirmée par Oranim.
 חוסם	Blocking	Bloquant
-האישור ייפתח אחרי הצבת כל הרכיבים הנדרשים	Approval opens once every required element is placed	L’approbation s’ouvre une fois tous les éléments requis placés
 האישור ייפתח אחרי תיקון הבעיות החוסמות	Approval opens once the blocking issues are fixed	L’approbation s’ouvre une fois les problèmes bloquants corrigés
 עוד לא מוכנים לאישור	Not ready for approval yet	Pas encore prêts pour l’approbation
 כבר קיים	Already there	Déjà présent
-רכיב שכבר קיים בתוכנית? יש לסמן, ואין צורך להציב אותו	Element already in the plan? Tick it, no need to place it	Élément déjà sur le plan ? Cochez-le, inutile de le placer
 רכיב שכבר קיים בתוכנית	Element already in the plan	Élément déjà présent sur le plan
 רכיבים שכבר קיימים בתוכנית	Elements already in the plan	Éléments déjà présents sur le plan
 סומן כקיים על ידי האדריכל. המיקום והמרחקים שלו לא נבדקו	Marked as existing by the architect. Its place and distances were not checked	Indiqué comme existant par l'architecte. Sa position et ses distances n'ont pas été vérifiées
@@ -1091,3 +1089,10 @@ L / R: הצד שאליו יוצאת הצנרת, במבט מבחוץ אל הממ�
 נשאר לבדוק ולאשר.	Check it and approve.	Reste à vérifier et approuver.
 יחליף גם את הגובה שהוזן בנפרד בממ״ד	Also replaces the height set separately in room	Remplace aussi la hauteur saisie séparément pour la pièce
 תקרה	ceiling	plafond
+האישור ייפתח אחרי שכל הרכיבים יוצבו או יסומנו "כבר קיים"	Approval opens once every element is placed or marked "Already there"	L’approbation s’ouvre une fois chaque élément placé ou indiqué « Déjà présent »
+כל הרכיבים מטופלים	All the elements are handled	Tous les éléments sont traités
+נותר להציב רכיב אחד	One element left to place	Un élément reste à placer
+גוררים את הרכיב אל הממ״ד, או מסמנים שהוא כבר קיים בתוכנית	Drag the element to the room, or mark it as already in the plan	Glissez l'élément vers la pièce, ou indiquez qu'il est déjà sur le plan
+לחיצה מבטלת את הסימון	Click to undo the mark	Cliquez pour annuler
+תכנון מחדש	Plan again	Replanifier
+מוחק את הרכיבים בממ״ד הזה, גם את אלה שהוצבו ידנית, ומציב אותם מחדש	Removes the elements in this mamad, including those placed by hand, and places them again	Supprime les éléments de ce mamad, y compris ceux placés à la main, et les replace

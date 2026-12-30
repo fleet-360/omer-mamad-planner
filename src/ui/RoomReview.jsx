@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { sx, tx } from './dom.jsx';
 import Alert from './Alert.jsx';
+import ElementIcon from './ElementIcon.jsx';
 import { NEXT, PREV } from './arrows.jsx';
 
 const LINE = 'display:flex;align-items:center;gap:8px;font-size:12.5px;line-height:1.45';
@@ -39,6 +40,30 @@ function Ceiling({ c }) {
   );
 }
 
+/** The elements that are not on the drawing: each one is dragged to it, or told to be already in the architect's plan. */
+function Todo({ c }) {
+  const color = !c.left ? '#2F6F4E' : c.block ? '#C2255C' : '#4C6EF5';
+  return (
+    <div key={c.flash || 'still'} data-todo={c.left} data-flash={c.flash ? '' : undefined}
+      style={sx("border:1.5px solid " + color + ";background:#fff;overflow:hidden;" + (c.flash ? "animation:" + (c.block ? "blockBlink" : "alertBlink") + " .55s ease-in-out 6 alternate" : ""))}>
+      <div style={sx("padding:9px 11px;background:" + (!c.left ? '#EEF6F1' : c.block ? '#FFF0F4' : '#F7F8FF'))}>
+        <div style={sx("font-size:13px;font-weight:700;line-height:1.4;color:" + color)}>{tx(!c.left ? 'כל הרכיבים מטופלים' : c.left === 1 ? 'נותר להציב רכיב אחד' : 'נותר להציב ' + c.left + ' רכיבים')}</div>
+        {c.left ? <div style={sx("font-size:12px;line-height:1.5;color:#4A4943")}>גוררים את הרכיב אל הממ״ד, או מסמנים שהוא כבר קיים בתוכנית</div> : null}
+      </div>
+      {c.rows.map((g) => (
+        <div key={g.t} data-todo-row style={sx("display:flex;align-items:center;gap:9px;min-height:42px;padding:5px 11px;border-top:1px solid #EDEBE4;font-size:12.5px")}>
+          <span style={sx("flex:none;display:flex;" + (g.on ? 'opacity:.45' : ''))}><ElementIcon t={g.t} color={g.color} size={24} /></span>
+          <span style={sx("flex:1;min-width:0;line-height:1.35;" + (g.on ? 'color:#6B6A63' : 'font-weight:500'))}>{tx(g.name)}</span>
+          <button data-has={g.t} aria-pressed={g.on} disabled={!g.set} onClick={g.set || undefined} title={g.on && g.set ? 'לחיצה מבטלת את הסימון' : undefined} className={g.on ? undefined : 'hv-5'}
+            style={sx("flex:none;height:30px;padding:0 11px;display:flex;align-items:center;gap:5px;font-size:12px;font-family:inherit;" + (g.set ? 'cursor:pointer;' : '') + (g.on ? 'background:#EEF6F1;color:#2F6F4E;border:1px solid #2F6F4E;font-weight:600' : 'background:#fff;color:#1A1A17;border:1px solid #DEDCD5'))}>
+            {g.on ? <span aria-hidden="true">✓</span> : null}כבר קיים
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function RoomReview({ r }) {
   const now = r.omer && r.omer.now.find((o) => o.on);
   return (
@@ -66,19 +91,9 @@ export default function RoomReview({ r }) {
       </div>
 
       <div style={sx("flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:12px")}>
+        {r.todo && r.todo.block ? <Todo c={r.todo} /> : null}
         {r.alerts.length ? <div style={sx("display:flex;flex-direction:column;gap:7px")}>{r.alerts.map((c) => <Alert key={c.title + c.text} c={c}>{c.ceiling ? <Ceiling key={r.key} c={c.ceiling} /> : null}</Alert>)}</div> : null}
-        {r.given.length ? (
-          <div data-given style={sx("display:flex;flex-direction:column;gap:5px")}>
-            <div style={sx("font-size:12px;font-weight:600")}>רכיב שכבר קיים בתוכנית? יש לסמן, ואין צורך להציב אותו</div>
-            {r.given.map((g) => (
-              <label key={g.t} style={sx(LINE + (g.set ? ';cursor:pointer' : ''))}>
-                <input type="checkbox" data-has={g.t} checked={g.on} disabled={!g.set} onChange={(e) => g.set(e.target.checked)} style={sx("margin:0;width:15px;height:15px;accent-color:#2F6F4E")} />
-                <span style={sx("flex:1")}>{tx(g.name)}</span>
-                <span style={sx("font-size:12px;color:" + (g.on ? '#2F6F4E;font-weight:600' : '#6B6A63'))}>כבר קיים</span>
-              </label>
-            ))}
-          </div>
-        ) : null}
+        {r.todo && !r.todo.block ? <Todo c={r.todo} /> : null}
         {r.ceiling ? (
           <div data-ceiling-line>
             <div style={sx(LINE)}><b style={sx("font-weight:600")}>גובה התקרה</b><span style={sx("flex:1")}>{r.ceiling.value} ס״מ{r.ceiling.one ? ' · רק בממ״ד הזה' : ''}</span><button data-ceiling-edit aria-expanded={r.ceiling.open} onClick={r.ceiling.toggle} style={sx(LINK)}>{r.ceiling.open ? 'סגירה' : 'שינוי'}</button></div>
@@ -135,7 +150,7 @@ export default function RoomReview({ r }) {
               style={sx("height:40px;background:#4C6EF5;color:#fff;border:0;font-size:13.5px;font-weight:600;font-family:inherit;" + (r.notYet ? 'opacity:.45;cursor:not-allowed' : 'cursor:pointer'))}>{tx(r.approveLabel)}</button>
             {r.notYet ? <div data-not-yet style={sx("font-size:11.5px;line-height:1.45;color:#5F5D56")}>{tx(r.notYet)}</div> : null}
             <div style={sx("display:flex;gap:6px")}>
-              <button className="hv-5" onClick={r.retry} style={sx("flex:1;height:32px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;font-family:inherit;cursor:pointer")}>נסה שוב</button>
+              <button data-replan className="hv-5" onClick={r.retry} title="מוחק את הרכיבים בממ״ד הזה, גם את אלה שהוצבו ידנית, ומציב אותם מחדש" style={sx("flex:1;height:32px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;font-family:inherit;cursor:pointer")}>תכנון מחדש</button>
               <button className="hv-10" onClick={r.reject} style={sx("flex:1;height:32px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;font-family:inherit;color:#C2255C;cursor:pointer")}>דחה</button>
             </div>
           </>
