@@ -158,15 +158,15 @@ export default function Canvas({ v }) {
                       ? <circle key={j} cx={s.cx} cy={s.cy} r={s.r} fill="none" stroke={m.stroke} strokeWidth={m.sw} strokeDasharray={s.dash ? `${3 * m.sw} ${2 * m.sw}` : undefined} />
                       : <path key={j} d={s.d} fill={s.fill === true ? recolor(m.level < 1 ? m.stroke : m.color) : s.fill === 'soft' ? '#fff' : 'none'} stroke={m.stroke} strokeWidth={s.axis ? m.sw * (m.bold ? 1.3 : 1.6) : m.sw} strokeLinecap="round" />)}
                     {m.bold ? m.shapes.map((s, j) => s.fill === 'soft' ? <path key={'f' + j} d={s.d} fill={recolor(m.level < 1 ? m.stroke : m.color)} fillOpacity=".35" pointerEvents="none" /> : null) : null}
-                    {m.dim ? (
-                      <g pointerEvents="none" stroke={m.dim.bad ? '#E03131' : m.bold ? m.stroke : '#1A1A17'} strokeWidth={m.sw * (m.bold ? 0.6 : 0.8)} fill={m.dim.bad ? '#E03131' : m.bold ? m.stroke : '#1A1A17'}>
-                        {m.dim.ext.map((e, j) => <line key={j} x1={e[0]} y1={e[1]} x2={e[2]} y2={e[3]} strokeOpacity=".55" />)}
-                        <line x1={m.dim.x1} y1={m.dim.y1} x2={m.dim.x2} y2={m.dim.y2} />
-                        {[[m.dim.x1, m.dim.y1], [m.dim.x2, m.dim.y2]].map(([x, y], j) => <line key={'t' + j} x1={x - 3 * m.sw} y1={y + 3 * m.sw} x2={x + 3 * m.sw} y2={y - 3 * m.sw} strokeWidth={m.sw * 1.3} />)}
-                        {m.dim.box ? <rect data-dim x={m.dim.box.x} y={m.dim.box.y} width={m.dim.box.w} height={m.dim.box.h} rx={m.fs * 0.2} fill="#fff" stroke="none" /> : null}
-                        <text x={m.dim.tx} y={m.dim.ty} fontWeight={m.bold ? 600 : 400} fontSize={m.fs * 0.95} textAnchor="middle" dominantBaseline="middle" stroke="#fff" strokeWidth={m.sw * 2.4} paintOrder="stroke" fontFamily="IBM Plex Mono" transform={m.dim.vertical ? `rotate(-90 ${m.dim.tx} ${m.dim.ty})` : undefined}>{m.dim.text}</text>
+                    {m.dims.map((d, i) => (
+                      <g key={'d' + i} pointerEvents="none" stroke={d.bad ? '#E03131' : m.bold ? m.stroke : '#1A1A17'} strokeWidth={m.sw * (m.bold ? 0.6 : 0.8)} fill={d.bad ? '#E03131' : m.bold ? m.stroke : '#1A1A17'}>
+                        {d.ext.map((e, j) => <line key={j} x1={e[0]} y1={e[1]} x2={e[2]} y2={e[3]} strokeOpacity=".55" />)}
+                        <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} />
+                        {[[d.x1, d.y1], [d.x2, d.y2]].map(([x, y], j) => <line key={'t' + j} x1={x - 3 * m.sw} y1={y + 3 * m.sw} x2={x + 3 * m.sw} y2={y - 3 * m.sw} strokeWidth={m.sw * 1.3} />)}
+                        {d.box ? <rect data-dim x={d.box.x} y={d.box.y} width={d.box.w} height={d.box.h} rx={m.fs * 0.2} fill="#fff" stroke="none" /> : null}
+                        <text x={d.tx} y={d.ty} fontWeight={m.bold ? 600 : 400} fontSize={m.fs * 0.95} textAnchor="middle" dominantBaseline="middle" stroke="#fff" strokeWidth={m.sw * 2.4} paintOrder="stroke" fontFamily="IBM Plex Mono" transform={d.vertical ? `rotate(-90 ${d.tx} ${d.ty})` : undefined}>{d.text}</text>
                       </g>
-                    ) : null}
+                    ))}
                     {m.note ? (
                       <g pointerEvents="none">
                         <circle cx={m.note.leader[0]} cy={m.note.leader[1]} r={m.sw * 1.8} fill={m.stroke} />
@@ -239,7 +239,7 @@ export default function Canvas({ v }) {
                 </div>
                 <div style={sx("padding:10px 14px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12px;border-bottom:1px solid #EDEBE4")}>
                   {v.selCard.facts.map(([k, val]) => (
-                    <Fragment key={k}>
+                    <Fragment key={k + val}>
                       <span style={sx("color:#8C8A82")}>{k}</span>
                       <span style={sx("font-family:'IBM Plex Mono',monospace;color:#1A1A17")}>{val}</span>
                     </Fragment>
@@ -346,7 +346,7 @@ export default function Canvas({ v }) {
                   {" "}
                   <div style={sx("padding:10px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12px")}>
                     {(v.hv.facts || []).map(([k, val]) => (
-                      <Fragment key={k}>
+                      <Fragment key={k + val}>
                         <span style={sx("color:#8C8A82")}>{k}</span>
                         <span style={sx("font-family:'IBM Plex Mono',monospace;color:#1A1A17")}>{val}</span>
                       </Fragment>

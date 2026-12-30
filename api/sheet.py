@@ -21,7 +21,7 @@ from ezdxf.addons.drawing import Frontend, RenderContext, layout
 from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration
 from ezdxf.addons.drawing.pymupdf import PyMuPdfBackend, PyMuPdfRenderBackend
 
-from cadsheets import given
+from cadsheets import given, left_out
 
 FONTS = fitz.Archive(str(Path(__file__).parent / "_data" / "fonts"))
 CSS = """
@@ -354,7 +354,9 @@ def _summary(out, sheet, items, pages, rooms, src=None, at=None):
     head = (f"<h1>תכנון מעברים בממ״ד · {_esc(p.get('name') or sheet.get('file'))}</h1>"
             f"<p>{len(rooms)} ממ״דים · {len(items)} רכיבים · {blocks} בדיקות חוסמות · {warns} לבדיקה</p>"
             f"<p class='muted'>{_esc(sheet.get('ceiling'))}</p>")
-    used = _box(page, fitz.Rect(M, M, A3.width - M - SIDE - 16, M + 70), head)
+    if left_out(sheet):
+        head += f"<p class='bad'>{_esc(left_out(sheet))}</p>"
+    used = _box(page, fitz.Rect(M, M, A3.width - M - SIDE - 16, M + 90), head)
     report = "<h2>דוח תאימות לתקנות פיקוד העורף</h2><table><tr><th>מצב</th><th>בדיקה</th><th>פירוט</th><th>מקור</th><th>ממ״ד</th></tr>"
     report += "".join(f"<tr><td>{PROPOSAL if r.get('proposal') else GIVEN if r.get('given') else _level(r.get('level', 1), r.get('acked'))}</td><td>{_esc(r.get('title'))}</td><td>{_esc(r.get('text'))}</td><td class='muted'>{_esc(r.get('source') or '')}</td><td class='n'>{_esc(r.get('apts'))}</td></tr>" for r in rows[:80])
     report += "</table><p class='muted'>הבדיקה אוטומטית, לפי אוגדן ההנחיות לתכנון אדריכלי למרחבים מוגנים של פיקוד העורף (ספטמבר 2024), הנחיית ענף הנדסה לאוורור וסינון (ספטמבר 2025) ורשימת המוצרים המאושרים (יוני 2026). היא אינה מחליפה את אישור הרשות המוסמכת.</p>"

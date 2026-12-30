@@ -5,6 +5,7 @@ and a file with the OMER layers only, to attach to the architect's own drawing a
 Hebrew goes through api/dxf.py mtext, in the order AutoCAD shows it.
 """
 import re
+import textwrap
 
 import ezdxf
 from ezdxf.enums import TextEntityAlignment as AL
@@ -136,6 +137,12 @@ def given(room):
     return [str(t)[:40] for t in room.get("given")[:6]] if isinstance(room.get("given"), list) else []
 
 
+def left_out(sheet):
+    """What the sheets say about the rooms whose plan the architect rejected: they are not in the file. '' when there are none."""
+    names = [str(t)[:40] for t in sheet["left"][:MAX_SHEETS]] if isinstance(sheet.get("left"), list) else []
+    return "לא נכלל בנספח, התכנון נדחה: " + ", ".join(names) if names else ""
+
+
 def _legend(p, x1, top):
     y = top
     for i, s in enumerate(LEGEND):
@@ -231,6 +238,9 @@ def add(doc, place, k, items, sheet):
         rows = [[r.get("name"), r.get("size") or "%d/%d" % (round(r["w"]), round(r["d"])), str(sum(1 for e in items if e.get("room") == r.get("name"))), str(2 + per * i)]
                 for i, r in enumerate(rooms)]
         y = p.table(x0, x1, top, ["ממ״ד", "מידות", "רכיבים", "גיליון"], rows, [3, 2, 1.3, 1.3], title="הממ״דים בגיליון")
+        for t in textwrap.wrap(left_out(sheet), 60):
+            y -= TXT * 1.9
+            p.text(t, x1, y, TXT, AL.MIDDLE_RIGHT, 1)
         _legend(p, x1, y - TXT * 2)
 
     pr = sheet.get("project") or {}

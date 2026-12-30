@@ -19,6 +19,7 @@ export default function Export({ v }) {
               <div style={sx("flex:1;min-width:0")}>
                 <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:6px")}>סיכום הבדיקה</div>
                 {v.exportSummary.lines.map((l) => <div key={l} style={sx("font-size:13px;line-height:1.6")}>{l}</div>)}
+                {v.exportSummary.left ? <div data-left-out style={sx("font-size:13px;line-height:1.6;color:#C2255C;font-weight:600")}>לא נכלל בנספח, התכנון נדחה: {v.exportSummary.left}</div> : null}
                 {v.exportSummary.acked.length ? (
                   <div style={sx("margin-top:8px;display:flex;flex-direction:column;gap:4px")}>
                     {v.exportSummary.acked.map((a) => (
@@ -171,6 +172,18 @@ export default function Export({ v }) {
               </div>
               <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:18px")}>
                 {" "}
+                {v.projectFields ? (
+                  <div style={sx("margin-bottom:14px")}>
+                    <div style={sx("font-size:13px;font-weight:600;margin-bottom:8px")}>פרטי הפרויקט בנספח</div>
+                    {v.projectFields.map((x) => (
+                      <label key={x.k} style={sx("display:block;font-size:12px;margin-bottom:8px")}>
+                        {x.label}
+                        <input data-project={x.k} value={x.value} onChange={x.set} placeholder={x.ph} aria-invalid={x.bad}
+                          style={sx("display:block;width:100%;height:36px;margin-top:4px;padding:0 10px;font-family:inherit;font-size:13px;border:1px solid " + (x.bad ? "#C2255C;background:#FFF5F8" : "#DEDCD5;background:#FBFAF8"))} />
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
                 <button className="hv-1" onClick={v.doExport} style={sx("width:100%;height:44px;background:#4C6EF5;color:#fff;border:0;font-size:14px;font-weight:500;cursor:pointer")}>
                   {tx(v.exportLabel)}
                 </button>

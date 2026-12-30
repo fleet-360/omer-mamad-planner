@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
 import { ROOMS, MARKS } from './catalog.js';
-import { omerNote, deviceOf, check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, heightOf, productNote, elementProblems, wallZones, rulesFor, SOURCE, omerBody, gasRoute, unblock, ROUTE_NOTE } from './rules.js';
+import { omerNote, deviceOf, check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, wallGaps, heightOf, productNote, elementProblems, wallZones, rulesFor, SOURCE, omerBody, gasRoute, unblock, ROUTE_NOTE, lowestCeiling, nearest } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -36,8 +36,28 @@ assert.deepEqual(fails([at('vent_in', 'N', 40), at('vent_out', 'W', 100)], only)
 assert.deepEqual(fails([at('vent_in', 'N', 40), at('vent_out', 'N', 350)], only), ['inout']);
 assert.deepEqual(fails([{ t: 'cable', x: 860, y: 210 }], only), ['wall']);
 // a pipe behind the unit (110 cm to the right of the Omer's pipe, seen from inside: on the west wall, towards the north): blocked, from the unit's size, not from a regulation
-assert.deepEqual(fails([at('omer', 'W', 156), at('vent_out', 'W', 100)], only), ['body']);
-assert.deepEqual(check(A, [at('omer', 'W', 156), at('vent_out', 'W', 100)], only).find(c => c.rule === 'body').tags, ['אורנים · התקן עומר']);
+assert.deepEqual(fails([at('omer', 'W', 156), at('cable', 'W', 100)], only), ['body']);
+assert.deepEqual(check(A, [at('omer', 'W', 156), at('cable', 'W', 100)], only).find(c => c.rule === 'body').tags, ['אורנים · התקן עומר']);
+// the exhaust pipe at 1.90 passes under the unit (Oren lowers it there on 7 plans); under a ceiling too low for that it is blocked again
+assert.deepEqual(fails([at('omer', 'W', 156), at('vent_out', 'W', 100)], only), []);
+assert.deepEqual(fails([at('omer', 'W', 156), at('vent_out', 'W', 100)], { ...only, ceiling: 240 }), ['body']);
+assert.deepEqual(fails([{ ...at('omer', 'W', 156), drop: 60 }, at('vent_out', 'W', 100)], { ...only, ceiling: 250 }), ['body']);
+// allowed, but the automatic plan takes a free stretch of wall first
+for (const room of [A, ROOMS.B]) for (const o of proposeOmer(room)) for (const v of propose(room, { fixed: [{ t: 'omer', x: o.x, y: o.y }] }).placed) {
+  const n = nearest(room, v.x, v.y), [lo, hi] = omerBody(room, o);
+  assert.ok(n.wall !== o.wall || n.s < lo || n.s > hi, `${v.t} under the unit`);
+}
+// the device's underside, 200 over the floor at least: 38 + 17 under the ceiling, so 255 is the lowest one; warned, never blocked
+{
+  const low = (el, o) => check(A, [el], { ...only, ...o }).filter(c => c.rule === 'low').map(c => c.level), om = at('omer', 'W', 156);
+  assert.deepEqual([250, 254, 255, 270].map(c => low(om, { ceiling: c })), [[0], [0], [1], [1]]);
+  assert.ok(check(A, [om], { ...only, ceiling: 250 }).some(c => /195 ס״מ מהרצפה/.test(c.text) && /255/.test(c.text)));
+  assert.deepEqual(low({ ...om, drop: 50 }, { ceiling: 260 }), [0]);
+  assert.deepEqual(low(om, { ceiling: { cm: 280, low: 250 } }), [0]); // counted from the lowered ceiling, as the Omer is
+  assert.deepEqual([low(om, {}), low(om, { ceiling: 250, assumed: true })], [[], []]); // a height nobody typed is asked for instead
+  assert.equal(lowestCeiling({ ...A, kind: 'mamam' }), 262);
+  assert.ok(proposeOmer(A, { ceiling: 250 }).every(p => !p.warns.length), 'it says nothing about the place on the wall');
+}
 assert.deepEqual(fails([at('omer', 'W', 156), at('vent_out', 'W', 230)], only), []); // on its left, 74 from its pipe
 assert.deepEqual(fails([], { needs: ['cable'] }), ['missing']);
 // Omer 20-24 cm from a corner warns (regulation 214(a)(5): 15 from the sleeve's edge; the guide: 25), under 20 blocks; on an outside wall it warns
@@ -127,6 +147,19 @@ assert.deepEqual([mv.h, mv.below, mv.cm, mv.inside, mv.ref], [150, undefined, 40
 assert.deepEqual([mo.h, mo.below, mo.cm, mo.inside, mo.ref], [222, 38, 140, [1, 0], toPlan(A, { wall: 'W', s: A.d })]);
 assert.ok(Math.hypot(mo.at.x - toPlan(A, { wall: 'W', s: 156 }).x, mo.at.y - toPlan(A, { wall: 'W', s: 156 }).y) < 1e-9);
 assert.deepEqual(measure(A, { t: 'sprinkler', x: 900, y: 200 }), {});
+// a sprinkler: straight to the nearer wall on each side; in an L-shaped room to the face that stands there; never to a wall at an angle
+{
+  const spr = (room, x, y) => wallGaps(room, { t: 'sprinkler', x: room.x0 + x / room.k, y: room.y0 + y / room.k }).map(g => [g.wall, g.cm]);
+  assert.deepEqual(spr(A, 50, 70), [['W', 50], ['N', 70]]);
+  assert.deepEqual(spr(A, A.w - 30, A.d - 20), [['E', 30], ['S', 20]]);
+  const g = wallGaps(A, { x: A.x0 + 50 / A.k, y: A.y0 + 70 / A.k })[0];
+  assert.ok(Math.hypot(g.at.x - A.x0, g.at.y - (A.y0 + 70 / A.k)) < 1e-9);
+  const L = { ...A, notch: { corner: 'NW', w: 60, d: 50 } };
+  assert.deepEqual(spr(L, 70, 30), [['W', 10], ['N', 30]]);
+  assert.deepEqual(spr(L, 40, 80), [['W', 40], ['N', 30]]);
+  assert.deepEqual(spr({ ...L, notch: { ...L.notch, cut: true } }, 70, 30)[0][0], 'E');
+  assert.equal(spr({ ...A, walls: { ...A.walls, W: { ...A.walls.W, slant: true } } }, 50, 70)[0][0], 'E');
+}
 const mid = measure(A, { t: 'cable', x: A.x0 + A.w / A.k / 2, y: A.y0 + A.d / A.k / 2 }); // in the middle of the room: no wall, no distance
 assert.deepEqual([mid.h, mid.cm, mid.ref], [220, undefined, undefined]);
 // a lowered ceiling: the Omer from its underside, the pipes still from the concrete

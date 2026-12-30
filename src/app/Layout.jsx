@@ -15,13 +15,10 @@ import Settings from '../screens/Settings.jsx';
 import Tour from '../ui/Tour.jsx';
 import { sx } from '../ui/dom.jsx';
 import { useSyncExternalStore } from 'react';
-import { getLang, subscribe } from './i18n.js';
-import { getTheme, subscribe as subscribeTheme } from './theme.js';
+import { getTheme, subscribe } from './theme.js';
 
 export default function Layout({ v }) {
-  const lang = useSyncExternalStore(subscribe, getLang);
-  useSyncExternalStore(subscribeTheme, getTheme); // re-render every screen when the theme changes
-  const dir = lang === 'he' ? 'rtl' : 'ltr';
+  useSyncExternalStore(subscribe, getTheme); // re-render every screen when the theme changes
   const screens = (
     <>
       {v.verify && (v.isLogin || v.isSignup) ? <Verify v={v} /> : null}
@@ -42,14 +39,14 @@ export default function Layout({ v }) {
   // Login, signup and plans are full-page (no navigation before login); everything else lives in the shell.
   if (PREAUTH.includes(v.screen)) {
     return (
-      <div dir={dir} style={sx("min-height:100vh;background:#F4F2ED;display:flex;flex-direction:column")}>
+      <div style={sx("min-height:100vh;background:#F4F2ED;display:flex;flex-direction:column")}>
         {screens}
         <DemoDock v={v} />
       </div>
     );
   }
   return (
-    <div dir={dir} style={sx("min-height:100vh;background:#F4F2ED;display:flex")}>
+    <div style={sx("min-height:100vh;background:#F4F2ED;display:flex")}>
       <Sidebar v={v} />
       <div style={sx("flex:1;min-width:0;display:flex;flex-direction:column")}>
         <Header v={v} />

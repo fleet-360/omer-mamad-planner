@@ -3,7 +3,6 @@
 // Colors use the design palette so every theme recolors them.
 import { Fragment, useState } from 'react';
 import { sx } from '../ui/dom.jsx';
-import { LANGS, getLang, setLang } from '../app/i18n.js';
 import { THEMES, getTheme, setTheme, onDark } from '../app/theme.js';
 
 const GROUPS = [
@@ -129,12 +128,11 @@ export function Header({ v }) {
 }
 
 const PILL = (on) => "padding:5px 10px;border:0;cursor:pointer;font-size:12px;font-family:inherit;" + (on ? "background:#4C6EF5;color:#fff" : "background:transparent;color:#4A4943");
-const LANG_LABEL = { he: 'עב', en: 'EN', fr: 'FR' };
 const THEME_LABEL = { studio: 'Studio', deck: 'Deck', omer: 'Omer', oranim: 'Oranim', atelier: 'Atelier' };
 
 const SHOW_TOOLS = typeof location !== 'undefined' && /[?&]tools\b/.test(location.search);
 
-/** Presenter tools, kept out of the system UI: language, visual style, design variants, pre-login screens. */
+/** Presenter tools, kept out of the system UI: visual style, design variants, pre-login screens. */
 export function DemoDock({ v }) {
   const [open, setOpen] = useState(false);
   if (!SHOW_TOOLS) return null; // presenters open the page with ?tools
@@ -145,10 +143,6 @@ export function DemoDock({ v }) {
       {open ? (
         <div style={sx("width:280px;background:#fff;border:1px solid #DEDCD5;box-shadow:0 12px 32px rgba(26,26,23,.14);padding:12px 14px;font-size:12.5px;color:#4A4943")}>
           <div style={sx("font-size:13px;font-weight:600;color:#1A1A17;padding-bottom:8px")}>כלי הדגמה</div>
-          <div style={sx(row)}>
-            <span>שפה</span>
-            <div style={sx(seg)}>{LANGS.map((l) => <button key={l} onClick={() => setLang(l)} style={sx(PILL(l === getLang()))}>{LANG_LABEL[l]}</button>)}</div>
-          </div>
           <div style={sx(row)}>
             <span>סגנון</span>
             <select value={getTheme()} onChange={(e) => setTheme(e.target.value)} style={sx("height:30px;padding:0 6px;border:1px solid #DEDCD5;border-radius:3px;background:#fff;font-size:12px")}>
