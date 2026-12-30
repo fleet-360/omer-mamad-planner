@@ -2,7 +2,7 @@
 // Generated from the approved design (omer-mamad-planner) and kept 1:1 with it.
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
 import Shortcuts from '../ui/Shortcuts.jsx';
-import { Fragment, useState } from 'react';
+import { Fragment } from 'react';
 import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
 import ElementIcon from '../ui/ElementIcon.jsx';
@@ -12,12 +12,13 @@ import CheckRow from '../ui/CheckRow.jsx';
 /** "Next" points left in Hebrew and stands to the left of its word (inline SVG: the browser never mirrors it). */
 const NEXT = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ flex: 'none' }}><path d="M8 2L4 6l4 4" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>;
 import { WheelDiv } from '../ui/WheelDiv.jsx';
+import { usePicture } from '../ui/usePicture.js';
 
 /** Something open, told at first sight: orange = to be checked, red = it blocks the files. A click leads to where it is dealt with. */
 function Alert({ c, where }) {
   const color = c.todo ? '#4C6EF5' : c.block ? '#C2255C' : '#D9480F', Tag = c.show ? 'button' : 'div';
   return (
-    <Tag data-alert={c.todo ? 'todo' : c.block ? 'block' : 'warn'} onClick={c.show} style={sx("display:flex;gap:9px;align-items:flex-start;width:100%;text-align:start;font-family:inherit;padding:9px 11px;border:1.5px solid " + color + ";background:" + (c.todo ? '#F7F8FF' : c.block ? '#FFF0F4' : '#FFF1E6') + ";color:#1A1A17;" + (c.show ? "cursor:pointer" : ""))}>
+    <Tag key={c.flash || 'still'} data-flash={c.flash ? '' : undefined} data-alert={c.todo ? 'todo' : c.block ? 'block' : 'warn'} onClick={c.show} style={sx("display:flex;gap:9px;align-items:flex-start;width:100%;text-align:start;font-family:inherit;padding:9px 11px;border:1.5px solid " + color + ";background:" + (c.todo ? '#F7F8FF' : c.block ? '#FFF0F4' : '#FFF1E6') + ";color:#1A1A17;" + (c.show ? "cursor:pointer;" : "") + (c.flash ? "animation:" + (c.block ? "blockBlink" : "alertBlink") + " .55s ease-in-out 6 alternate" : ""))}>
       <span aria-hidden="true" style={sx("flex:none;width:22px;height:22px;border-radius:50%;background:" + color + ";color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700")}>{c.todo ? '+' : c.block ? '×' : '!'}</span>
       <span style={sx("flex:1;min-width:0")}>
         <span style={sx("display:block;font-size:13px;font-weight:700;line-height:1.4;color:" + color)}>{tx(c.todo ? 'נותר להציב' : (c.block ? 'חוסם: ' : 'לבדיקה: ') + c.title)}</span>
@@ -28,7 +29,7 @@ function Alert({ c, where }) {
 }
 
 export default function Canvas({ v }) {
-  const [shown, setShown] = useState(''); // the picture that has loaded: half a picture looks like a drawing cut off
+  const step = usePicture(v.scene.img); // the whole plan first, then the rooms and the elements on it
   return (
     <>
       <div style={sx("flex:1;display:flex;flex-direction:column;height:calc(100vh - 52px);max-height:calc(100vh - 52px);overflow:hidden;position:relative")}>
@@ -113,13 +114,14 @@ export default function Canvas({ v }) {
             {" "}
             <div style={sx("position:absolute;inset:0;background-image:linear-gradient(#EAE8E1 1px,transparent 1px),linear-gradient(90deg,#EAE8E1 1px,transparent 1px);background-size:24px 24px;opacity:.55")} />
             {" "}
-            <div data-sheet ref={v.sheetRef} style={sx(v.sheetStyle)}>
+            {step === 0 ? <div data-plan-wait role="status" style={sx("position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:500;pointer-events:none")}>טוען את התוכנית…</div> : null}
+            <div data-sheet data-wait={step < 2 ? '' : undefined} ref={v.sheetRef} style={sx(v.sheetStyle)}>
               {(v.issueRooms || []).map((z) => <div key={z.key} data-issue-room style={sx(z.style)} />)}
               {" "}
-              <svg viewBox={`0 0 1000 ${v.scene.h}`} style={sx("position:absolute;inset:0;width:100%;height:100%;display:block")}>
+              <svg data-plan-layer viewBox={`0 0 1000 ${v.scene.h}`} style={sx("position:absolute;inset:0;width:100%;height:100%;display:block")}>
                 {/* The plan: the sample floor (samplePlan.js), or the uploaded drawing. */}
-                {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" data-plan-img onLoad={() => setShown(v.scene.img)} opacity={shown === v.scene.img ? v.sheetImgOpacity : 0} style={{ transition: 'opacity .15s' }} /> : null}
-                {v.scene.img && shown === v.scene.img && v.litRooms.length ? (
+                {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" data-plan-img opacity={step ? v.sheetImgOpacity : 0} style={{ transition: 'opacity .15s' }} /> : null}
+                {v.scene.img && step === 2 && v.litRooms.length ? (
                   <g data-lit-rooms>
                     <clipPath id="lit-rooms">{v.litRooms.map((r) => <rect key={r.key} x={r.inner.x} y={r.inner.y} width={r.inner.w} height={r.inner.h} />)}</clipPath>
                     <clipPath id="lit-walls">{v.litRooms.map((r) => <path key={r.key} clipRule="evenodd" d={`M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}z M${r.inner.x} ${r.inner.y}h${r.inner.w}v${r.inner.h}h${-r.inner.w}z`} />)}</clipPath>
@@ -154,7 +156,7 @@ export default function Canvas({ v }) {
                   <g key={m.id} onPointerDown={m.down} onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ cursor: 'grab', pointerEvents: 'auto', touchAction: 'none' }}>
                     <title>גרור להזזה · לחיצה לפרטים</title>
                     <path data-el={m.id} d={m.hit} fill={m.focus && !m.selected ? 'rgba(76,110,245,.08)' : 'transparent'} pointerEvents="all" />
-                    {m.current ? <path key={m.current} d={m.hit} fill="rgba(232,89,12,.12)" stroke="#E8590C" strokeWidth={m.sw * 3.2} style={{ animation: 'issueBlink .55s ease-in-out 4 alternate', transformBox: 'fill-box' }} data-current-el pointerEvents="none" /> : null}
+                    {m.current ? <path key={m.current} d={m.hit} fill={m.currentBlock ? 'rgba(224,49,49,.3)' : 'rgba(232,89,12,.3)'} stroke={m.currentBlock ? '#E03131' : '#E8590C'} strokeWidth={m.sw * 3.2} style={{ animation: 'issueBlink .55s ease-in-out 6 alternate', transformBox: 'fill-box' }} data-current-el pointerEvents="none" /> : null}
                     {m.selected ? <path d={m.hit} fill="none" stroke={m.stroke} strokeOpacity=".55" strokeWidth={m.sw * 0.7} strokeDasharray={`${2.5 * m.sw} ${2 * m.sw}`} /> : null}
                     {m.level < 1 ? <path d={m.hit} fill="none" stroke={m.stroke} strokeWidth={m.sw * 1.2} strokeDasharray={`${3 * m.sw} ${2 * m.sw}`} /> : null}
                     {m.bold ? m.shapes.map((s, j) => s.circle ? null : <path key={'h' + j} d={s.d} fill="none" stroke="#fff" strokeWidth={m.sw * 3.4} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />) : null}
@@ -219,7 +221,7 @@ export default function Canvas({ v }) {
                 <Fragment key={i3}>
                   {" "}
                   <div style={sx(b.style)} data-room-tag={b.apt} {...(b.go ? { role: 'button', tabIndex: 0, 'aria-pressed': b.on, onPointerDown: e => e.stopPropagation(), onClick: b.go,
-                    onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.go(); } }, title: b.on ? 'חזרה לכל הממ״דים' : 'התמקדות בממ״ד הזה בלבד' } : {})}>
+                    onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.go(); } }, title: b.issue ? 'הצגת הבעיה לטיפול' : b.on ? 'חזרה לכל הממ״דים' : 'התמקדות בממ״ד הזה בלבד' } : {})}>
                     {" "}
                     <span style={sx(b.dotStyle)} />
                     {tx(b.text)}

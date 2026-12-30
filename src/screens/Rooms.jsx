@@ -1,6 +1,7 @@
 // אישור ממ״דים: the rooms found on the uploaded plan, for the architect to check before the elements are placed.
 // First the scale (a wrong one finds wrong rooms), then every room: approve, correct or reject; a missed one is drawn by hand.
 // The geometry is in src/app/plan.js; every change is saved to the server (PUT /uploads/:id/plan).
+import { usePicture } from '../ui/usePicture.js';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../services/api.js';
 import { recolor } from '../app/theme.js';
@@ -36,6 +37,7 @@ export default function Rooms({ v }) {
   const id = v.roomsId;
   const [found, setFound] = useState(null);     // what the server found, with its picture
   const [pic, setPic] = useState('');
+  const step = usePicture(pic); // the plan first, then the rooms found on it
   const [rooms, setRooms] = useState([]);
   const [scaleOk, setScaleOk] = useState(false);
   const [sel, setSel] = useState(null);
@@ -198,7 +200,8 @@ export default function Rooms({ v }) {
           {found ? (
             <svg ref={svg} direction="ltr" viewBox={`${box.x} ${box.y} ${box.w} ${(box.w * HH) / W}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setDraft(null); }}
               style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none', userSelect: 'none', cursor: mode ? 'crosshair' : 'grab' }}>
-              <image href={pic} x={found.image.x} y={found.image.y} width={found.image.w} height={found.image.h} preserveAspectRatio="none" />
+              <image href={pic} x={found.image.x} y={found.image.y} width={found.image.w} height={found.image.h} preserveAspectRatio="none" opacity={step ? 1 : 0} style={{ transition: 'opacity .15s' }} />
+              <g data-marks={pic ? step : 0} style={{ opacity: pic && step === 2 ? 1 : 0, transition: 'opacity .35s' }}>
               {rooms.map((r) => {
                 const on = r.id === sel, color = STATUS[r.status][1], mid = [r.x + r.w / 2, r.y + r.d / 2];
                 return (
@@ -228,6 +231,7 @@ export default function Rooms({ v }) {
               {draft ? <rect x={Math.min(draft[0].x, draft[1].x)} y={Math.min(draft[0].y, draft[1].y)} width={Math.abs(draft[0].x - draft[1].x)} height={Math.abs(draft[0].y - draft[1].y)} fill={accent} fillOpacity=".15" stroke={accent} strokeWidth={2 * cm} /> : null}
               {ends.length === 2 ? <line x1={ends[0].x} y1={ends[0].y} x2={ends[1].x} y2={ends[1].y} stroke="#C2255C" strokeWidth={2 * cm} /> : null}
               {ends.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={5 * cm} fill="#C2255C" />)}
+              </g>
             </svg>
           ) : null}
           {note ? <div style={sx("position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(244,242,237,.8);font-size:15px;font-weight:500")}>{note}</div> : null}
