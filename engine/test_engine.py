@@ -119,14 +119,16 @@ def test_sheet_keeps_white_fills_white():
 
 
 def test_rooms_on_the_sample_floor():
-    """The file the site exports on is the floor engine/sample_plan.py draws, and its rooms are read back as drawn."""
+    """The rooms of the floor the site exports on are the ones the drawing screen works with; no text of the plan is in it."""
+    import json
     import pathlib
     import rooms as r
     import sample_plan
     root = pathlib.Path(__file__).parent.parent
     kept = r.read(str(root / "api" / "_data" / "sample-floor.dxf.gz"))
-    assert sample_plan.faults([g for g in r.rooms(kept) if g["found"]]) == []
-    assert len(kept.modelspace()) == len(sample_plan.draw().modelspace())
+    shown = json.loads((root / "src/app/samplePlan.js").read_text("utf-8").split("export default ")[1].rstrip().rstrip(";"))["rooms"]
+    assert len(shown) == 4 and sample_plan.same([g for g in r.rooms(kept) if g["found"]], shown)
+    assert not kept.query("TEXT MTEXT")
 
 
 def test_bench_geometry():

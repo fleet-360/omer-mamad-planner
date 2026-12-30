@@ -22,7 +22,7 @@ const SCREENS = ['login','signup','plans','projects','wizard','rooms','canvas','
 const ackText = v => { const d = typeof v === 'string' ? v : v && v.d, by = v && typeof v === 'object' ? v.by : ''; return [d ? d.split('-').reverse().slice(0, 2).join('.') : '', by].filter(Boolean).join(' · '); };
 const screenFromHash = () => { const s = location.hash.replace(/^#\/?/, ''); return s === 'review' ? 'canvas' : SCREENS.includes(s) ? s : null; };
 export const MAX_DRAWING_BYTES = 80 * 1024 * 1024;
-const EXPORT_NAME = 'SAMPLE-OMER.dxf', SAMPLE_NAME = 'תוכנית לדוגמה'; // the sample plan: a made-up floor (engine/sample_plan.py)
+const EXPORT_NAME = 'SAMPLE-OMER.dxf', SAMPLE_NAME = 'תוכנית לדוגמה'; // the sample plan: a floor from an architect's plan (engine/sample_plan.py)
 // Review mode (Oren's remarks next to each question): opened by a link ?review=KEY, remembered in this browser.
 const reviewKey = (() => {
   try {
