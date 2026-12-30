@@ -26,18 +26,21 @@ function Blocks({ list }) {
     <Fragment key={i}>
       {b.isChoice ? (
         <div>
-          <div style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>
+          <div id={b.id + '-label'} style={sx("font-size:13px;font-weight:500;margin-bottom:10px")}>
             {tx(b.title)}
+            {b.required ? <span data-required style={sx("color:#6B6A63;font-size:12px;font-weight:400")}>{" · חובה"}</span> : null}
             {b.hint ? <span style={sx("font-weight:400;color:#8C8A82")}>{" · "}{tx(b.hint)}</span> : null}
             <NoteButton n={b.note} />
           </div>
-          <div style={sx("display:flex;gap:8px;flex-wrap:wrap")}>
+          <div id={b.id} role="group" tabIndex={-1} aria-labelledby={b.id + '-label'} aria-describedby={b.gap && b.gap.hasErr ? b.id + '-err' : undefined} style={sx("display:flex;gap:8px;flex-wrap:wrap;outline:none")}>
             {b.opts.map((o, k) => (
               <Fragment key={k}>
-                <button onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
+                <button aria-pressed={o.on} onClick={o.go} style={sx(o.style)}>{tx(o.label)}</button>
               </Fragment>
             ))}
           </div>
+          {b.gap && b.gap.hasErr ? <div id={b.id + '-err'} role="alert" style={sx("font-size:12px;font-weight:500;color:#C2255C;margin-top:6px")}>{tx(b.gap.err)}</div> : null}
+          {b.help ? <div style={sx("font-size:11.5px;line-height:1.5;color:#6B6A63;margin-top:6px")}>{tx(b.help)}</div> : null}
           <NoteBox n={b.note} />
         </div>
       ) : null}

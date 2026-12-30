@@ -117,7 +117,8 @@ export default function RoomReview({ r }) {
       <div style={sx("flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:12px")}>
         {r.hvac ? <Hvac c={r.hvac} /> : null}
         {r.sprinkler ? (
-          <div data-spr-line style={sx(LINE)}><b style={sx("font-weight:600")}>ספרינקלר</b><span data-spr-now style={sx("flex:1")}>{r.sprinkler.on ? 'יש' : 'אין'} <span style={sx("color:#6B6A63")}>· {r.sprinkler.by}</span></span>
+          <div data-spr-line style={sx(LINE)}><b style={sx("font-weight:600")}>ספרינקלר</b><span data-spr-now style={sx("flex:1")}>{r.sprinkler.open ? 'טרם נקבע' : r.sprinkler.on ? 'יש' : 'אין'} <span style={sx("color:#6B6A63")}>· {r.sprinkler.by}</span></span>
+            {r.sprinkler.open ? <button data-spr-none onClick={() => r.sprinkler.set(false)} style={sx(LINK)}>אין</button> : null}
             <button data-spr-set onClick={() => r.sprinkler.set(!r.sprinkler.on)} style={sx(LINK)}>{r.sprinkler.on ? 'הסרה' : 'הוספה'}</button></div>
         ) : null}
         {r.todo && r.todo.block ? <Todo c={r.todo} /> : null}

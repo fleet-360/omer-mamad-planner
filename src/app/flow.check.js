@@ -66,8 +66,9 @@ assert.deepEqual(flow.summarize(flow.introBlocks(), { uFirst: 'דנה' })[0], ['
   assert.deepEqual(flow.spacesByPlan({}, {}), ['ממ״ד']);
   assert.deepEqual(flow.spacesByPlan({ ressub: 'בנייה רוויה', rest0space: 'ממ״ד רטוב', rest1space: 'ממ״ק' }, { restypes: '2' }), ['ממ״ד רטוב', 'ממ״ק']);
   assert.deepEqual(flow.spacesByPlan({ builds: ['ציבורי'], pubt0space: 'ממ״מ רטוב' }, {}), ['ממ״מ רטוב']); // a wet room in any kind
-  assert.deepEqual(flow.sprinklersByPlan({}, {}), ['לא']); // not answered = no
-  assert.deepEqual(flow.sprinklersByPlan({ ressub: 'בנייה רוויה', rest1spr: 'כן' }, { restypes: '2' }), ['לא', 'כן']);
+  assert.deepEqual(flow.sprinklersByPlan({}, {}), [null]); // not answered is not a no
+  assert.deepEqual(flow.sprinklersByPlan({ resspr: 'לא' }, {}), ['לא']);
+  assert.deepEqual(flow.sprinklersByPlan({ ressub: 'בנייה רוויה', rest1spr: 'כן' }, { restypes: '2' }), [null, 'כן']);
   assert.equal(flow.spacesByPlan({ ressub: 'בנייה רוויה' }, { restypes: '3' }).length, flow.plansNeeded({ ressub: 'בנייה רוויה' }, { restypes: '3' }));
 }
 console.log('flow: ok');

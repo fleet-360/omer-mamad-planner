@@ -909,7 +909,8 @@ export default class OmerApp extends React.Component {
     if(own) return {on:own === 'כן', by:'לפי בחירתך'};
     if(!this.formIsOf(scene.id)) return {on:placed.some(p => p.t === 'sprinkler'), by:'לפי השרטוט'};
     const said = flow.sprinklersByPlan(q, f), i = uploads.findIndex(u => u.id === scene.id);
-    return {on:(said[i] || (said.includes('כן') ? 'כן' : 'לא')) === 'כן', by:'לפי השאלון'};
+    const is = i in said ? said[i] : said.includes('כן') ? 'כן' : said.includes(null) ? null : 'לא';
+    return {on:is === 'כן', open:!is, by:is ? 'לפי השאלון' : 'לא נענה בשאלון'};
   }
   /** What the rules need from the questionnaire; for one room, without what is already in it. */
   ruleOpts(a){
@@ -1228,9 +1229,10 @@ export default class OmerApp extends React.Component {
     };
     let notePos = 0;
     const viewBlocks = (list, sec) => list.map(b => {
-      if(b.kind === 'choice') return {isChoice:true, title:b.title, hint:b.hint || '', note:noteFor(sec, b.key, b.title, notePos++), opts:b.options.map(o => {
+      if(b.kind === 'choice') return {isChoice:true, title:b.title, hint:b.hint || '', help:b.help || '', required:!!b.required,
+        gap:b.required && !b.value ? {key:b.key, label:b.short, value:'', err:'יש לבחור תשובה', hasErr:!!S.touched[b.key]} : null, id:'f-' + b.key, note:noteFor(sec, b.key, b.title, notePos++), opts:b.options.map(o => {
         const on = b.multi ? b.value.includes(o) : b.value === o;
-        return {label:o, style:opt(on), go:() => b.multi
+        return {label:o, on, style:opt(on), go:() => b.multi
           ? this.setState(s => ({q:{...s.q, [b.key]:flow.toggleBuild(s.q, o)}}), () => this.saveDraft())
           : this.pickQ(b.key, o)};
       })};
@@ -1241,7 +1243,8 @@ export default class OmerApp extends React.Component {
     const rawBlocks = sec => sec === 'char' ? flow.charBlocks(S.q) : sec === 'hvac' ? flow.hvacBlocks(S.q) : sec === 'pros' ? flow.prosBlocks()
       : sec === 'intro' ? flow.introBlocks().filter(b => !(this.state.user && this.state.user.guest && b.kind === 'text')) : sec === 'sup' ? (S.q.sup === 'יש' ? flow.supBlocks() : null)
       : sec.startsWith('b:') ? flow.buildBlocks(sec.slice(2), S.q, S.f) : null;
-    const blockFields = list => list.flatMap(b => b.isFields ? b.fields : b.isGroup ? blockFields(b.blocks) : []);
+    const blockFields = list => list.flatMap(b => b.isFields ? b.fields : b.gap ? [b.gap]
+      : b.isGroup ? blockFields(b.blocks).map(x => x.key.endsWith('spr') && list.filter(g => g.isGroup).length > 1 ? {...x, label:x.label + ' ב' + b.title} : x) : []); // which floor type lacks it
     const buildSecs = flow.buildSteps(S.q);
     const SECS = S.wizMode === 'quick' ? ['intro','char', ...buildSecs, 'upload','summary'] : ['intro','proj','exec','sup','pros','char', ...buildSecs, 'hvac','upload','summary'];
     const SEC_NAMES = {intro:'כניסה למערכת', proj:'פרטי פרויקט', exec:'קבלן ביצוע', sup:'חברת פיקוח', pros:'יועצים', char:'אפיון פרויקט', hvac:'מיזוג', upload:'העלאת השרטוט', summary:'סיכום ושליחה'};

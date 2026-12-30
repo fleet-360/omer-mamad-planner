@@ -3,7 +3,8 @@
 // OmerApp turns blocks into view objects; Wizard renders them generically.
 //
 // Block kinds:
-//   {kind:'choice', key, title, hint?, options, multi?, value}   answers live in q[key]
+//   {kind:'choice', key, title, hint?, help?, options, multi?, value}   answers live in q[key];
+//                                                 required + short: no answer is marked in advance (value ''), short = its name among the missing
 //   {kind:'fields', title?, hint?, items:[{key, label, kind?, required?, ph?}]}   values live in f[key]
 //   {kind:'group',  title, blocks}                                a bordered sub-card (one floor type)
 //   {kind:'text',   title, body}                                  a short explanation paragraph
@@ -24,6 +25,8 @@ const MAX_TYPES = 8;
 const pick = (q, key, opts) => (opts.includes(q[key]) ? q[key] : opts[0]);
 const choice = (q, key, title, options, extra) => ({ kind: 'choice', key, title, options, value: pick(q, key, options), ...extra });
 const yesNo = (q, key, title, dflt = 'לא') => ({ kind: 'choice', key, title, options: ['כן', 'לא'], value: ['כן', 'לא'].includes(q[key]) ? q[key] : dflt });
+/** Asked with no answer marked in advance: a "no" nobody chose would leave the sprinkler out of the plan unseen. */
+const sprinkler = (q, key) => ({ ...yesNo(q, key, 'האם יש ספרינקלר?', ''), required: true, short: 'ספרינקלר', help: 'אם כן, יוצב מעבר ספרינקלר בכל מרחב מוגן בשרטוט. המיקום הסופי נקבע עם יועץ הבטיחות' });
 const num = (key, label, extra) => ({ key, label, kind: 'num', ...extra });
 
 export const ptype = q => pick(q, 'ptype', PTYPES);
@@ -74,7 +77,7 @@ function floorTypes(q, f, p, spaces, perFloorLabel) {
     // order per Oren (01:19:16): shelter type, count per floor, then floors of this type
     blocks.push(choice(q, k + 'space', 'סוג מרחב מוגן', spaces));
     blocks.push({ kind: 'fields', items: [num(k + 'count', perFloorLabel || countLabel(space)), num(k + 'floors', 'מספר קומות מטיפוס זה', { ph: '1' })] });
-    blocks.push(yesNo(q, k + 'spr', 'האם יש ספרינקלר?'));
+    blocks.push(sprinkler(q, k + 'spr'));
     out.push({ kind: 'group', title: 'טיפוס ' + (i + 1), blocks });
   }
   return out;
@@ -92,7 +95,7 @@ export function buildBlocks(build, q, f) {
     const out = [choice(q, p + 'addTo', 'תוספת ממ״ד ל־', ['צמוד קרקע פרטי', 'צמוד קרקע שכונה', 'תמ״א 38/1']),
       choice(q, p + 'space', 'סוג הממ״ד', ['ממ״ד', 'ממ״ד רטוב'])];
     if (to !== 'צמוד קרקע פרטי') out.push({ kind: 'fields', items: [num(p + 'units', to === 'צמוד קרקע שכונה' ? 'מספר יחידות (בתים)' : 'מספר ממ״דים להוספה')] });
-    out.push(yesNo(q, p + 'spr', 'האם יש ספרינקלר?'));
+    out.push(sprinkler(q, p + 'spr'));
     return out;
   }
   if (build === 'מגורים') {
@@ -102,7 +105,7 @@ export function buildBlocks(build, q, f) {
       const land = pick(q, p + 'land', ['פרטי', 'שכונה']), space = pick(q, p + 'space', ['ממ״ד', 'ממ״ד רטוב']);
       out.push(choice(q, p + 'land', 'צמודי קרקע', ['פרטי', 'שכונה']), choice(q, p + 'space', 'סוג הממ״ד', ['ממ״ד', 'ממ״ד רטוב']));
       if (land === 'שכונה') out.push({ kind: 'fields', items: [num(p + 'units', 'מספר יחידות (בתים)'), num(p + 'houseTypes', 'מספר טיפוסי בתים')] });
-      out.push(yesNo(q, p + 'spr', 'האם יש ספרינקלר?'));
+      out.push(sprinkler(q, p + 'spr'));
       return out;
     }
     out.push(...floorTypes(q, f, p, ['ממ״ד', 'ממ״ק']));
@@ -210,7 +213,7 @@ export function plansNeeded(q, f) {
 
 /** The protected space the questionnaire gives each plan, in upload order (as plansNeeded counts them); null when not asked. */
 export const spacesByPlan = (q, f) => byPlan(q, f, /space$/);
-/** Whether the questionnaire says there is a sprinkler ('כן' / 'לא'), in the same order. */
+/** Whether the questionnaire says there is a sprinkler ('כן' / 'לא', null = not answered), in the same order. */
 export const sprinklersByPlan = (q, f) => byPlan(q, f, /spr$/);
 function byPlan(q, f, key) {
   const out = [];
