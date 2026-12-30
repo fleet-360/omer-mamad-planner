@@ -144,8 +144,8 @@ export function hvacBlocks(q) {
     choice(q, 'acTech', 'טכנולוגיה', ['VRF', 'אינוורטר', 'מולטי אינוורטר', 'צ׳ילר'],
       tower ? { hint: 'במגדל: VRF עילי, VRF מיני מרכזי או צ׳ילרים' } : {}),
     choice(q, 'unit', 'יחידת מיזוג קירית או תקרתית', ['קירית', 'תקרתית']),
-    { kind: 'fields', hint: 'לא חובה', items: [num('unitW', 'רוחב יחידת המיזוג (ס״מ)'), num('unitH', 'גובה יחידת המיזוג (ס״מ)')] },
-    { kind: 'fields', hint: 'לפריסות הקירות. לא חובה: בלי ערך משורטט 30 ו‑90 ומסומן כהנחה',
+    { kind: 'fields', items: [num('unitW', 'רוחב יחידת המיזוג (ס״מ)'), num('unitH', 'גובה יחידת המיזוג (ס״מ)')] },
+    { kind: 'fields', hint: 'לפריסות הקירות. בלי ערך משורטט 30 ו‑90 ומסומן כהנחה',
       items: [num('omerH', 'גובה גוף התקן העומר (ס״מ)', { ph: '30' }), num('sill', 'גובה אדן החלון בממ״ד (ס״מ)', { ph: '90' })] },
     { kind: 'fields', items: [num('ceilBottom', 'גובה תחתית תקרת בטון (ס״מ)', { required: true, ph: '260' }),
       num('floorCeil', 'גובה פני ריצוף עד תחתית תקרת בטון (ס״מ)', { required: true, ph: '12' })] },
@@ -165,7 +165,7 @@ const officeFields = (p, officeLabel = 'שם המשרד') => [{ key: p + 'Office
   { key: p + 'Phone', label: 'טלפון נייד', kind: 'phone' }, { key: p + 'Landline', label: 'טלפון משרד', kind: 'phone' },
   { key: p + 'Email', label: 'דוא״ל', kind: 'email' }];
 /** Step "יועצים": optional consultants (Oren: alongside the contractor), each with full office details. */
-export const prosBlocks = () => CONSULTANTS.map((title, i) => ({ kind: 'group', title, hint: 'לא חובה', blocks: [
+export const prosBlocks = () => CONSULTANTS.map((title, i) => ({ kind: 'group', title, blocks: [
   { kind: 'fields', items: officeFields('cons' + i) }] }));
 
 /** Step "חברת פיקוח", shown once "יש" is chosen (Oren, 2026-12-22): the company, then its contact person. */
@@ -190,7 +190,7 @@ export const introBlocks = () => [
     { key: 'uFirst', label: 'שם', required: true }, { key: 'uLast', label: 'שם משפחה', required: true },
     { key: 'uMobile', label: 'טלפון נייד', kind: 'phone', required: true }, { key: 'uPhone', label: 'טלפון קווי', kind: 'phone' },
     num('uExt', 'שלוחה'), { key: 'uEmail', label: 'דוא״ל', kind: 'email', required: true }] }] },
-  { kind: 'group', title: 'פרטי משרד האדריכלים', hint: 'לא חובה', blocks: [{ kind: 'fields', items: [
+  { kind: 'group', title: 'פרטי משרד האדריכלים', blocks: [{ kind: 'fields', items: [
     { key: 'archOffice', label: 'שם המשרד' }, { key: 'archAddr', label: 'כתובת' },
     { key: 'archLandline', label: 'טלפון משרד', kind: 'phone' }, { key: 'archEmail', label: 'דוא״ל', kind: 'email' }] }] },
 ];

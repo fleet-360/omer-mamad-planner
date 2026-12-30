@@ -61,7 +61,7 @@ export default class OmerApp extends React.Component {
   state = {
     screen:'login', vBrand:'a', vDraw:'a', vAuto:'a',
     suStep:1, suBuild:['מגורים'], suPType:'חדש', suField:'אדריכל', classOpen:false, pay:'card', plan:2, paid:false,
-    f:{}, touched:{}, wizTried:'', ecN:1,
+    f:{}, touched:{}, wizTried:'', wizFix:false, ecN:1,
     q:{exec:'יש', sup:'אין', ptype:'חדש', builds:['מגורים'], approved:'לא', hvac:'מיני מרכזי + עילי בממ״ד', unit:'קירית', lowIn:'לא', lowOut:'לא'},
     approvedFile:false, submitted:false, savedAt:'',
     wizMode:'full', wizStep:1,
@@ -1247,6 +1247,17 @@ export default class OmerApp extends React.Component {
       }[sec] || [];
       return rawBlocks(sec) ? [...own, ...blockFields(viewBlocks(rawBlocks(sec)))] : own;
     };
+    // what each step still lacks, or has wrong: the step list and the summary say so, and nothing is sent until it is done
+    const gaps = Object.fromEntries(SECS.map(k => [k, stepFields(k).filter(x => x.err)])), gapStep = SECS.find(k => gaps[k].length);
+    const gapWord = k => !gaps[k].length ? '' : gaps[k].some(x => !x.value) ? 'חסר' : 'לתיקון';
+    // straight to a step's first missing field; from the summary, "continue" then leads to the next gap or back to the summary
+    const goGap = k => {
+      this.setState(s => ({wizStep:SECS.indexOf(k) + 1, submitted:false, wizTried:k, touched:{...s.touched, ...Object.fromEntries(gaps[k].map(x => [x.key, true]))}}), () => {
+        this.saveDraft();
+        const e = document.getElementById('f-' + gaps[k][0].key);
+        if(e){ e.focus({preventScroll:true}); e.scrollIntoView({block:'center', behavior:'smooth'}); }
+      });
+    };
     const plansNeeded = flow.plansNeeded(S.q, S.f);
     const gateOk = fields => {
       if(!fields.some(x => x.err)) return true;
@@ -1844,14 +1855,14 @@ export default class OmerApp extends React.Component {
 
       // wizard
       wizSteps:SECS.map((k, idx) => {
-        const n = idx + 1;
-    return {num:S.wizStep > n || (S.submitted && n === SECS.length) ? '✓' : String(n), label:secName(k),
+        const n = idx + 1, passed = S.wizStep > n || S.wizFix && k !== 'summary', gap = passed ? gapWord(k) : '';
+        return {num:gap ? '!' : passed || (S.submitted && n === SECS.length) ? '✓' : String(n), label:secName(k), gap,
           style:'display:flex;align-items:center;gap:10px;padding:10px;border:0;background:'+(wStep === n ? '#F7F8FF' : 'transparent')+';cursor:pointer;font-size:12.5px;font-family:inherit;text-align:right;color:'+(wStep === n ? '#26398F' : '#4A4943'),
-          numStyle:dot(S.wizStep > n ? '#2F6F4E' : wStep === n ? acc : '#DEDCD5', 22, 10),
+          numStyle:dot(gap ? '#C2255C' : passed && wStep !== n ? '#2F6F4E' : wStep === n ? acc : '#DEDCD5', 22, 10),
           go:() => this.setStep(n)};
       }),
-      setFull:() => this.setState({wizMode:'full', wizStep:1, submitted:false}, () => this.saveDraft()),
-      setQuick:() => this.setState({wizMode:'quick', wizStep:1, submitted:false}, () => this.saveDraft()),
+      setFull:() => this.setState({wizMode:'full', wizStep:1, wizFix:false, submitted:false}, () => this.saveDraft()),
+      setQuick:() => this.setState({wizMode:'quick', wizStep:1, wizFix:false, submitted:false}, () => this.saveDraft()),
       fullStyle:'flex:1;height:34px;border:0;cursor:pointer;font-size:12px;font-family:inherit;'+(S.wizMode === 'full' ? 'background:'+acc+';color:#fff' : 'background:#fff;color:#6B6A63'),
       quickStyle:'flex:1;height:34px;border:0;cursor:pointer;font-size:12px;font-family:inherit;'+(S.wizMode === 'quick' ? 'background:'+acc+';color:#fff' : 'background:#fff;color:#6B6A63'),
       wizNum:String(wStep), wizTotal:String(SECS.length), wizTitle:secName(cur),
@@ -1862,18 +1873,18 @@ export default class OmerApp extends React.Component {
       wzProj:cur === 'proj', wzExec:cur === 'exec', wzSup:cur === 'sup', wzChar:cur === 'char', wzBlocks:!!curBlocks, secBlocks:curBlocks || [], wzUpload:cur === 'upload',
       uploadNeed:'נדרש שרטוט לכל טיפוס קומה / בית: '+plansNeeded+' שרטוטים',
       wzSummary:cur === 'summary' && !S.submitted, wzSent:cur === 'summary' && S.submitted, showWizNav:!S.submitted,
-      wizRequired:stepFields(cur).some(x => x.required),
-      wizMissing:(() => { const bad = S.wizTried === cur ? stepFields(cur).filter(x => x.err) : [], names = bad.map(x => x.label.replace(/ \(.*\)$/, '')).join(', ');
+      wizMissing:(() => { const bad = S.wizTried === cur ? gaps[cur] : [], names = bad.map(x => x.label.replace(/ \(.*\)$/, '')).join(', ');
         return !bad.length ? '' : (bad.length === 1 ? 'כדי להמשיך יש להשלים או לתקן שדה אחד: ' : 'כדי להמשיך יש להשלים או לתקן '+bad.length+' שדות: ')+names; })(),
-      wizNextLabel:cur === 'summary' ? (S.busy ? 'שולח…' : 'שלח') : 'המשך',
+      wizNextLabel:cur === 'summary' ? (S.busy ? 'שולח…' : 'שלח') : S.wizFix && cur !== 'char' && !SECS.some(k => k !== cur && gaps[k].length) ? 'חזרה לסיכום' : 'המשך',
       wizNext:() => {
         if(S.busy) return;
-        const faulty = stepFields(cur).find(x => x.err);
-        if(!gateOk(stepFields(cur))){ // say what is missing beside the button, and go to the first of them
-          this.setState({wizTried:cur}, () => { const e = document.getElementById('f-' + faulty.key); if(e){ e.focus({preventScroll:true}); e.scrollIntoView({block:'center', behavior:'smooth'}); } });
+        if(gaps[cur].length){ goGap(cur); return; }
+        if(cur === 'summary' && !gapStep){ this.submitProject(); return; }
+        if(cur === 'summary') this.setState({wizFix:true});
+        if(cur === 'summary' || S.wizFix && cur !== 'char'){ // "אפיון" may add steps: from there on, one by one
+          if(gapStep) goGap(gapStep); else this.setStep(SECS.length);
           return;
         }
-        if(cur === 'summary'){ this.submitProject(); return; }
         this.setStep(wStep + 1);
       },
       wizPrev:() => wStep === 1 ? this.go('projects') : this.setStep(wStep - 1),
@@ -1884,7 +1895,7 @@ export default class OmerApp extends React.Component {
       approvedYes:Q.approved === 'כן', approvedFile:S.approvedFile, approvedNoFile:!S.approvedFile,
       pickApproved:() => this.setState({approvedFile:true}, () => this.saveDraft()),
       removeApproved:() => this.setState({approvedFile:false}, () => this.saveDraft()),
-      sumSecs:SECS.filter(k => k !== 'summary').map((k, idx) => ({title:secName(k), rows:sumOf(k), edit:() => this.setStep(idx + 1)})),
+      sumSecs:SECS.filter(k => k !== 'summary').map((k, idx) => ({title:secName(k), rows:sumOf(k), gap:gapWord(k), edit:() => { this.setState({wizFix:true}); if(gaps[k].length) goGap(k); else this.setStep(idx + 1); }})),
       // DWG upload (click or drag & drop)
       fileInputRef:(this._file = this._file || React.createRef()),
       pickFile:() => this._file.current && this._file.current.click(),

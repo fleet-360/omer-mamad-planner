@@ -3,7 +3,7 @@
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
 import { Fragment } from 'react';
 import { sx, tx } from '../ui/dom.jsx';
-import { Field, RequiredNote } from '../ui/Field.jsx';
+import { Field } from '../ui/Field.jsx';
 
 // Review mode: the 💬 button beside a question, and its note (auto-saved 2 s after typing stops).
 function NoteButton({ n }) {
@@ -93,7 +93,7 @@ export default function Wizard({ v }) {
                   {" "}
                   <span style={sx(w.numStyle)}>{tx(w.num)}</span>
                   {" "}
-                  <span style={sx("text-align:right;line-height:1.35")}>{tx(w.label)}</span>
+                  <span style={sx("text-align:right;line-height:1.35")}>{tx(w.label)}{w.gap ? <b data-gap style={sx("color:#C2255C;font-weight:600")}>{" · "}{w.gap}</b> : null}</span>
                   {" "}
                 </button>
               </Fragment>
@@ -120,7 +120,6 @@ export default function Wizard({ v }) {
             </div>
             {" "}
             <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 18px;letter-spacing:-.015em")}>{tx(v.wizTitle)}</h1>
-            {v.wizRequired ? <RequiredNote /> : null}
             {v.review ? (
               <div style={sx("border:1px solid #F0C08A;background:#FFFBF5;padding:12px 14px;margin-bottom:16px")}>
                 <div style={sx("display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap")}>
@@ -318,9 +317,9 @@ export default function Wizard({ v }) {
                       <div style={sx("background:#fff;border:1px solid #DEDCD5")}>
                         {" "}
                         <div style={sx("display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #EDEBE4")}>
-                          <div style={sx("font-size:13.5px;font-weight:600")}>{tx(s.title)}</div>
+                          <div style={sx("font-size:13.5px;font-weight:600")}>{tx(s.title)}{s.gap ? <span data-sum-gap style={sx("color:#C2255C")}>{" · "}{s.gap}</span> : null}</div>
                           <button className="hv-5" onClick={s.edit} style={sx("height:28px;padding:0 12px;background:#fff;border:1px solid #DEDCD5;font-size:12px;cursor:pointer")}>
-                            עריכה
+                            {s.gap ? 'להשלמה' : 'עריכה'}
                           </button>
                         </div>
                         {" "}

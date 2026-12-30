@@ -3,7 +3,7 @@
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
 import { Fragment } from 'react';
 import { sx, tx } from '../ui/dom.jsx';
-import { Field, RequiredNote } from '../ui/Field.jsx';
+import { Field } from '../ui/Field.jsx';
 
 export default function Signup({ v }) {
   return (
@@ -36,7 +36,6 @@ export default function Signup({ v }) {
               <>
                 {" "}
                 <div style={sx("font-size:12px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:18px")}>פרטי המשתמש</div>
-                <RequiredNote />
                 {" "}
                 <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px 20px")}>
                   {(v.fSuUser || []).map((x, i1) => (
