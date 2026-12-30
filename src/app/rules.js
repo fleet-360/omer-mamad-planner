@@ -191,6 +191,25 @@ export function wallGaps(room, el) {
   }).filter(g => g.ok).sort((a, b) => a.cm - b.cm)[0]).filter(Boolean).map(({ wall, cm, at }) => ({ wall, cm: Math.max(0, cm), at }));
 }
 
+/**
+ * The sprinkler's passage through the wall, once the architect chose a wall for it (el.passWall, el.passS cm along it).
+ * Oren dimensions it from the corner; its height is not set by any document read so far, so none is given.
+ * -> {wall, s, cm, ref, at, inside, ext} as measure() has them, or null while it is open
+ */
+export function sprinklerPass(room, el) {
+  if (el.t !== 'sprinkler' || !room.walls || !room.walls[el.passWall]) return null;
+  const wall = el.passWall, own = Number.isFinite(el.passS) ? el.passS : ['N', 'S'].includes(wall) ? (el.x - room.x0) * room.k : (el.y - room.y0) * room.k;
+  const s = Math.max(0, Math.min(wallLen(room, wall), own)), { cm, ref, inside } = measure(room, { t: 'cable', ...toPlan(room, { wall, s }) });
+  return cm != null ? { wall, s, cm, ref, at: toPlan(room, { wall, s }), inside, ext: isExt(room, wall, s) } : null;
+}
+/** The walls a sprinkler's pipe may pass: those with an inner stretch. */
+export const passWalls = room => WALLS.filter(w => room.walls[w] && !room.walls[w].slant && extShare(room, w) < 0.95);
+/** A sprinkler, or its passage, on an outside wall. */
+const sprinklerOut = (room, e) => { const w = nearest(room, e.x, e.y), p = sprinklerPass(room, e); return (p && p.ext) || (w.off <= RULES.onWall && isExt(room, w.wall, w.s)); };
+
+/** For whoever pulls the cables, from the Home Front Command's installation specification. */
+export const CABLE_NOTE = ['הכבלים ניצבים לפתח, 25 ס״מ לפחות לפני המעבר ואחריו', 'עד 14 כבלים במעבר של 4״', 'מקור: מפרט ההתקנה של פיקוד העורף, סעיפים 8.2.3, 10.3.5'];
+
 const pipes = el => (el.t === 'ac8' ? [el.s - RULES.between8 / 2, el.s + RULES.between8 / 2] : [el.s]);
 /** Which way `s` runs when going right along a wall, seen from inside the room and facing it. */
 const RIGHT = { N: 1, E: 1, S: -1, W: -1 };
@@ -215,10 +234,17 @@ const ROUTE_ORDER = {
 };
 /** What the architect may choose for one Omer instead of the proposal (el.route). */
 export const ROUTES = ['lowered', 'block', 'channel', 'floor', 'shaft', 'cover'];
+/** Where the pipes go on to after that (el.route2): on 17 of Oren's notes there are two ways, as in the block wall and then to the lowered ceiling. */
+export const ROUTES2 = { lowered: 'אל הנמכת התקרה', shaft: 'אל המסתור', floor: 'לכיוון הרצפה', cover: 'בסינר גבס' };
+/** Where the drain goes (el.drain), from the same notes; '' = still to be coordinated. */
+export const DRAINS = { service: 'אל חדר השירות', wc: 'אל השירותים', shaft: 'אל המסתור', balcony: 'אל ניקוז המרפסת', kitchen: 'אל המטבח' };
 /** The Omer's version, by the side its pipes leave to, SEEN FROM OUTSIDE the ממ״ד (Oren's control table): S = straight down. */
 export const DEVICES = { L: 'שמאלה', R: 'ימינה', S: 'סטנדרטי, כלפי מטה' };
 export function gasRoute(room, el, ceiling = DEFAULT_CEILING) {
-  if (ROUTES.includes(el.route)) return { kind: el.route, text: ROUTE_ORDER[el.route], chosen: true };
+  if (ROUTES.includes(el.route)) {
+    const on = el.route2 !== el.route && ROUTES2[el.route2];
+    return { kind: el.route, text: ROUTE_ORDER[el.route] + (on ? `, ומשם ${on}` : ''), chosen: true };
+  }
   const n = nearest(room, el.x, el.y);
   if (n.off > RULES.onWall) return null;
   const h = heightOf('omer', ceiling, room, el.drop), { out } = ceilingParts(ceiling, room), w = room.walls[n.wall];
@@ -232,6 +258,9 @@ export function gasRoute(room, el, ceiling = DEFAULT_CEILING) {
 /** The version to order: the architect's choice (el.dev), or S when the pipes go down to the floor; '' = still open. */
 export const deviceOf = (room, el, ceiling) => (DEVICES[el.dev] ? el.dev : (gasRoute(room, el, ceiling) || {}).kind === 'floor' ? 'S' : '');
 
+/** How many devices of each version to order, as in Oren's order tables. devs = one version per device, '' = still open. */
+export const countDevices = devs => ({ ...Object.fromEntries(Object.keys(DEVICES).map(k => [k, devs.filter(d => d === k).length])), open: devs.filter(d => !DEVICES[d]).length, all: devs.length });
+
 /** The instruction for one Omer, line by line, as Oren writes it on the plans. [] when it is not on a wall. */
 export function omerNote(room, el, ceiling = DEFAULT_CEILING) {
   const m = measure(room, el, ceiling), route = gasRoute(room, el, ceiling), n = nearest(room, el.x, el.y);
@@ -241,9 +270,9 @@ export function omerNote(room, el, ceiling = DEFAULT_CEILING) {
   return [
     `למקם מרכז צינור עומר כ־${m.cm >= 100 ? (m.cm / 100).toFixed(2) + ' מטר' : m.cm + ' ס״מ'} מפינת קיר ניצב${facing ? ', מול מרכז קיר ניצב' : ''}`,
     `H = מינוס ${m.below} ס״מ מתחתית ${m.lowered ? 'ההנמכה' : 'התקרה'} למרכז הצינור (${m.h} ס״מ מהרצפה)`,
-    ROUTE_ORDER[route.kind] + (route.chosen ? '' : ' (הצעה)'),
+    route.chosen ? route.text : ROUTE_ORDER[route.kind] + ' (הצעה)',
     `סוג ההתקן: ${dev ? `${dev} (${DEVICES[dev]}, במבט מבחוץ)` : 'טרם נקבע (L / R / S)'}`,
-    'לתאם ניקוז ומחסום ריח פעיל',
+    DRAINS[el.drain] ? `הולכת ניקוז ${DRAINS[el.drain]}, עם מחסום ריח פעיל` : 'לתאם ניקוז ומחסום ריח פעיל',
   ];
 }
 
@@ -356,8 +385,7 @@ export function check(room, els, { needs = required(), ceiling, assumed = ceilin
   for (const t of needs) if (!els.some(e => e.t === t) && !given.includes(t)) bad.push({ rule: 'missing', level: -1, text: `חסר: ${NAME[t]}` });
   for (const e of els) {
     if (e.t === 'sprinkler') {
-      const w = nearest(room, e.x, e.y);
-      if (w.off <= RULES.onWall && isExt(room, w.wall, w.s)) bad.push({ rule: 'sprinkler', level: -1, title: 'מיקום הספרינקלר', text: 'מעבר ספרינקלר בקיר חוץ: כל המעברים המאושרים לספרינקלר מיועדים לקיר פנימי בלבד' });
+      if (sprinklerOut(room, e)) bad.push({ rule: 'sprinkler', level: -1, title: 'מיקום הספרינקלר', text: 'מעבר ספרינקלר בקיר חוץ: כל המעברים המאושרים לספרינקלר מיועדים לקיר פנימי בלבד' });
       bad.push({ rule: 'sprinkler', level: 0, title: 'מיקום הספרינקלר', text: 'המיקום בשרטוט הוא להמחשה בלבד. יש לתאם את המיקום הסופי עם יועץ הבטיחות. הצינור יכול לעבור רק דרך קיר פנימי.' });
       continue;
     }
@@ -392,8 +420,7 @@ export function elementProblems(room, els, { ceiling = DEFAULT_CEILING } = {}) {
   const on = at.map(a => (a && a.off <= RULES.onWall ? a : null));
   return els.map((e, i) => {
     if (e.t === 'sprinkler') {
-      const w = nearest(room, e.x, e.y);
-      return w.off <= RULES.onWall && isExt(room, w.wall, w.s) ? [tag({ rule: 'sprinkler', level: -1, title: 'מיקום הספרינקלר', source: SOURCE.sprinkler, text: 'מעבר ספרינקלר בקיר חוץ: כל המעברים המאושרים לספרינקלר מיועדים לקיר פנימי בלבד' })] : [];
+      return sprinklerOut(room, e) ? [tag({ rule: 'sprinkler', level: -1, title: 'מיקום הספרינקלר', source: SOURCE.sprinkler, text: 'מעבר ספרינקלר בקיר חוץ: כל המעברים המאושרים לספרינקלר מיועדים לקיר פנימי בלבד' })] : [];
     }
     if (!at[i]) return [];
     if (!on[i]) return [tag({ rule: 'wall', level: -1, title: TITLE.wall, source: SOURCE.wall, text: `${NAME[e.t]}: לא על קיר` })];

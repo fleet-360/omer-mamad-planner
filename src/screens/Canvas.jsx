@@ -264,6 +264,25 @@ export default function Canvas({ v }) {
                 ) : (
                   <div style={sx("padding:10px 14px;border-bottom:1px solid #EDEBE4;font-size:11.5px;color:#8C8A82")}>אפשר לגרור את הרכיב למיקום אחר.</div>
                 )}
+                {v.selCard.note ? <div data-sel-note style={sx("padding:10px 14px;border-bottom:1px solid #EDEBE4;font-size:12px;line-height:1.5;color:#4A4943")}>{v.selCard.note.map((t) => <div key={t}>{t}</div>)}</div> : null}
+                {v.selCard.pass ? (
+                  <div data-sel-pass style={sx("padding:12px 14px;border-bottom:1px solid #EDEBE4;display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;font-size:12px")}>
+                    <label htmlFor="spr-wall" style={sx("font-weight:600")}>מעבר בקיר</label>
+                    <select id="spr-wall" data-pass-wall value={v.selCard.pass.wall} onChange={e => v.selCard.pass.set({wall:e.target.value})} style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;background:#fff;font-family:inherit;font-size:12px")}>
+                      {v.selCard.pass.walls.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                    </select>
+                    {v.selCard.pass.cm != null ? (
+                      <>
+                        <label htmlFor="spr-cm" style={sx("font-weight:600")}>מהפינה (ס״מ)</label>
+                        <input id="spr-cm" key={v.selCard.id + ':' + v.selCard.pass.wall + v.selCard.pass.cm} data-pass-cm type="number" min="0" step="1" defaultValue={v.selCard.pass.cm}
+                          onKeyDown={e => { if(e.key === 'Enter') e.currentTarget.blur(); }}
+                          onBlur={e => { const n = Number(e.currentTarget.value); if(e.currentTarget.value !== '' && n !== v.selCard.pass.cm) v.selCard.pass.set({cm:n}); }}
+                          style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;padding:0 8px;font-family:'IBM Plex Mono',monospace;font-size:13px;text-align:center")} />
+                      </>
+                    ) : null}
+                    <div style={sx("grid-column:1 / -1;font-size:11px;color:#8C8A82;line-height:1.45")}>רק דרך קיר פנימי. הגובה והמיקום הסופי בתיאום עם יועץ הבטיחות</div>
+                  </div>
+                ) : null}
                 {v.selCard.omer ? (
                   <div data-sel-omer style={sx("padding:12px 14px;border-bottom:1px solid #EDEBE4;display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;font-size:12px")}>
                     <label htmlFor="omer-drop" style={sx("font-weight:600")}>מתחת לתקרה (ס״מ)</label>
@@ -272,12 +291,20 @@ export default function Canvas({ v }) {
                       onBlur={e => { const n = Number(e.currentTarget.value); if(n !== v.selCard.omer.drop) v.selCard.omer.set({drop:n === v.selCard.omer.usual ? 0 : n}); }}
                       style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;padding:0 8px;font-family:'IBM Plex Mono',monospace;font-size:13px;text-align:center")} />
                     <label htmlFor="omer-route" style={sx("font-weight:600")}>צנרת הגז</label>
-                    <select id="omer-route" data-omer-way value={v.selCard.omer.route} onChange={e => v.selCard.omer.set({route:e.target.value || undefined})} style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;background:#fff;font-family:inherit;font-size:12px")}>
-                      {v.selCard.omer.routes.map(([k, t]) => <option key={k} value={k}>{tx(t)}</option>)}
+                    <select id="omer-route" data-omer-way value={v.selCard.omer.route} onChange={e => v.selCard.omer.set({route:e.target.value || undefined, ...(e.target.value ? {} : {route2:undefined})})} style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;background:#fff;font-family:inherit;font-size:12px")}>
+                      {v.selCard.omer.routes.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                    </select>
+                    <label htmlFor="omer-route2" style={sx("font-weight:600")}>ומשם</label>
+                    <select id="omer-route2" data-omer-way2 disabled={v.selCard.omer.one} value={v.selCard.omer.route2} onChange={e => v.selCard.omer.set({route2:e.target.value || undefined})} style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;background:#fff;font-family:inherit;font-size:12px")}>
+                      {v.selCard.omer.routes2.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                    </select>
+                    <label htmlFor="omer-drain" style={sx("font-weight:600")}>ניקוז</label>
+                    <select id="omer-drain" data-omer-drain value={v.selCard.omer.drain} onChange={e => v.selCard.omer.set({drain:e.target.value || undefined})} style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;background:#fff;font-family:inherit;font-size:12px")}>
+                      {v.selCard.omer.drains.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
                     </select>
                     <label htmlFor="omer-dev" title="כיוון יציאת הצנרת, במבט מבחוץ אל הממ״ד" style={sx("font-weight:600")}>סוג ההתקן</label>
                     <select id="omer-dev" data-omer-dev value={v.selCard.omer.dev} onChange={e => v.selCard.omer.set({dev:e.target.value || undefined})} style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;background:#fff;font-family:inherit;font-size:12px")}>
-                      {v.selCard.omer.devs.map(([k, t]) => <option key={k} value={k}>{tx(t)}</option>)}
+                      {v.selCard.omer.devs.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
                     </select>
                     <div style={sx("grid-column:1 / -1;font-size:11px;color:#8C8A82;line-height:1.45")}>L / R: הצד שאליו יוצאת הצנרת, במבט מבחוץ אל הממ״ד</div>
                   </div>

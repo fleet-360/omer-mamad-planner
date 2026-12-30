@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
 import { ROOMS, MARKS } from './catalog.js';
-import { omerNote, deviceOf, check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, wallGaps, heightOf, productNote, elementProblems, wallZones, rulesFor, SOURCE, omerBody, gasRoute, unblock, ROUTE_NOTE, lowestCeiling, nearest } from './rules.js';
+import { omerNote, deviceOf, countDevices, check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, wallGaps, sprinklerPass, passWalls, heightOf, productNote, elementProblems, wallZones, rulesFor, SOURCE, omerBody, gasRoute, unblock, ROUTE_NOTE, lowestCeiling, nearest } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -147,6 +147,16 @@ assert.deepEqual([mv.h, mv.below, mv.cm, mv.inside, mv.ref], [150, undefined, 40
 assert.deepEqual([mo.h, mo.below, mo.cm, mo.inside, mo.ref], [222, 38, 140, [1, 0], toPlan(A, { wall: 'W', s: A.d })]);
 assert.ok(Math.hypot(mo.at.x - toPlan(A, { wall: 'W', s: 156 }).x, mo.at.y - toPlan(A, { wall: 'W', s: 156 }).y) < 1e-9);
 assert.deepEqual(measure(A, { t: 'sprinkler', x: 900, y: 200 }), {});
+// a sprinkler's passage: none until a wall is chosen; straight from the head, or where the architect put it; an outside wall blocks
+{
+  const head = { t: 'sprinkler', x: A.x0 + 120 / A.k, y: A.y0 + 150 / A.k }, p = o => sprinklerPass(A, { ...head, ...o });
+  assert.equal(p({}), null);
+  assert.deepEqual([p({ passWall: 'S' }).cm, p({ passWall: 'S', passS: 30 }).cm, p({ passWall: 'S', passS: A.w - 30 }).cm], [120, 30, 30]);
+  assert.deepEqual([p({ passWall: 'S', passS: 30 }).inside, p({ passWall: 'S', passS: 30 }).ref], [[0, -1], toPlan(A, { wall: 'S', s: 0 })]);
+  assert.ok(passWalls(A).includes('S') && !passWalls(A).includes('N'));
+  const out = o => elementProblems(A, [{ ...head, ...o }])[0].length;
+  assert.deepEqual([out({}), out({ passWall: 'S', passS: 100 }), out({ passWall: 'N', passS: 200 })], [0, 0, 1]);
+}
 // a sprinkler: straight to the nearer wall on each side; in an L-shaped room to the face that stands there; never to a wall at an angle
 {
   const spr = (room, x, y) => wallGaps(room, { t: 'sprinkler', x: room.x0 + x / room.k, y: room.y0 + y / room.k }).map(g => [g.wall, g.cm]);
@@ -268,6 +278,11 @@ console.log('rules ok');
   assert.equal(gasRoute(A, { ...el, route: 'shaft' }).kind, 'shaft');
   assert.equal(gasRoute(A, { ...el, route: 'junk' }).kind, 'block');
   assert.deepEqual([deviceOf(A, el), deviceOf(A, { ...el, route: 'floor' }), deviceOf(A, { ...el, route: 'floor', dev: 'L' })], ['', 'S', 'L']);
+  assert.deepEqual(countDevices(['L', 'S', '', 'L']), { L: 2, R: 0, S: 1, open: 1, all: 4 });
+  // two ways one after the other, and where the drain goes; a second way means nothing without a first, or when it is the same one
+  const two = omerNote(A, { ...el, route: 'block', route2: 'lowered', drain: 'service' }).join('\n');
+  assert.ok(/בקיר הבלוק הניצב, לפני ביצוע הטיח, ומשם אל הנמכת התקרה/.test(two) && /ניקוז אל חדר השירות, עם מחסום ריח/.test(two) && !/לתאם ניקוז/.test(two), two);
+  assert.ok(![{ route2: 'lowered' }, { route: 'lowered', route2: 'lowered' }, { route: 'block', route2: 'junk', drain: 'junk' }].some(o => /ומשם|junk|undefined/.test(omerNote(A, { ...el, ...o }).join())));
   const note = omerNote(A, { ...el, drop: 40, route: 'lowered', dev: 'R' }, 270).join('\n');
   assert.ok(/מינוס 40 ס״מ מתחתית התקרה/.test(note) && /אל הנמכת התקרה/.test(note) && !/הצעה/.test(note) && /R \(ימינה, במבט מבחוץ\)/.test(note) && /ניקוז/.test(note), note);
   assert.ok(omerNote(A, el).some(l => /הצעה/.test(l)), 'a way nobody chose says that it is a proposal');

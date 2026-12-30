@@ -137,6 +137,27 @@ def given(room):
     return [str(t)[:40] for t in room.get("given")[:6]] if isinstance(room.get("given"), list) else []
 
 
+DEVS = ("L", "R", "S")
+COUNT_HEAD = [*DEVS, "טרם נקבע", "סה״כ"]
+
+
+def device(room):
+    """The version of the Omer to order for this room, for the list of rooms. "—" when no Omer was placed in it."""
+    d = room.get("dev")
+    return d if d in DEVS else "טרם נקבע" if d == "" else "—"
+
+
+def device_count(rooms):
+    """How many of each version, under COUNT_HEAD, as in Oren's order tables. [] when no Omer was placed."""
+    got = [device(r) for r in rooms if device(r) != "—"]
+    return [str(got.count(d)) for d in COUNT_HEAD[:-1]] + [str(len(got))] if got else []
+
+
+def guide_title(e):
+    """Over the installation lines of one element (src/app/rules.js omerNote, CABLE_NOTE)."""
+    return "הנחיות להתקנת העומר" if e.get("code") == "OM-UNIT" else "הנחיות · " + str(e.get("name") or "")[:40]
+
+
 def left_out(sheet):
     """What the sheets say about the rooms whose plan the architect rejected: they are not in the file. '' when there are none."""
     names = [str(t)[:40] for t in sheet["left"][:MAX_SHEETS]] if isinstance(sheet.get("left"), list) else []
@@ -235,9 +256,11 @@ def add(doc, place, k, items, sheet):
              and not [e for e in doc.layouts.get(n) if e.dxftype() != "VIEWPORT"]]
 
     def floor_side(p, x0, x1, top, bottom):
-        rows = [[r.get("name"), r.get("size") or "%d/%d" % (round(r["w"]), round(r["d"])), str(sum(1 for e in items if e.get("room") == r.get("name"))), str(2 + per * i)]
+        rows = [[r.get("name"), r.get("size") or "%d/%d" % (round(r["w"]), round(r["d"])), str(sum(1 for e in items if e.get("room") == r.get("name"))), device(r), str(2 + per * i)]
                 for i, r in enumerate(rooms)]
-        y = p.table(x0, x1, top, ["ממ״ד", "מידות", "רכיבים", "גיליון"], rows, [3, 2, 1.3, 1.3], title="הממ״דים בגיליון")
+        y = p.table(x0, x1, top, ["ממ״ד", "מידות", "רכיבים", "סוג עומר", "גיליון"], rows, [2.6, 1.8, 1.3, 1.6, 1.2], title="הממ״דים בגיליון")
+        if device_count(rooms):
+            y = p.table(x0, x1, y - TXT * 1.5, COUNT_HEAD, [device_count(rooms)], [1, 1, 1, 1.6, 1.2], title="התקני עומר לפי סוג")
         for t in textwrap.wrap(left_out(sheet), 60):
             y -= TXT * 1.9
             p.text(t, x1, y, TXT, AL.MIDDLE_RIGHT, 1)
@@ -253,11 +276,12 @@ def add(doc, place, k, items, sheet):
             rows = [[e.get("name") or e.get("code"), e.get("code"), e.get("wall") or "—", _n(e.get("cm")), _n(e.get("h")), _n(e.get("below"))] for e in mine]
             rows += [[t, "קיים", "—", "—", "—", "—"] for t in given(r)]
             y = p.table(x0, x1, top, ["רכיב", "קוד", "קיר", "מהפינה", "גובה", "מתחת לתקרה"], rows, [3.2, 2.4, 1.3, 1.4, 1.2, 1.6], h=TXT * 0.92, title="רכיבי הממ״ד")
-            for e in mine:  # how to install the Omer, in Oren's wording (src/app/rules.js omerNote)
+            for e in mine:  # how to install the Omer, in Oren's wording, and the cables
                 lines = e.get("guide") if isinstance(e.get("guide"), list) else []
-                for i, t in enumerate((["הנחיות להתקנת העומר"] + [str(t)[:160] for t in lines[:6]]) if lines else []):
-                    y -= TXT * 1.7
-                    p.text(t, x1, y, TXT * (1.0 if i == 0 else 0.9), AL.MIDDLE_RIGHT, INK)
+                for i, t in enumerate(([guide_title(e)] + [str(t)[:160] for t in lines[:6]]) if lines else []):
+                    for part in textwrap.wrap(t, 62):  # two gas ways make a long line
+                        y -= TXT * 1.7
+                        p.text(part, x1, y, TXT * (1.0 if i == 0 else 0.9), AL.MIDDLE_RIGHT, INK)
             _legend(p, x1, y - TXT * 2)
 
         size = r.get("size") or "%d/%d" % (round(r["w"]), round(r["d"]))

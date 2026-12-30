@@ -11,10 +11,13 @@ const list = (v, max, f) => {
   return v.map(f);
 };
 
-// what the architect set for one Omer (src/app/rules.js): cm under the ceiling, the gas pipes' way, the version
+// what the architect set for one Omer (src/app/rules.js): cm under the ceiling, the gas pipes' way and where it goes on to, the drain, the version
 const ROUTES = ['lowered', 'block', 'channel', 'floor', 'shaft', 'cover'];
+const DRAINS = ['service', 'wc', 'shaft', 'balcony', 'kitchen'];
+// a sprinkler's passage: the wall it goes through, cm along it
+const pass = (p) => (p.t === 'sprinkler' && ['N', 'E', 'S', 'W'].includes(p.passWall) && Number.isFinite(p.passS) ? { passWall: p.passWall, passS: num(p.passS, 0, 10000) } : {});
 const omer = (p) => (p.t !== 'omer' ? {} : {
-  ...(p.drop ? { drop: num(p.drop, 30, 60) } : {}), ...(ROUTES.includes(p.route) ? { route: p.route } : {}), ...(['L', 'R', 'S'].includes(p.dev) ? { dev: p.dev } : {}),
+  ...(p.drop ? { drop: num(p.drop, 30, 60) } : {}), ...(ROUTES.includes(p.route) ? { route: p.route } : {}), ...(ROUTES.includes(p.route2) ? { route2: p.route2 } : {}), ...(DRAINS.includes(p.drain) ? { drain: p.drain } : {}), ...(['L', 'R', 'S'].includes(p.dev) ? { dev: p.dev } : {}),
 });
 
 /** plan = the approved rooms (services/plan.js). -> the placement to store, or null when it makes no sense */
@@ -25,7 +28,7 @@ export function cleanPlacement(body, plan) {
     const type = (t) => { if (!TYPES.includes(t)) throw new Error('type'); return t; };
     const state = (v) => (STATES.includes(v) ? v : 'idle');
     return {
-      placed: list(body.placed, 2000, (p) => ({ t: type(p.t), apt: known(p.apt), x: num(p.x, -100, 1100), y: num(p.y, -100, 1e5), ...(p.manual ? { manual: true } : {}), ...omer(p) })),
+      placed: list(body.placed, 2000, (p) => ({ t: type(p.t), apt: known(p.apt), x: num(p.x, -100, 1100), y: num(p.y, -100, 1e5), ...(p.manual ? { manual: true } : {}), ...omer(p), ...pass(p) })),
       apt: Object.fromEntries(keys.map((k) => [k, state(body.apt?.[k])])),
       blocked: Object.fromEntries(keys.map((k) => [k, list(body.blocked?.[k] ?? [], 20, (b) => ({ t: type(b.t), name: text(b.name), why: text(b.why) }))])),
       result: body.result === true,

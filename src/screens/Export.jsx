@@ -5,6 +5,40 @@ import { Fragment } from 'react';
 import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
 
+/** The devices to order: which version each room gets (one click sets it), and how many of each. */
+function Devices({ d }) {
+  const sums = [['L', d.count.L], ['R', d.count.R], ['S', d.count.S], ['טרם נקבע', d.count.open], ['סה״כ', d.count.all]];
+  return (
+    <div data-devices style={sx("background:#fff;border:1px solid #DEDCD5;padding:14px 18px;margin-bottom:16px")}>
+      <div style={sx("display:flex;gap:18px;align-items:center;flex-wrap:wrap")}>
+        <div style={sx("flex:1;min-width:240px")}>
+          <div style={sx("font-size:15px;font-weight:600")}>התקני עומר להזמנה</div>
+          <div style={sx("font-size:12px;color:#6B6A63;margin-top:2px")}>{d.legend}</div>
+        </div>
+        <div style={sx("display:flex;border:1px solid #DEDCD5")}>
+          {sums.map(([name, n], i) => (
+            <div key={name} data-device-sum={name} style={sx("min-width:56px;padding:5px 12px;text-align:center;" + (i ? "border-inline-start:1px solid #DEDCD5;" : "") + (name === 'טרם נקבע' && n ? "background:#FFF4E6;color:#8A3B0A" : ""))}>
+              <div style={sx("font-size:11.5px")}>{name}</div>
+              <div style={sx("font-size:17px;font-weight:600")}>{n}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={sx("display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 24px;margin-top:12px;max-height:232px;overflow:auto")}>
+        {d.rows.map((r) => (
+          <div key={r.key} data-device-row style={sx("display:flex;align-items:center;gap:8px;min-height:32px")}>
+            <span style={sx("flex:1;font-size:13px")}>{r.name}{r.dev ? null : <span style={sx("color:#B84300;font-size:12px")}> · טרם נקבע</span>}</span>
+            {r.picks.map((p) => (
+              <button key={p.d} data-device={p.d} aria-pressed={p.on} aria-label={r.name + ': ' + p.title} title={p.title} onClick={p.go}
+                style={sx("width:32px;height:28px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid " + (p.on ? "#4C6EF5;background:#4C6EF5;color:#fff" : "#DEDCD5;background:#fff;color:#1A1A17"))}>{p.d}</button>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function Export({ v }) {
   return (
     <>
@@ -51,6 +85,7 @@ export default function Export({ v }) {
               </button>
             </div>
           ) : null}
+          {v.exportSummary && v.exportSummary.devices ? <Devices d={v.exportSummary.devices} /> : null}
           {" "}
           <div style={sx("display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start")}>
             <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:16px")}>

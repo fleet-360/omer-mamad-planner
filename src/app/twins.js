@@ -71,7 +71,8 @@ function laid(from, to, view, els) {
       let px = (el.x - from.x0) * from.k, py = (el.y - from.y0) * from.k;
       if (V.flip.N) px = from.w - px;
       if (V.flip.E) py = from.d - py;
-      return { ...el, x: to.x0 + px / to.k, y: to.y0 + py / to.k };
+      const wall = back[el.passWall], pass = wall && Number.isFinite(el.passS) ? { passWall: wall, passS: V.flip[wall] ? len(to, wall) - el.passS : el.passS } : {};
+      return { ...el, ...pass, x: to.x0 + px / to.k, y: to.y0 + py / to.k };
     }
     const n = nearest(from, el.x, el.y), wall = back[n.wall], s = V.flip[wall] ? len(to, wall) - n.s : n.s;
     return { ...el, ...toPlan(to, { wall, s }) };

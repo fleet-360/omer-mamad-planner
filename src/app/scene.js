@@ -2,7 +2,7 @@
 // an uploaded drawing with the rooms the architect approved (src/app/plan.js). Pure functions, no React.
 // The sheet is always 1000 units wide and `h` high. Self-check: node src/app/scene.check.js
 import SAMPLE from './samplePlan.js';
-import { nearest as nearestWall, measure, omerNote, KINDS as KIND_NAME } from './rules.js';
+import { nearest as nearestWall, measure, omerNote, sprinklerPass, CABLE_NOTE, KINDS as KIND_NAME } from './rules.js';
 import { symbol, NOTE } from './symbols.js';
 import { WALL_NAME } from './plan.js';
 
@@ -75,7 +75,8 @@ export function toCm(scene, placed, meta, ceiling) {
   return placed.map((p) => {
     const c = meta(p.t), room = scene.rooms[p.apt];
     if (!room) return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, ...cm(p) };
-    const n = nearestWall(room, p.x, p.y), { ref, at, ...m } = measure(room, p, ceiling);
+    const n = nearestWall(room, p.x, p.y), pass = sprinklerPass(room, p);
+    const { ref, at, ...m } = pass ? { cm: pass.cm, ref: pass.ref, at: pass.at, inside: pass.inside, wall: WALL_NAME[pass.wall] } : measure(room, p, ceiling);
     // the very shapes the drawing screen shows (symbols.js), so that the file is what the architect saw
     const pt = ([x, y]) => { const q = cm({ x, y }); return [Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10]; };
     const ring = (s) => Array.from({ length: 24 }, (_, i) => [s.cx + s.r * Math.cos(i * Math.PI / 12), s.cy + s.r * Math.sin(i * Math.PI / 12)]);
@@ -83,7 +84,7 @@ export function toCm(scene, placed, meta, ceiling) {
       ? { kind: 'poly', pts: ring(s).map(pt) }
       : { kind: s.kind, pts: s.pts.map(pt), ...(s.fill === true ? { fill: true } : {}) }));
     return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, turn: n.off <= 10 && (n.wall === 'W' || n.wall === 'E'), ...cm(p), ...m, ...(ref ? { ref: cm(ref), at: cm(at) } : {}), draw,
-      name: c.name, label: NOTE[p.t] || c.name, room: scene.name[p.apt], ...(p.t === 'omer' ? { guide: omerNote(room, p, ceiling) } : {}), ...(p.t !== 'sprinkler' && n.off <= 10 ? { wall: WALL_NAME[n.wall] } : {}) };
+      name: c.name, label: NOTE[p.t] || c.name, room: scene.name[p.apt], ...(p.t === 'omer' ? { guide: omerNote(room, p, ceiling) } : p.t === 'cable' ? { guide: CABLE_NOTE } : {}), ...(p.t !== 'sprinkler' && n.off <= 10 ? { wall: WALL_NAME[n.wall] } : {}) };
   });
 }
 

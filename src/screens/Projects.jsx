@@ -2,6 +2,7 @@
 // a new account starts empty, with the sample plan one click away.
 import { useState } from 'react';
 import { sx } from '../ui/dom.jsx';
+import Order from './Order.jsx';
 
 const TH = "padding:10px 16px;font-size:11.5px;font-weight:600;color:#6B6A63;text-align:start;border-bottom:1px solid #DEDCD5;background:#FBFAF8";
 const TD = "padding:14px 16px;font-size:13.5px;color:#4A4943;border-bottom:1px solid #EDEBE4;text-align:start";
@@ -44,7 +45,12 @@ export default function Projects({ v }) {
             <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 4px")}>פרויקטים</h1>
             <div style={sx("font-size:13px;color:#6B6A63")}>{v.projectsSub}</div>
           </div>
-          {empty ? null : <button className="hv-1" onClick={() => v.go('wizard')} style={sx(MAIN)}>+ פרויקט חדש</button>}
+          {empty ? null : (
+            <div style={sx("display:flex;gap:10px")}>
+              {v.myPlans.length ? <button data-order-open aria-expanded={!!v.order} onClick={v.toggleOrder} style={sx("height:44px;padding:0 18px;background:#fff;color:#1A1A17;border:1px solid #DEDCD5;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit")}>סיכום הזמנה</button> : null}
+              <button className="hv-1" onClick={() => v.go('wizard')} style={sx(MAIN)}>+ פרויקט חדש</button>
+            </div>
+          )}
         </div>
         {empty ? <Empty v={v} /> : (
           <>
@@ -59,7 +65,7 @@ export default function Projects({ v }) {
                 <tbody>
                   {v.draft ? (
                     <tr data-draft className="hv-4" onClick={v.draft.open} style={sx("cursor:pointer")}>
-                      <td style={sx(TD)}><button style={sx(NAME)}>{v.draft.drawings || 'עוד לא אושר שרטוט'}</button></td>
+                      <td style={sx(TD)}><button style={sx(NAME)}><bdi>{v.draft.drawings || 'עוד לא אושר שרטוט'}</bdi></button></td>
                       <td style={sx(TD)}>{v.draft.name || '—'}</td>
                       <td style={sx(TD)}>{v.draft.addr || '—'}</td>
                       <td style={sx(TD + ";text-align:end")}>—</td>
@@ -71,7 +77,7 @@ export default function Projects({ v }) {
                     const color = v.statuses.find(s => s.k === p.statusKey).color;
                     return (
                       <tr key={p.id} data-plan={p.id} className="hv-4" onClick={p.open} style={sx("cursor:pointer")}>
-                        <td style={sx(TD)}><button style={sx(NAME)}>{p.name}</button></td>
+                        <td style={sx(TD)}><button style={sx(NAME)}><bdi>{p.name}</bdi></button></td>
                         <td style={sx(TD)}>{p.project || '—'}</td>
                         <td style={sx(TD)}>{p.addr || '—'}</td>
                         <td style={sx(TD + ";text-align:end;font-variant-numeric:tabular-nums")}>{p.rooms ?? '—'}</td>
@@ -91,6 +97,7 @@ export default function Projects({ v }) {
                 </tbody>
               </table>
             </div>
+            {v.order ? <Order o={v.order} /> : null}
             <button data-try-sample onClick={v.trySample} style={sx(LINK + ";margin-top:16px")}>לנסות על תוכנית לדוגמה</button>
           </>
         )}

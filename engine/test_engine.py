@@ -93,6 +93,16 @@ def test_dxf_export():
     assert [(c.dxf.center.x, c.dxf.center.y, c.dxf.radius) for c in doc.query("CIRCLE")] == [(100, -110, 20), (100, 10, 20)]
 
 
+def test_devices_are_counted_by_version():
+    import pathlib, sys
+    sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "api"))
+    import cadsheets
+    rooms = [{"dev": "L"}, {"dev": "S"}, {"dev": ""}, {"dev": "L"}, {}]  # the last room has no Omer
+    assert [cadsheets.device(r) for r in rooms] == ["L", "S", "טרם נקבע", "L", "—"]
+    assert cadsheets.device_count(rooms) == ["2", "0", "1", "1", "4"]
+    assert cadsheets.device_count([{}]) == []
+
+
 def test_sheet_file_name_reads_from_the_left():
     import fitz
     import pathlib

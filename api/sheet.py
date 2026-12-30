@@ -21,7 +21,7 @@ from ezdxf.addons.drawing import Frontend, RenderContext, layout
 from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration
 from ezdxf.addons.drawing.pymupdf import PyMuPdfBackend, PyMuPdfRenderBackend
 
-from cadsheets import given, left_out
+from cadsheets import COUNT_HEAD, device, device_count, given, guide_title, left_out
 
 FONTS = fitz.Archive(str(Path(__file__).parent / "_data" / "fonts"))
 CSS = """
@@ -365,9 +365,13 @@ def _summary(out, sheet, items, pages, rooms, src=None, at=None):
     if src is not None and A3.height - M - (top + used2) > 200:  # room left on the page: show where the rooms are
         _key_plan(page, fitz.Rect(M, top + used2 + 14, A3.width - M - SIDE - 16, A3.height - M), src, at, rooms, pages)
     side = fitz.Rect(A3.width - M - SIDE, M, A3.width - M, A3.height - M)
-    listing = "<h2>הממ״דים בגיליון</h2><table><tr><th>ממ״ד</th><th>מידות (ס״מ)</th><th>רכיבים</th><th>גיליון</th></tr>"
-    listing += "".join(f"<tr><td>{_esc(r.get('name'))}</td><td class='n'>{_esc(r.get('size') or str(round(r['w'])) + '/' + str(round(r['d'])))}</td><td class='n'>{sum(1 for e in items if e.get('room') == r.get('name'))}</td><td class='n'>{pages.get(r.get('id'), '—')}</td></tr>" for r in rooms)
+    listing = "<h2>הממ״דים בגיליון</h2><table><tr><th>ממ״ד</th><th>מידות (ס״מ)</th><th>רכיבים</th><th>סוג עומר</th><th>גיליון</th></tr>"
+    listing += "".join(f"<tr><td>{_esc(r.get('name'))}</td><td class='n'>{_esc(r.get('size') or str(round(r['w'])) + '/' + str(round(r['d'])))}</td><td class='n'>{sum(1 for e in items if e.get('room') == r.get('name'))}</td><td class='n'>{device(r)}</td><td class='n'>{pages.get(r.get('id'), '—')}</td></tr>" for r in rooms)
     listing += "</table>"
+    count = device_count(rooms)
+    if count:
+        listing += ("<h2>התקני עומר לפי סוג</h2><table><tr>" + "".join(f"<th style='width:20%'>{t}</th>" for t in COUNT_HEAD) + "</tr><tr>"
+                    + "".join(f"<td class='n'>{n}</td>" for n in count) + "</tr></table><p class='muted'>L שמאלה · R ימינה · S כלפי מטה, במבט מבחוץ</p>")
     legend = ("<h2>מקרא</h2><p>שרוול: מלבן לרוחב הקיר, עם ציר הצינור · התקן עומר: מלבן מלא על פני הקיר הפנימיים, 90 × 20 ס״מ · "
               "קו מידה: מהפינה הקרובה למרכז הרכיב, מפני הבטון · H: גובה המרכז מפני הריצוף; בעומר גם המרחק מתחתית התקרה. "
               "רכיב באדום מפר כלל, בכתום לבדיקה.</p>")
@@ -408,10 +412,10 @@ def _room_page(out, sheet, room, items, src, at, n, of, overlay=None):
                        f"<td class='n'>{_esc(e.get('cm', '—'))}</td><td class='n'>{_esc(e.get('h', '—'))}</td><td class='n'>{_esc(e.get('below', '—'))}</td></tr>" for e in mine)
              + "".join(f"<tr><td>{_esc(t)}</td><td colspan='5'>קיים בתוכנית, לפי סימון האדריכל. המיקום לא נבדק</td></tr>" for t in given(room))
              + "</table><p class='muted'>כל המידות בס״מ. המרחק מהפינה נמדד לאורך פני הבטון; הגובה ממפלס הריצוף הגמור.</p>")
-    for e in mine:  # how to install the Omer, in Oren's wording (src/app/rules.js omerNote)
+    for e in mine:  # how to install the Omer, in Oren's wording, and the cables
         lines = _guide(e)
         if lines:
-            table += "<h2>הנחיות להתקנת העומר</h2><p>" + "<br/>".join(_esc(t) for t in lines) + "</p>"
+            table += f"<h2>{_esc(guide_title(e))}</h2><p>" + "<br/>".join(_esc(t) for t in lines) + "</p>"
     mine_rows = [r for r in sheet.get("rows") or [] if r.get("level", 1) < 1 and room.get("short") in str(r.get("apts", "")).split(" · ")]
     checks = "<h2>בדיקות</h2>" + ("<table>" + "".join(f"<tr><td>{_level(r['level'], r.get('acked'))}</td><td>{_esc(r.get('title'))}: {_esc(r.get('text'))}<br/><span class='muted'>{_esc(r.get('source') or '')}</span></td></tr>" for r in mine_rows) + "</table>"
                                   if mine_rows else "<p class='ok'>כל הבדיקות עברו.</p>")

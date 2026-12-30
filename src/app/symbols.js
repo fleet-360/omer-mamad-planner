@@ -2,7 +2,7 @@
 // their plans (catalog.js OREN_SIGNS): a sleeve across the wall with the pipe's axis through it, the Omer unit as a
 // filled rectangle on the inner face, a leader to a short note with the height. api/dxf.py draws the same in the DXF.
 // Pure functions, no React. Self-check: node src/app/symbols.check.js
-import { nearest, toPlan, measure, omerBody, RULES } from './rules.js';
+import { nearest, toPlan, measure, omerBody, sprinklerPass, RULES } from './rules.js';
 
 const UNIT = RULES.omerUnit;  // the unit along the wall, cm, to the right of the Omer's pipe (rules.js omerBody)
 const DEPTH = 20;  // the unit off the wall, cm
@@ -32,7 +32,7 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
   const [U, V] = AXES[n.wall], thick = (room.walls[n.wall] && room.walls[n.wall].thick) || 25;
   const P = (u, v) => [base.x + (U[0] * u + V[0] * v) / k, base.y + (U[1] * u + V[1] * v) / k];
   const box = (u0, u1, v0, v1) => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
-  const m = measure(room, el, ceiling), shapes = [];
+  const pass = sprinklerPass(room, el), m = pass || measure(room, el, ceiling), shapes = []; // a sprinkler's dimension is that of its passage
   const sleeve = (u, w) => {
     shapes.push({ kind: 'poly', pts: box(u - w / 2, u + w / 2, -thick, 0), fill: 'soft' });
     shapes.push({ kind: 'line', pts: [P(u, -thick - 14), P(u, 22)], axis: true }); // the pipe's axis across the wall
@@ -46,6 +46,12 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
   if (el.t === 'sprinkler') {
     shapes.push({ kind: 'circle', cx: base.x, cy: base.y, r: 12 / k, dash: true });
     shapes.push({ kind: 'line', pts: [[base.x - 16 / k, base.y], [base.x + 16 / k, base.y]] }, { kind: 'line', pts: [[base.x, base.y - 16 / k], [base.x, base.y + 16 / k]] });
+    if (pass) { // the sleeve in the wall, and the pipe from it to the head: square to the wall, then along it
+      const [Q, R] = AXES[pass.wall], t = (room.walls[pass.wall] && room.walls[pass.wall].thick) || 25;
+      const at = (u, v) => [pass.at.x + (Q[0] * u + R[0] * v) / k, pass.at.y + (Q[1] * u + R[1] * v) / k];
+      shapes.push({ kind: 'poly', pts: [at(-5, -t), at(5, -t), at(5, 0), at(-5, 0)], fill: 'soft' }, { kind: 'line', pts: [at(0, -t - 14), at(0, 0)], axis: true });
+      shapes.push({ kind: 'line', pts: [at(0, 0), Q[0] ? [pass.at.x, base.y] : [base.x, pass.at.y], [base.x, base.y]], dash: true });
+    }
   } else if (el.t === 'omer') {
     const [lo, hi] = omerBody(room, n);
     shapes.push({ kind: 'poly', pts: box(lo - n.s, hi - n.s, 0, DEPTH), fill: true });
@@ -67,7 +73,7 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
   // a dimension from the corner, drawn inside the room
   let dim = null;
   if (m.ref && m.cm >= 1) {
-    const off = dimAt, a = [m.ref.x + V[0] * off / k, m.ref.y + V[1] * off / k], b = [m.at.x + V[0] * off / k, m.at.y + V[1] * off / k];
+    const [U, V] = AXES[pass ? pass.wall : n.wall], off = dimAt, a = [m.ref.x + V[0] * off / k, m.ref.y + V[1] * off / k], b = [m.at.x + V[0] * off / k, m.at.y + V[1] * off / k];
     dim = { x1: a[0], y1: a[1], x2: b[0], y2: b[1], tx: (a[0] + b[0]) / 2 + V[0] * 7 / k, ty: (a[1] + b[1]) / 2 + V[1] * 7 / k, text: String(m.cm), vertical: U[0] === 0,
       ext: [[m.ref.x, m.ref.y, a[0] + V[0] * 5 / k, a[1] + V[1] * 5 / k], [m.at.x, m.at.y, b[0] + V[0] * 5 / k, b[1] + V[1] * 5 / k]] };
   }
