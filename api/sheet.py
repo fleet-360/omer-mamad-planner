@@ -10,7 +10,7 @@ what the browser knows (src/app/OmerApp.jsx sheetOf): project details, rooms (bo
 check rows. Hebrew is set in Rubik (SIL Open Font License 1.1, from public/fonts), right to left.
 """
 import re
-import html, math, time
+import html, time
 from pathlib import Path
 
 import ezdxf

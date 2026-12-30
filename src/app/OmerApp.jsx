@@ -63,8 +63,6 @@ export default class OmerApp extends React.Component {
     q:{exec:'יש', sup:'אין', ptype:'חדש', builds:['מגורים'], approved:'לא', hvac:'מיני מרכזי + עילי בממ״ד', unit:'קירית', lowIn:'לא', lowOut:'לא'},
     approvedFile:false, submitted:false, savedAt:'',
     wizMode:'full', wizStep:1,
-    choice:{mamad:'רגיל', build:'תוספת ממ״ד למבנה קיים', lobby:'כולל מבואה', door:'הדף רסיסים', light:'80 ס״מ', win:'דו כנפי', hvac:'מיני מרכזי כללי', gas:'תשתיות גז מלאות', spr:'נדרש', cbl:'נדרש', scale:'1:50', motor:'מסתור', omerN:'2', omerP:'2.5'},
-    parties:{exec:true, pm:false},
     placed:[], blocked:{}, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null, sel:null, selMsg:'', moveHelp:!stored('omer-move-help'),
     acks:JSON.parse(stored('omer-acks') || '{}'), fixMsg:{},
     fixes:(() => { try { return JSON.parse(localStorage.getItem('omer-fixes') || '[]'); } catch(e) { return []; } })(), // warnings the architect checked and approved, by row; why a fix found no place
@@ -77,7 +75,7 @@ export default class OmerApp extends React.Component {
     apt:Object.fromEntries(DEMO.keys.map(k => [k, 'idle'])), dropMiss:null,
     scene:DEMO, sceneNote:'', saved:'', plans:JSON.parse(stored('omer-plans') || '[]'), // the plan on the drawing screen; the uploaded plans whose rooms are approved
     layer:'all', onlyApt:null, preview:null, inner:{}, exportDone:false, formats:{dxf:true, dwg:true, omer:true, pdf:true}, dwgOk:false, exportedAs:'', exportRev:0,
-    settings:{autoSpr:true, keepLayers:true, mm:true, layerPrefix:(() => { try { return localStorage.getItem('omer-layer-prefix') || 'OMER-'; } catch(e) { return 'OMER-'; } })()},
+    settings:{autoSpr:true, layerPrefix:(() => { try { return localStorage.getItem('omer-layer-prefix') || 'OMER-'; } catch(e) { return 'OMER-'; } })()},
     // ---- חיבור לשרת (לא משנה את הנראות)
     loginEmail:'', loginPass:'', loginKeep:true, loginError:'',
     uploads:[], uploadError:'', user:session.user(), billing:null,
@@ -231,7 +229,6 @@ export default class OmerApp extends React.Component {
     CAT.push({t:'custom-'+Date.now(), num:n, short:code || 'EL-'+n, name, code:code || 'OM-EL'+n, color, shape, dim:dim || '—', specs});
     this.forceUpdate();
   }
-  pick(k,v){ this.setState(s => ({choice:{...s.choice, [k]:v}})); }
   go(screen){
     // the checks live beside the drawing now: the old review screen opens them there
     if(screen === 'review') { this.setState({side:'checks', resultHidden:false}); screen = 'canvas'; }
@@ -383,7 +380,7 @@ export default class OmerApp extends React.Component {
     const patch = p => this.setState(s => ({uploads:s.uploads.map(u => u.key === key ? {...u, ...p} : u)}));
     this.setState(s => ({uploadError:'', uploads:[...s.uploads, {key, name, meta:size+' · מעלה…', status:'uploading', pct:0, id:null}]}));
     api.uploads.drawing(file, pct => patch({pct, meta:size+' · מעלה… '+pct+'%'}))
-      .then(r => patch({meta:[size, this.state.choice.scale, r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id, found:'מזהה ממ״דים…', finding:true}) ||
+      .then(r => patch({meta:[size, '1:50', r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id, found:'מזהה ממ״דים…', finding:true}) ||
         (this.state.uploads.some(u => u.key === key) ? this.findRooms(r.id, patch) : api.uploads.remove(r.id))) // taken off the list while it was still uploading
       .catch(e => this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key), uploadError:name+' · '+(e.message || 'ההעלאה נכשלה')})));
   }
@@ -872,7 +869,6 @@ export default class OmerApp extends React.Component {
     }));
   }
   /** On drop: the element belongs to the nearer apartment, and lands on its wall when it is close to one. */
-  land(m){ const {scene} = this.state, apt = nearestRoom(scene, m.x, m.y); return snap(scene.rooms[apt], {...m, apt}); }
 
   /** The selected element along its wall: to `d` cm from its corner, or `by` cm further from it. */
   moveSel({d, by}){
@@ -1041,7 +1037,6 @@ export default class OmerApp extends React.Component {
       ['canvas','תכנון ובדיקה'],['auto','הצבה אוטומטית'],['export','נספח ממ״ד להגשה'],
       ['library','ספריית אלמנטים'],['billing','חיוב'],['settings','הגדרות תקן']
     ];
-    const activeScreen = S.screen === 'auto' ? 'canvas' : S.screen;
     const navItems = NAV.map(([k,label]) => ({
       label,
       style:'height:28px;padding:0 11px;border:0;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap;'+
@@ -1058,7 +1053,6 @@ export default class OmerApp extends React.Component {
 
     const dot = (c, size, fs) => 'width:'+size+'px;height:'+size+'px;border-radius:50%;background:'+c+';color:#fff;display:flex;align-items:center;justify-content:center;font-size:'+fs+'px;font-weight:600;flex:none;font-family:Rubik';
     const opt = on => 'height:36px;padding:0 14px;border:1px solid '+(on?acc:'#DEDCD5')+';background:'+(on?'#F2F4FF':'#fff')+';color:'+(on?'#26398F':'#4A4943')+';font-size:12.5px;cursor:pointer;font-family:inherit;'+(on?'font-weight:500':'');
-    const optGroup = (key, arr, hint, label) => ({label, hint, opts:arr.map(o => ({label:o, style:opt(S.choice[key] === o), go:() => this.pick(key, o)}))});
 
     // ---- form fields + validation
     const vErr = (kind, v) => {
@@ -1404,7 +1398,6 @@ export default class OmerApp extends React.Component {
     markers.forEach(m => { m.current = !dragging && S.flash && S.flash.ids.includes(m.id) ? 'flash|' + S.flash.at : !dragging && curIds.includes(m.id) ? S.issueKey + '|' + (S.issueAt || 0) : ''; m.currentBlock = !!(S.flash && S.flash.block); m.currentTalk = !!(S.flash && S.flash.talk); });
     // what is open in one room alone (what holds for every room stands under "כל הממ״דים" in the panel, as in its groups)
     const own = c => KEYS.length === 1 || c.rooms.length < KEYS.length;
-    const openIn = a => openRows.filter(c => own(c) && c.rooms.includes(a)).length, blockIn = a => openRows.filter(c => c.ok < 0 && own(c) && c.rooms.includes(a)).length;
     const countOf = l => checkRows.filter(c => c.ok === l && c.rule !== 'route').length; // the gas route is a proposal, not a check that passed
     const checkCounts = {pass:countOf(1), warn:countOf(0), block:countOf(-1), open:checkRows.filter(c => c.warn && !c.acked).length};
     const exportWhy = checkCounts.block ? 'יש לתקן את הבדיקות החוסמות לפני ההפקה' : checkCounts.open ? 'יש לטפל בכל נושא לבדיקה לפני ההפקה: לתקן, או לסמן "בדקתי ואני מאשר"' : '';
@@ -1593,7 +1586,7 @@ export default class OmerApp extends React.Component {
       varAStyle:chip(S[vKey] === 'a'), varBStyle:chip(S[vKey] === 'b'),
 
       isLogin:S.screen === 'login', isSignup:S.screen === 'signup', isPlans:S.screen === 'plans',
-      isWizard:S.screen === 'wizard', isCanvas:S.screen === 'canvas', isReview:S.screen === 'review',
+      isWizard:S.screen === 'wizard', isCanvas:S.screen === 'canvas',
       isExport:S.screen === 'export', isLibrary:S.screen === 'library',
       isBilling:S.screen === 'billing', isSettings:S.screen === 'settings', isProjects:S.screen === 'projects',
       // System shell (sidebar, header, projects list)
@@ -1606,17 +1599,17 @@ export default class OmerApp extends React.Component {
       }),
       statuses:Object.entries(STAT).map(([k, [label, color]]) => ({k, label, color})),
       trySample:() => this.openCanvas(null),
-      project:{name:S.f.projName, addr:S.f.projAddr, drawing:sample ? 'תוכנית לדוגמה' : SC.file, mamads:KEYS.length,
+      project:{name:S.f.projName, addr:S.f.projAddr, drawing:sample ? 'תוכנית לדוגמה' : SC.file,
         ...(() => {
           const key = SC.id || 'sample', k = S.status[key] || (allApproved ? 'ok' : 'draft');
-          return {statusKey:k, status:STAT[k][0], statusColor:STAT[k][1], statusAuto:!S.status[key],
+          return {statusKey:k, status:STAT[k][0], statusColor:STAT[k][1],
             statusOptions:Object.entries(STAT).map(([k2, [label]]) => ({k:k2, label})),
             setStatus:k2 => setStatusOf(key, k2)};
         })()},
       brandA:S.vBrand === 'a', brandB:S.vBrand === 'b',
       goSignup:e => { if(e) e.preventDefault(); this.go('signup'); },
       goWizard:() => this.go('wizard'), start:() => { try { localStorage.setItem('omer-started', '1'); } catch(e) {} this.go('wizard'); }, goPlans:() => this.go('plans'),
-      goCanvas:() => this.go('canvas'), goReview:() => this.go('review'), goExport:() => this.go('export'),
+      goCanvas:() => this.go('canvas'),
 
       // signup
       signupSteps:[['פרטי המשתמש','שם, דוא״ל, סיסמה'],['פעילות ומשרד','סיווג ותחום עיסוק'],['תשלום','סליקה מאובטחת']].map(([label,hint],i) => ({
@@ -1838,7 +1831,6 @@ export default class OmerApp extends React.Component {
       sheets:S.plans.length || SC.id ? [{id:'', name:SAMPLE_NAME}, ...S.plans, ...(SC.id && !S.plans.some(p => p.id === SC.id) ? [{id:SC.id, name:SC.file || 'תוכנית שהועלתה'}] : [])] : [],
       saved:SC.id ? S.saved : '', planId:SC.id || '', openPlan:id => this.openPlan(id || null), planChanged:id => this.planReady(id, false),
       sheetBox,
-      dismissResult:() => this.setState({resultHidden:true}),
       // the panel beside the drawing: approving the rooms, and the checks
       side:S.side === 'checks' ? 'checks' : 'rooms', setSide:k => this.setState({side:k, resultHidden:false}),
       roomsTab:KEYS.filter(k => ['approved', 'rejected'].includes(S.apt[k])).length + '/' + KEYS.length,
@@ -1882,7 +1874,6 @@ export default class OmerApp extends React.Component {
       })(),
 
       // review
-      reviewGroups:reviewGroups.map(g => ({...g, rows:g.rows.map(c => ({...c, mark:'width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:'+(c.ok === 1 ? '#2F6F4E' : c.ok === 0 ? '#E8590C' : '#C2255C')}))})),
       exportWhy, checks:checkRows.map(c => ({...c, mark:'width:20px;height:20px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;background:'+(c.ok === 1 ? '#2F6F4E' : c.ok === 0 ? '#E8590C' : '#C2255C')})),
       checkCounts, legend, sheetMarks, sheetSw, sheetTitle, sheetT:'translate('+sheetBox.x+' '+sheetBox.y+') scale('+fitK+')',
 
@@ -1905,8 +1896,6 @@ export default class OmerApp extends React.Component {
       })() : null,
       makePreview:() => S.preview && S.preview.busy ? null : notReady ? this.setState({exportError:notReady}) : this.makePreview(checkRows),
       dwfHelp:'צריך DWF להגשה? פותחים באוטוקאד את קובץ ה‑'+(S.dwgOk ? 'DWG' : 'DXF')+' שהופק, ובוחרים Publish (או Export ‏← DWF).',
-      exportFiles:(S.outFiles || []).map(f => ({fmt:f.fmt, name:f.name, label:f.fmt === 'zip' ? 'הכול בקובץ ZIP אחד' : f.fmt === 'omer' ? 'XREF · שכבת עומר' : f.fmt.toUpperCase(),
-        size:f.size > 1048576 ? (f.size/1048576).toFixed(1)+' MB' : Math.max(1, Math.round(f.size/1024))+' KB', save:() => this.saveFile(f)})),
       // each file of the current export: where it stands, how long it took, what the check found
       exportJob:S.job ? (() => {
         const ST = {wait:['ממתין', '#A8A69C', '·'], make:['מכין את הקובץ', acc, '›'], check:['בודק את התוכן', acc, '›'], ok:['מוכן', '#2F6F4E', '✓'], fail:['נכשל', '#C2255C', '×']};
@@ -1925,7 +1914,7 @@ export default class OmerApp extends React.Component {
           headColor:S.exporting ? '#1A1A17' : failed ? '#C2255C' : '#2F6F4E'};
       })() : null,
       exportSaved:S.outSaved && !S.exporting ? {...S.outSaved, text:'הקובץ ' + S.outSaved.name + ' הורד לתיקיית ההורדות'} : null,
-      exportDone:S.exportDone, exportError:S.exportError, exportName:this.fileBase(Math.max(S.exportRev, this.revOf()) + (S.exportDone && !exportStale ? 0 : 1))+'.'+this.exportKinds().filter(k => S.formats[k]).map(k => k === 'omer' ? 'XREF' : k).join(' + .'), doExport:() => S.exporting || (notReady ? this.setState({exportError:notReady}) : exportWhy ? this.setState({exportError:exportWhy}) : this.doExportFiles(checkRows)),
+      exportDone:S.exportDone, exportError:S.exportError, doExport:() => S.exporting || (notReady ? this.setState({exportError:notReady}) : exportWhy ? this.setState({exportError:exportWhy}) : this.doExportFiles(checkRows)),
 
       // library
       catalog:CAT,

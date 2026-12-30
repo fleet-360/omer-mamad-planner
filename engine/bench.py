@@ -9,7 +9,6 @@ positions on the mamad walls, and checks the best one against his.
 import glob
 import json
 import os
-import re
 import sys
 
 import fitz

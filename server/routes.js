@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import express from 'express';
 import { config } from './config.js';
-import { db, dbKind } from './db.js';
+import { db } from './db.js';
 import { hashPassword, verifyPassword, issueToken, requireUser, revoke, newCode, scramble } from './auth.js';
 import { weakPassword } from '../src/app/password.js';
 import { childEnv } from './services/env.js';

@@ -2,7 +2,6 @@
 // Generated from the approved design (omer-mamad-planner) and kept 1:1 with it.
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
 import { Fragment, useState } from 'react';
-import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
 import ElementIcon from '../ui/ElementIcon.jsx';
 import { OREN_SIGNS } from '../app/catalog.js';
@@ -11,7 +10,16 @@ import { OREN_SIGNS } from '../app/catalog.js';
 function SignSketch({ k, colors }) {
   const c = colors[0], head = (x, y, d) => <polyline points={`${x - 10 * d},${y - 7} ${x},${y} ${x - 10 * d},${y + 7}`} fill="none" stroke={c} strokeWidth="2.5" />;
   return (
-    <div style={sx("display:flex;justify-content:center")}><ElementIcon t={c.t} color={c.color} size={150} detail /></div>
+    <svg viewBox="0 0 240 120" style={sx("width:100%;display:block")}>
+      <rect x="0" y="0" width="240" height="120" fill="#fff" />
+      <path d="M20 40H220V62H42V112H20Z" fill="#E9E7E1" stroke="#1A1A17" strokeWidth="1.5" />
+      {k === 'unit' ? <><rect x="104" y="54" width="48" height="14" fill={colors[1]} fillOpacity=".56" stroke={c} strokeWidth="2" /><line x1="128" y1="28" x2="128" y2="96" stroke={c} strokeWidth="2" /></> : null}
+      {['axis', 'vent', 'cable'].includes(k) ? <line x1="128" y1="26" x2="128" y2="98" stroke={c} strokeWidth="3" /> : null}
+      {k === 'cable' ? <text x="136" y="100" fill={c} fontSize="12" style={{ direction: 'ltr' }}>H=2.25</text> : null}
+      {k === 'arrow' ? <><line x1="128" y1="26" x2="128" y2="98" stroke={c} strokeWidth="1.5" strokeOpacity=".5" /><line x1="196" y1="88" x2="133" y2="88" stroke={c} strokeWidth="2.5" />{head(133, 88, -1)}</> : null}
+      {k === 'note' ? <><rect x="76" y="70" width="140" height="42" fill="#fff" stroke={c} strokeWidth="1.5" /><text x="88" y="87" fill={c} fontSize="11" style={{ direction: 'ltr' }}>1.10 m · H = -38</text><line x1="88" y1="99" x2="196" y2="99" stroke={c} strokeOpacity=".45" strokeWidth="3" /></> : null}
+      {k === 'same' ? <><rect x="152" y="72" width="60" height="36" fill="none" stroke="#8C8A82" strokeDasharray="4 3" /><line x1="66" y1="90" x2="144" y2="90" stroke={c} strokeWidth="3" />{head(144, 90, 1)}</> : null}
+    </svg>
   );
 }
 
