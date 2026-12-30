@@ -176,7 +176,8 @@ export const supBlocks = () => [
     { key: 'supLandline', label: 'טלפון קווי', kind: 'phone' }, { key: 'supEmail', label: 'דוא״ל', kind: 'email' }] }] },
 ];
 
-/** Landing step "כניסה למערכת" (Oren, 2026-12-16 and 2026-12-22): what the system does, the architects' office, its contact person. */
+/** Landing step "כניסה למערכת" (Oren, 2026-12-16 and 2026-12-22): what the system does, the contact person, the
+ * architects' office. The contact person is first: every required field is there (Ronen, 2026-12-30). */
 export const INTRO_TEXT = [
   'מערכת אוטומטית לתכנון ממ״ד ומפרטיו, המותאמת לשילוב התקן עומר (עומר מקורי) ושאר הרכיבים (צינורות אוורור, מעברי כבילה, מעבר צנרת מזגן חרושתי, ספרינקלר וכד׳).',
   'יש להעלות תוכנית מבנה וממ״ד ללא רכיבי ממ״ד. המערכת בודקת את תוכנית המבנה / הקומה ומשלבת את כלל רכיבי הממ״ד בהתאם להנחיות פיקוד העורף, כולל התקן עומר במקרה של מזגנים עיליים או תקרתיים בממ״ד.',
@@ -185,13 +186,13 @@ export const INTRO_TEXT = [
 ].join('\n');
 export const introBlocks = () => [
   { kind: 'text', title: 'על המערכת', body: INTRO_TEXT },
-  { kind: 'group', title: 'פרטי משרד האדריכלים', blocks: [{ kind: 'fields', items: [
-    { key: 'archOffice', label: 'שם המשרד' }, { key: 'archAddr', label: 'כתובת' },
-    { key: 'archLandline', label: 'טלפון משרד', kind: 'phone' }, { key: 'archEmail', label: 'דוא״ל', kind: 'email' }] }] },
   { kind: 'group', title: 'איש קשר מטפל', blocks: [{ kind: 'fields', items: [
     { key: 'uFirst', label: 'שם', required: true }, { key: 'uLast', label: 'שם משפחה', required: true },
     { key: 'uMobile', label: 'טלפון נייד', kind: 'phone', required: true }, { key: 'uPhone', label: 'טלפון קווי', kind: 'phone' },
     num('uExt', 'שלוחה'), { key: 'uEmail', label: 'דוא״ל', kind: 'email', required: true }] }] },
+  { kind: 'group', title: 'פרטי משרד האדריכלים', hint: 'לא חובה', blocks: [{ kind: 'fields', items: [
+    { key: 'archOffice', label: 'שם המשרד' }, { key: 'archAddr', label: 'כתובת' },
+    { key: 'archLandline', label: 'טלפון משרד', kind: 'phone' }, { key: 'archEmail', label: 'דוא״ל', kind: 'email' }] }] },
 ];
 
 /** Plans to upload: one per floor type (or one per house type / one for an addition). */

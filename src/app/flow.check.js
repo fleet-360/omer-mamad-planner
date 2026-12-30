@@ -50,16 +50,16 @@ assert.deepEqual(flow.toggleBuild({ ptype: 'חדש', builds: ['מגורים'] },
 const g = flow.buildBlocks('מסחרי', { ptype: 'חדש' }, {}).find(b => b.kind === 'group').blocks;
 assert.deepEqual(g.flatMap(b => (b.kind === 'fields' ? b.items.map(x => x.key) : [b.key])).slice(0, 3), ['comt0space', 'comt0count', 'comt0floors']);
 
-// Oren's review notes (2026-12-16, 2026-12-22): landing step = architects' office + contact person; full office cards
+// Oren's review notes (2026-12-16, 2026-12-22): landing step = contact person + architects' office; full office cards
 const items = list => list.flatMap(b => (b.kind === 'fields' ? b.items : b.kind === 'group' ? items(b.blocks) : []));
 const intro = items(flow.introBlocks());
-assert.deepEqual(intro.map(x => x.label), ['שם המשרד', 'כתובת', 'טלפון משרד', 'דוא״ל', 'שם', 'שם משפחה', 'טלפון נייד', 'טלפון קווי', 'שלוחה', 'דוא״ל']);
+assert.deepEqual(intro.map(x => x.label), ['שם', 'שם משפחה', 'טלפון נייד', 'טלפון קווי', 'שלוחה', 'דוא״ל', 'שם המשרד', 'כתובת', 'טלפון משרד', 'דוא״ל']);
 assert.deepEqual(intro.filter(x => x.required).map(x => x.key), ['uFirst', 'uLast', 'uMobile', 'uEmail']);
 assert.deepEqual(items(flow.supBlocks()).map(x => x.key), ['supCompany', 'supName', 'supPhone', 'supLandline', 'supEmail']);
 const office = ['שם המשרד', 'איש קשר מטפל', 'טלפון נייד', 'טלפון משרד', 'דוא״ל'];
 flow.prosBlocks().forEach(g => assert.deepEqual(g.blocks[0].items.map(x => x.label), office));
 assert.ok(titles(flow.hvacBlocks({})).includes('האם קיימת הנמכת תקרה בממ״ד / ממ״מ / ממ״ק?'));
-assert.deepEqual(flow.summarize(flow.introBlocks(), { uFirst: 'דנה' })[4], ['איש קשר מטפל · שם', 'דנה']);
+assert.deepEqual(flow.summarize(flow.introBlocks(), { uFirst: 'דנה' })[0], ['איש קשר מטפל · שם', 'דנה']);
 
 {
   // the kind of protected space for each plan to upload, as plansNeeded counts them
