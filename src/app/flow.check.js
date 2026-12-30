@@ -28,10 +28,10 @@ assert.ok(t0({ rest0space: 'ממ״ק' }).includes('מספר ממ״קים בקו�
 assert.ok(t0({}).includes('מספר דירות בקומה'));
 // sprinkler is asked for every shelter type, wet ממ״ד included (meeting 2026-12-09)
 assert.ok(t0({ rest0space: 'ממ״ד רטוב' }).includes('האם יש ספרינקלר?'));
-// public offices -> ממ״ק, other public -> ממ״מ
+// public offices -> ממ״ק, other public -> ממ״מ; each of them with or without a wet room
 const pub = sub => flow.buildBlocks('ציבורי', { ptype: 'חדש', pubsub: sub }, {}).find(b => b.kind === 'group').blocks.find(b => b.key === 'pubt0space').options;
-assert.deepEqual(pub('משרדים'), ['ממ״ק']);
-assert.deepEqual(pub('בית ספר'), ['ממ״מ']);
+assert.deepEqual(pub('משרדים'), ['ממ״ק', 'ממ״ק רטוב']);
+assert.deepEqual(pub('בית ספר'), ['ממ״מ', 'ממ״מ רטוב']);
 
 // AC: lowered-ceiling height only when there is one, and then required
 const req = q => flow.hvacBlocks(q).flatMap(b => (b.kind === 'fields' ? b.items : [])).filter(x => x.required).map(x => x.key);
@@ -65,6 +65,7 @@ assert.deepEqual(flow.summarize(flow.introBlocks(), { uFirst: 'דנה' })[0], ['
   // the kind of protected space for each plan to upload, as plansNeeded counts them
   assert.deepEqual(flow.spacesByPlan({}, {}), ['ממ״ד']);
   assert.deepEqual(flow.spacesByPlan({ ressub: 'בנייה רוויה', rest0space: 'ממ״ד רטוב', rest1space: 'ממ״ק' }, { restypes: '2' }), ['ממ״ד רטוב', 'ממ״ק']);
+  assert.deepEqual(flow.spacesByPlan({ builds: ['ציבורי'], pubt0space: 'ממ״מ רטוב' }, {}), ['ממ״מ רטוב']); // a wet room in any kind
   assert.deepEqual(flow.sprinklersByPlan({}, {}), ['לא']); // not answered = no
   assert.deepEqual(flow.sprinklersByPlan({ ressub: 'בנייה רוויה', rest1spr: 'כן' }, { restypes: '2' }), ['לא', 'כן']);
   assert.equal(flow.spacesByPlan({ ressub: 'בנייה רוויה' }, { restypes: '3' }).length, flow.plansNeeded({ ressub: 'בנייה רוויה' }, { restypes: '3' }));

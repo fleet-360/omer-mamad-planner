@@ -1,5 +1,6 @@
 // Placement rules for protected spaces, and the automatic proposal. room.kind: 'mamad' (regular / dry ממ״ד, the default),
-// 'wet' (ממ״ד with a toilet or shower), 'mamak' (ממ״ק), 'mamam' (ממ״מ); see rulesFor and KINDS.
+// 'mamak' (ממ״ק), 'mamam' (ממ״מ), and the same three with a toilet or shower inside: 'wet' (ממ״ד), 'mamak_wet',
+// 'mamam_wet'; see rulesFor and KINDS.
 // Pure functions, no React. Self-check: node src/app/rules.check.js
 //
 // Source: Home Front Command architecture guide, Sept 2024: table 4 (distances), 5.1, 5.2, 6.1, 6.3.
@@ -33,7 +34,10 @@ export const RULES = {
 export const DEFAULT_CEILING = 250;
 const PREFERRED_HEIGHT = { vent_in: 150, vent_out: 190, cable: 220 };
 /** The kinds of protected space the architect picks for each room (src/screens/Rooms.jsx). */
-export const KINDS = { mamad: 'ממ״ד', wet: 'ממ״ד רטוב', mamak: 'ממ״ק', mamam: 'ממ״מ' };
+export const KINDS = { mamad: 'ממ״ד', wet: 'ממ״ד רטוב', mamak: 'ממ״ק', mamak_wet: 'ממ״ק רטוב', mamam: 'ממ״מ', mamam_wet: 'ממ״מ רטוב' };
+const isWet = room => /wet$/.test((room && room.kind) || '');
+/** The kind without its wet room: the numbers for the pipes are the same with one. */
+const baseKind = room => { const k = (room && room.kind) || 'mamad'; return k === 'wet' ? 'mamad' : k.replace('_wet', ''); };
 // ממ״ק and ממ״מ: civil defence regulations 253א–ב, 254 and the guide, 6.1.2 (read 24-12, scratchpad rules-by-room.md).
 // Where the regulations and the guide differ (air in from a door: 45 / 25) the guide is kept and the question is open.
 const SHARED_SPACE = {
@@ -41,9 +45,9 @@ const SHARED_SPACE = {
   ceilingGap: 35, between: 60, preferred: { vent_in: 190, vent_out: 215, cable: 220 },
   perArea: { vent_in: 40, vent_out: 20 }, // one air inlet for every 40 m², one outlet for every 20 m²
 };
-/** The numbers for one room, by its kind. A wet ממ״ד keeps the regular numbers and gets its own extra checks (check). */
+/** The numbers for one room, by its kind. A wet room keeps the numbers of its kind and adds its own checks (kindChecks). */
 export function rulesFor(room) {
-  const kind = room && room.kind;
+  const kind = baseKind(room);
   // ממ״ק: "not less than 45" in Oren's one note on it. ממ״מ: 45 in the maker's section and in most of his notes, 40 in
   // some (kindergartens): the architect can set it for one Omer
   if (kind === 'mamak' || kind === 'mamam') return { ...RULES, ...SHARED_SPACE, omerDrop: 45 };
@@ -59,11 +63,11 @@ const TITLE = {
 // Where each rule comes from. The guide = Home Front Command, architectural design guide for protected spaces,
 // Sept 2024 (the binding version; the licensing system still shows May 2022). Read in the project's Notion knowledge
 // base, section "כללי פיקוד העורף לצנרת ולמעברים". Products = the approved products list, 01.06.2026.
-const GUIDE = 'אוגדן פיקוד העורף 9/2024';
+const GUIDE = 'אוגדן פיקוד העורף 9/2024', WET = 'מפרט חדרים רטובים במרחבים מוגנים 5/2026';
 export const SOURCE = {
   missing: GUIDE + ' · סעיף 6.1 וטבלה 3', wall: GUIDE + ' · פרק 6', height: GUIDE + ' · טבלה 4 · הנחיית אוורור 9/2025',
   corner: GUIDE + ' · טבלה 4 · תקנה 214(א)(5)', opening: GUIDE + ' · טבלה 4 · תקנה 214(א)(3)(ד)', between: GUIDE + ' · טבלה 4, הערות', inout: GUIDE + ' · סעיפים 5.1, 5.2, 6.3 · תקנה 214(א)(3)',
-  wet: 'מפרט חדרים רטובים במרחבים מוגנים 5/2026 · סעיפים 4.2.2, 4.7.2 · איור 3', shared: 'תקנות ההתגוננות האזרחית 253א–ב, 254 · ' + GUIDE + ' · 6.1.2',
+  wet: WET + ' · סעיפים 1.8, 4.2, 4.4, 4.7', shared: 'תקנות ההתגוננות האזרחית 253א–ב, 254 · ' + GUIDE + ' · 6.1.2',
   inner: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', overdoor: GUIDE + ' · טבלה 4 · הנחיית אורנים', leaf: GUIDE + ' · סעיף 6.3',
   sprinkler: GUIDE + ' · סעיף 6.3 · רשימת המוצרים המאושרים 06/2026', product: 'רשימת המוצרים המאושרים 06/2026',
   // not in the guide nor in the specification: the unit stands on the wall's inner face and covers what passes behind it
@@ -374,7 +378,7 @@ export function required({ hvac, sprinkler } = {}) {
 /** What one room needs: with a factory passage for the AC pipes and no Omer, the passage stands in the Omer's place (Oren: one, the other, or both). */
 export const neededIn = (needs, els) => (els.some(e => e.t === 'acpass') && !els.some(e => e.t === 'omer') ? needs.filter(t => t !== 'omer') : needs);
 
-/** What the room's kind adds: how many air pipes a ממ״ק / ממ״מ needs by its area, and what a wet ממ״ד needs that the
+/** What the room's kind adds: how many air pipes a ממ״ק / ממ״מ needs by its area, and what a wet room needs that the
  * drawing cannot show yet (its own vent pipe, the water and drain passages): said, never passed silently. */
 function kindChecks(room, els) {
   const out = [], K = rulesFor(room), count = t => els.filter(e => e.t === t).length;
@@ -382,11 +386,15 @@ function kindChecks(room, els) {
     const need = Math.max(1, Math.ceil(room.area / K.perArea[t]));
     if (count(t) && count(t) < need) out.push({ rule: 'missing', level: -1, text: `${NAME[t]}: ${count(t)} מתוך ${need} הנדרשים (אחד לכל ${K.perArea[t]} מ״ר)` });
   }
-  if (room.kind === 'mamak' && room.area && room.area < 10) out.push({ rule: 'missing', level: 0, text: `ממ״ק של ${room.area.toFixed(1)} מ״ר: נדרשים 10 מ״ר לפחות` });
-  if (room.kind === 'wet') {
-    out.push({ rule: 'wet', level: 0, text: 'נדרש צינור אוורור לחדר הרטוב: עד 8״, מרכז 190–250 ס״מ מהרצפה, 25 ס״מ לפחות מקצה קיר ומהתקרה, גלוי. לא נבדק: יש לסמן אותו בשרטוט' });
-    out.push({ rule: 'wet', level: 0, text: 'צנרת מים וניקוז: רק דרך קיר פנימי, ניצבת לקיר, במילוי הריצוף (מרכז 10 ס״מ מעל הבטון), 40 ס״מ בין מעברים. לא נבדק בשרטוט' });
-    out.push({ rule: 'wet', level: 0, text: 'צינורות הכניסה והשחרור: רק בעיקר המרחב, לא בחדר הרטוב (4.7.2). לא נבדק: עיקר המרחב לא מסומן בשרטוט' });
+  if (baseKind(room) === 'mamak' && room.area && room.area < 10) out.push({ rule: 'missing', level: 0, text: `ממ״ק של ${room.area.toFixed(1)} מ״ר: נדרשים 10 מ״ר לפחות` });
+  if (isWet(room)) {
+    const kind = baseKind(room), wet = (text, at) => out.push({ rule: 'wet', level: 0, text, source: `${WET} · ${at}` });
+    const pipe = 'עד 8״, מרכז 190–250 ס״מ מהרצפה, 25 ס״מ לפחות מקצה קיר ומהתקרה, גלוי';
+    if (kind === 'mamad') wet(`נדרש צינור אוורור לחדר הרטוב: ${pipe}. לא נבדק: יש לסמן אותו בשרטוט`, 'סעיפים 4.4.1–4.4.7');
+    else wet(`צינור אוורור לחדר הרטוב: המפרט מחייב אותו בממ״ד. אם הוא מתוכנן גם כאן: ${pipe}. לא נבדק בשרטוט`, 'סעיפים 4.4.1–4.4.7');
+    wet('צנרת מים וניקוז: בבנייה חדשה רק דרך קיר פנימי, ניצבת לקיר, במילוי הריצוף (מרכז 10 ס״מ מעל הבטון), 40 ס״מ בין מעברים. לא נבדק בשרטוט', 'סעיפים 4.2.2, 4.2.5, 4.2.12 · איור 3');
+    if (kind === 'mamad') wet('צינורות הכניסה והשחרור: רק בעיקר המרחב, לא בחדר הרטוב. לא נבדק: עיקר המרחב לא מסומן בשרטוט', 'סעיף 4.7.2');
+    if (kind === 'mamam') wet('חלון בחדר הרטוב: מותר רק כשיש לפחות חלון אחד נוסף בעיקר המרחב, והוא נספר בשטח הפתחים המותר. לא נבדק: החדר הרטוב לא מסומן בשרטוט', 'סעיף 4.4.10');
   }
   return out;
 }
@@ -416,7 +424,7 @@ export function check(room, els, { needs = required(), ceiling, assumed = ceilin
     && (k !== 'inout' || (on.some(e => e.t === 'vent_in') && on.some(e => e.t === 'vent_out')))
     && (k !== 'low' || (heightKnown && on.some(e => e.t === 'omer')))
     && (k !== 'body' || (on.some(e => e.t === 'omer') && on.some(e => e.t !== 'omer'))));
-  const shared = room.kind === 'mamak' || room.kind === 'mamam', src = rule => (shared && ['height', 'corner', 'between', 'missing'].includes(rule) ? SOURCE.shared : SOURCE[rule]);
+  const shared = baseKind(room) !== 'mamad', src = rule => (shared && ['height', 'corner', 'between', 'missing'].includes(rule) ? SOURCE.shared : SOURCE[rule]);
   const routes = els.filter(e => e.t === 'omer').map(e => gasRoute(room, e, ceiling)).filter(Boolean)
     .map(g => tag({ rule: 'route', level: 1, title: 'מסלול צנרת הגז (הצעה)', text: g.chosen ? g.text : `${g.text}. ${ROUTE_NOTE}`, source: OREN }));
   return [...bad.map(b => tag({ title: TITLE[b.rule], source: src(b.rule), ...b })), ...routes, ...given.map(t => tag({ rule: 'given', level: 1, title: 'רכיב שכבר קיים בתוכנית', text: `${NAME[t]}: סומן כקיים על ידי האדריכל. המיקום והמרחקים שלו לא נבדקו`, source: '' })),

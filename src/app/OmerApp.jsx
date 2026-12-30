@@ -9,7 +9,7 @@ import { dxfFacts, pdfFacts, judge } from './verify.js';
 import { twinsOf, copyTo } from './twins.js';
 import { elevations } from './elev.js';
 import { floorsOf, orderRows, orderXlsx } from './order.js';
-import { check, neededIn, OREN, ACPASS_NOTE, omerLow, lowestCeiling, propose, proposeOmer, unblock, ROUTE_NOTE, ROUTE_LABEL, ROUTES, ROUTES2, DRAINS, DEVICES, RULES, gasRoute, deviceOf, countDevices, rulesFor, omerNames, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productNote, SOURCE, measure, wallGaps, sprinklerPass, passWalls, CABLE_NOTE, toPlan } from './rules.js';
+import { KINDS, check, neededIn, OREN, ACPASS_NOTE, omerLow, lowestCeiling, propose, proposeOmer, unblock, ROUTE_NOTE, ROUTE_LABEL, ROUTES, ROUTES2, DRAINS, DEVICES, RULES, gasRoute, deviceOf, countDevices, rulesFor, omerNames, required, snap, ceilingOf, elementProblems, wallZones, nearest as nearestWall, productNote, SOURCE, measure, wallGaps, sprinklerPass, passWalls, CABLE_NOTE, toPlan } from './rules.js';
 import { WALL_NAME } from './plan.js';
 import { symbol, path } from './symbols.js';
 import { place, placeNumbers, spots, wrap } from './labels.js';
@@ -439,7 +439,7 @@ export default class OmerApp extends React.Component {
   /** The kind of protected space the questionnaire gives this drawing: its floor type, by upload order; or the one kind
    *  all floor types share. 'mamad' when the questionnaire does not say. */
   kindFor(id){
-    const KIND = {'ממ״ד':'mamad', 'ממ״ד רטוב':'wet', 'ממ״ק':'mamak', 'ממ״מ':'mamam'};
+    const KIND = Object.fromEntries(Object.entries(KINDS).map(([k, name]) => [name, k]));
     const sp = flow.spacesByPlan(this.state.q, this.state.f).map(x => KIND[x] || null), i = this.state.uploads.findIndex(u => u.id === id);
     const same = sp.length && sp.every(x => x === sp[0]) ? sp[0] : null;
     return (i >= 0 && sp[i]) || same || 'mamad';
@@ -2166,7 +2166,7 @@ export default class OmerApp extends React.Component {
         [null, 'מה עוד לא נבדק', [
           ['קיר חוץ לפי קו החזית', 'קיר מקביל לחזית במרחק של פחות מ‑3 מ׳ נחשב קיר חוץ. קו החזית אינו נקרא מהשרטוט', 'none', 'מפרט לאישור והתקנת מוצרי מיגון 7/2023, סעיף 5'],
           ['שסתומי שחרור והערת ת״י 4570', 'סימון השסתומים וגודלם אינו חלק מהשרטוט שהמערכת מפיקה', 'none', SOURCE.inner.split(' · ')[0]+', סעיף 6.3'],
-          ['ממ״ד רטוב', 'צינור אוורור לחדר הרטוב, מעברי מים וניקוז, וצינורות רק בעיקר המרחב. מוצג "לא נבדק" בכל ממ״ד רטוב', 'none', SOURCE.wet]]],
+          ['מרחב מוגן עם חדר רטוב', 'בכל סוג מרחב: מעברי מים וניקוז, וצינור האוורור של החדר הרטוב (חובה בממ״ד). בממ״ד: צינורות האוויר רק בעיקר המרחב. בממ״מ: חלון בחדר הרטוב רק בנוסף לחלון בעיקר המרחב. מוצג "לא נבדק" בכל מרחב רטוב', 'none', SOURCE.wet]]],
       ].map(([t, label, rows]) => ({t, color:t && meta(t).color, label, rows:rows.map(([name, text, kind, source]) => ({name, text, kind, source}))})),
       productApproval:'אישורי מוצרי עומר בתוקף עד 27.01.2027 · '+SOURCE.product,
       layerPrefix:{value:S.settings.layerPrefix, bad:!/^[A-Za-z0-9_-]{1,16}$/.test(S.settings.layerPrefix),

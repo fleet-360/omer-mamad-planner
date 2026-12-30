@@ -59,11 +59,14 @@ export function charBlocks(q) {
   return out;
 }
 
-const countLabel = space => (space === 'ממ״ק' ? 'מספר ממ״קים בקומה' : space === 'ממ״מ' ? 'מספר ממ״מים בקומה' : 'מספר דירות בקומה');
+// every kind of protected space may have a wet room (specification for wet rooms 5/2026, 1.8)
+const withWet = spaces => spaces.flatMap(s => [s, s + ' רטוב']);
+const countLabel = space => (space.startsWith('ממ״ק') ? 'מספר ממ״קים בקומה' : space.startsWith('ממ״מ') ? 'מספר ממ״מים בקומה' : 'מספר דירות בקומה');
 
 /** Number of floor types, then per type: floors, shelter type, count per floor, sprinkler. */
 function floorTypes(q, f, p, spaces, perFloorLabel) {
   const n = Math.max(1, Math.min(MAX_TYPES, parseInt(f[p + 'types'], 10) || 1));
+  spaces = withWet(spaces);
   const out = [{ kind: 'fields', items: [num(p + 'types', 'מספר טיפוסי קומות', { ph: '1' })],
     hint: 'קומה טיפוסית = קומות זהות. לכל טיפוס יועלה שרטוט משלו.' }];
   for (let i = 0; i < n; i++) {
@@ -81,7 +84,7 @@ function floorTypes(q, f, p, spaces, perFloorLabel) {
 export function buildBlocks(build, q, f) {
   const p = PREFIX[build], pt = ptype(q);
   const isAdd = pt === 'תוספת ממ״ד', isTama = pt === 'תמ״א 38/1', isRenew = pt.startsWith('התחדשות');
-  if (isTama) return floorTypes(q, f, p, ['ממ״ד', 'ממ״ד רטוב'], 'מספר ממ״דים בקומה');
+  if (isTama) return floorTypes(q, f, p, ['ממ״ד'], 'מספר ממ״דים בקומה');
 
   if (build === 'מגורים' && isAdd) {
     const to = pick(q, p + 'addTo', ['צמוד קרקע פרטי', 'צמוד קרקע שכונה', 'תמ״א 38/1']);
@@ -102,7 +105,7 @@ export function buildBlocks(build, q, f) {
       out.push(yesNo(q, p + 'spr', 'האם יש ספרינקלר?'));
       return out;
     }
-    out.push(...floorTypes(q, f, p, ['ממ״ד', 'ממ״ד רטוב', 'ממ״ק']));
+    out.push(...floorTypes(q, f, p, ['ממ״ד', 'ממ״ק']));
     if (sub === 'מגדלים') {
       out.push(yesNo(q, p + 'tech', 'קומה טכנית', 'כן'));
       if (q[p + 'tech'] !== 'לא') out.push({ kind: 'fields', items: [num(p + 'techN', 'מספר קומות טכניות')] });

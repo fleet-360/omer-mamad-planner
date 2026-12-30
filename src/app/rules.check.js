@@ -215,6 +215,15 @@ console.log('rules ok');
   assert.equal(wet.length, 3);
   assert.ok(wet.every(c => c.level === 0 && /לא נבדק/.test(c.text) && /רטובים/.test(c.source)));
   assert.deepEqual(rulesFor(A).corner, rulesFor({ ...A, kind: 'wet' }).corner);
+  // the other kinds may have a wet room too: their own numbers stay, and only a ממ״ד must have the wet room's vent pipe (4.4.1)
+  for (const kind of ['mamak', 'mamam']) {
+    const room = { ...A, kind: kind + '_wet' }, own = check(room, drawn, only).filter(c => c.rule === 'wet');
+    assert.deepEqual(rulesFor(room), rulesFor({ ...A, kind }));
+    assert.equal(own.length, kind === 'mamam' ? 3 : 2);
+    assert.ok(own.every(c => c.level === 0 && /לא נבדק/.test(c.text)) && !own.some(c => /נדרש צינור/.test(c.text)));
+    assert.equal(own.some(c => /4\.4\.10/.test(c.source)), kind === 'mamam');
+  }
+  assert.ok(!check(K, drawn, only).some(c => c.rule === 'wet'), 'a dry ממ״ק says nothing of a wet room');
 }
 // the unit is always on the right of its pipe, seen from inside, on every wall; short of room it is cut and warned
 {
