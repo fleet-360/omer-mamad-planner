@@ -42,7 +42,7 @@ def clean(rooms):
                 if not isinstance(e, dict):
                     continue
                 body = e.get("body")
-                els.append({"code": str(e.get("code") or "")[:16], "label": str(e.get("label") or e.get("code") or "")[:40], "a": _num(e.get("a"), -50, L + 50), "h": _num(e.get("h") or 0, 0, 1000),
+                els.append({"code": str(e.get("code") or "")[:16], "label": str(e.get("label") or e.get("code") or "")[:40], "a": _num(e.get("a"), -50, L + 50), "h": None if e.get("h") is None else _num(e["h"], 0, 1000),
                             "d": _num(e.get("d") or 11, 1, 60), "pipes": [_num(p, -50, L + 50) for p in (e.get("pipes") or [e.get("a")])[:2]],
                             "cm": e.get("cm") if isinstance(e.get("cm"), (int, float)) else None,
                             "body": [_num(body[0], -200, L + 200), _num(body[1], -200, L + 200)] if isinstance(body, list) and len(body) == 2 else None})
@@ -92,25 +92,29 @@ def shapes(room, x0, y0, x1, y1, txt):
         # the elements: the pipe as a circle to scale, its name and height over it, its distance from the left end under the floor
         rows = []  # the right end of the last label on each row, so that neighbours' labels never overlap
         for j, e in enumerate(w["els"]):
-            if e.get("body"):
+            if e.get("body") and e["h"] is not None:
                 b0, b1 = max(0, e["body"][0]), min(L, e["body"][1])
                 hb = room.get("bodyH", 30) / 2
                 out += [("line", (X(b0), Y(e["h"] - hb)), (X(b1), Y(e["h"] - hb)), "omer"), ("line", (X(b0), Y(e["h"] + hb)), (X(b1), Y(e["h"] + hb)), "omer"),
                         ("line", (X(b0), Y(e["h"] - hb)), (X(b0), Y(e["h"] + hb)), "omer"), ("line", (X(b1), Y(e["h"] - hb)), (X(b1), Y(e["h"] + hb)), "omer")]
                 out.append(("text", "גוף התקן העומר %d×%d" % (round(b1 - b0), round(hb * 2)), (X((b0 + b1) / 2), Y(e["h"] - hb) - txt * 0.9), txt * 0.75, "c", "omer"))
-            for p in e["pipes"]:
+            known = e["h"] is not None  # an unknown height: the axis alone, dashed from floor to ceiling, never a made-up circle
+            if not known:
+                out.append(("line", (X(e["a"]), Y(0)), (X(e["a"]), Y(H)), "dash"))
+            for p in e["pipes"] if known else []:
                 r = max(e["d"] / 2 * k, 0.6)
                 out.append(("circle", (X(p), Y(e["h"])), r, "el"))
                 out += [("line", (X(p) - r * 1.6, Y(e["h"])), (X(p) + r * 1.6, Y(e["h"])), "thin"), ("line", (X(p), Y(e["h"]) - r * 1.6), (X(p), Y(e["h"]) + r * 1.6), "thin")]
-            label = "%s · H=%d" % (e["label"], round(e["h"]))
+            label = "%s · H=%d" % (e["label"], round(e["h"])) if known else "%s · גובה לתיאום" % e["label"]
+            h = e["h"] if known else H
             half = len(label) * txt * 0.8 * 0.3
             row = next((i for i, right in enumerate(rows) if X(e["a"]) - half > right + txt * 0.6), len(rows))
             rows[row:row + 1] = [X(e["a"]) + half]
             # over the ceiling line when the element is close to it, as a leader from the circle
-            ly = max(Y(e["h"]) + max(e["d"] / 2 * k, 0.6) + txt * 1.2, Y(H) + txt * 1.0) + row * txt * 1.15
+            ly = max(Y(h) + max(e["d"] / 2 * k, 0.6) + txt * 1.2, Y(H) + txt * 1.0) + row * txt * 1.15
             out.append(("text", label, (X(e["a"]), ly), txt * 0.8, "c", "el"))
-            if ly - Y(e["h"]) > txt * 1.6:
-                out.append(("line", (X(e["a"]), Y(e["h"]) + max(e["d"] / 2 * k, 0.6)), (X(e["a"]), ly - txt * 0.45), "dim"))
+            if ly - Y(h) > txt * 1.6:
+                out.append(("line", (X(e["a"]), Y(h) + max(e["d"] / 2 * k, 0.6)), (X(e["a"]), ly - txt * 0.45), "dim"))
             # the distance from the left end, on a dimension line under the floor
             dy = Y(0) - txt * (1.6 + 1.5 * (j % 3))
             out += [("line", (X(0), dy), (X(e["a"]), dy), "dim"), ("line", (X(e["a"]), dy - txt * 0.4), (X(e["a"]), Y(0)), "dim"),

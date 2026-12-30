@@ -34,17 +34,6 @@ export default function Billing({ v }) {
           <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-bottom:16px")}>
             <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:18px")}>
               {" "}
-              <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:10px")}>החבילה הנוכחית</div>
-              {" "}
-              <div style={sx("font-size:19px;font-weight:600;margin-bottom:14px")}>{tx(v.billing && v.billing.plan ? v.billing.plan.name : 'עוד לא נבחרה חבילה')}</div>
-              {" "}
-              <button className="hv-5" onClick={v.goPlans} style={sx("height:34px;padding:0 14px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer")}>
-                שינוי חבילה
-              </button>
-              {" "}
-            </div>
-            <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:18px")}>
-              {" "}
               <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:10px")}>ניצול שרטוטים</div>
               {" "}
               <div style={sx("display:flex;align-items:baseline;gap:5px;margin-bottom:10px")}>
@@ -59,7 +48,6 @@ export default function Billing({ v }) {
               {" "}
               <div style={sx("font-size:12.5px;color:#4A4943;line-height:1.55;margin-bottom:14px")}>התשלום מתבצע בעמוד המאובטח של חברת הסליקה. פרטי הכרטיס אינם נשמרים במערכת.</div>
               {" "}
-              <button className="hv-5" onClick={() => v.go('plans')} style={sx("height:34px;padding:0 14px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer;font-family:inherit")}>שינוי מסלול</button>
               {" "}
             </div>
           </div>

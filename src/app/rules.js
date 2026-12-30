@@ -8,7 +8,7 @@
 // The architect's own dimensions on plan B2 are taken from the concrete face, not from the plaster.
 
 export const RULES = {
-  corner: { vent_in: [40, 100], vent_out: [25, 100], cable: [25, Infinity], ac8: [25, Infinity], omer: [25, Infinity] },
+  corner: { vent_in: [40, 100], vent_out: [25, 100], cable: [25, Infinity], ac8: [25, Infinity], omer: [25, Infinity], acpass: [25, Infinity] },
   minHeight: { vent_in: 150, vent_out: 190 },
   ceilingGap: 25,               // centre to the underside of the ceiling
   ventInMaxHeight: 250,         // engineering branch guideline, update 1, Sept 2025
@@ -22,7 +22,7 @@ export const RULES = {
   omerBody: 115,                // pipe to the corner on its right, with the unit in between (his notes: mostly 1.00-1.30 m)
   omerFar: 130,                 // pipe to the corner on its left: 1.15-1.55 m on his plans
   omerJamb: 6,                  // right of the door's left jamb, the unit over the door ("5 cm right of the jamb", seen from inside)
-  sleeve: { vent_in: 11, vent_out: 11, omer: 11, cable: 12, ac8: 20 }, // cm across, from catalog.js dim
+  sleeve: { vent_in: 11, vent_out: 11, omer: 11, cable: 12, ac8: 20, acpass: 11 }, // cm across, from catalog.js dim
   omerDrop: 38,                 // Oren's usual H: 38 cm under the ceiling (88 of his 141 notes with a height; 40 in 46). One Omer's own: el.drop
   omerFoot: 17, omerFloor: 200, // the device ends 17 under its pipe (its section), and stands 200 above the floor at least (an architect's Omer
                                 // detail, "by the consultant's dimensions"): a warning until Oren confirms it
@@ -50,7 +50,7 @@ export function rulesFor(room) {
   return { ...RULES, preferred: PREFERRED_HEIGHT };
 }
 const WALLS = ['N', 'E', 'S', 'W'];
-const NAME = { vent_in: 'צינור כניסת אוויר 4״', vent_out: 'צינור שחרור אוויר 4״', omer: 'התקן עומר', ac8: 'שני צינורות 8״', cable: 'מעבר כבילה', sprinkler: 'מעבר ספרינקלר' };
+const NAME = { vent_in: 'צינור כניסת אוויר 4״', vent_out: 'צינור שחרור אוויר 4״', omer: 'התקן עומר', ac8: 'שני צינורות 8״', cable: 'מעבר כבילה', sprinkler: 'מעבר ספרינקלר', acpass: 'מעבר צנרת מזגן חרושתי' };
 const OPENING = { door: 'מהדלת', window: 'מפתח החלון', pocket: 'מכיס החלון' };
 const TITLE = {
   missing: 'רכיבים נדרשים', wall: 'מיקום על קיר הממ״ד', height: 'גובה הרכיב', corner: 'מרחק מקיר ניצב', opening: 'מרחק מדלת ומחלון',
@@ -152,23 +152,28 @@ export const ceilingParts = (c, room) => {
   return room && room.ceiling ? { cm: room.ceiling, low: p.low < room.ceiling ? p.low : null, out: p.out < room.ceiling ? p.out : null } : p;
 };
 
-/** drop = this Omer's own height under the ceiling, when the architect set one. */
+/** Elements whose height no source gives: written as "to be agreed", and what depends on it is only a warning. */
+export const OPEN_HEIGHT = 'גובה: לתיאום';
+export const heightOpen = t => t === 'acpass';
+
+/** null = not known (heightOpen). drop = this Omer's own height under the ceiling, when the architect set one. */
 export function heightOf(t, ceiling, room, drop) {
   const { cm, low } = ceilingParts(ceiling, room), K = rulesFor(room);
+  if (heightOpen(t)) return null;
   if (t === 'omer') return (low || cm) - (drop || K.omerDrop);
   return Math.min(K.preferred[t] ?? Infinity, cm - K.ceilingGap);
 }
 /**
  * What the drawing says about one placed element: its height, and its distance along the concrete face from the
  * nearest corner where a wall stands. el = {t, x, y} in plan coordinates.
- * -> {h, below?, cm?, ref?, at?, inside?}: h = centre above the finished floor; below = under the ceiling (Omer only,
+ * -> {h?, below?, cm?, ref?, at?, inside?}: h = centre above the finished floor; below = under the ceiling (Omer only,
  * as Oren writes it); ref = the corner and at = the element on the wall, in plan coordinates; inside = a unit step into
  * the room (y down). No distance when the element is not on a wall; nothing at all for the sprinkler.
  */
 export function measure(room, el, ceiling = DEFAULT_CEILING) {
   if (el.t === 'sprinkler') return {};
   const { cm, low } = ceilingParts(ceiling, room), h = heightOf(el.t, ceiling, room, el.drop);
-  const out = { h: r(h), ...(el.t === 'omer' ? { below: r((low || cm) - h), ...(low ? { lowered: true } : {}) } : {}) };
+  const out = { ...(h == null ? {} : { h: r(h) }), ...(el.t === 'omer' ? { below: r((low || cm) - h), ...(low ? { lowered: true } : {}) } : {}) };
   const n = nearest(room, el.x, el.y);
   if (n.off > RULES.onWall) return out;
   const p = partAt(room, n.wall, n.s), ends = [[p.real[0], p.a], [p.real[1], p.b]].filter(e => e[0]).map(e => e[1]);
@@ -209,6 +214,9 @@ const sprinklerOut = (room, e) => { const w = nearest(room, e.x, e.y), p = sprin
 
 /** For whoever pulls the cables, from the Home Front Command's installation specification. */
 export const CABLE_NOTE = ['הכבלים ניצבים לפתח, 25 ס״מ לפחות לפני המעבר ואחריו', 'עד 14 כבלים במעבר של 4״', 'מקור: מפרט ההתקנה של פיקוד העורף, סעיפים 8.2.3, 10.3.5'];
+
+/** For the factory AC passage: the plans that show it, and the installation specification. */
+export const ACPASS_NOTE = ['צינור 4״ עם אטם מודולרי חרושתי מאושר פיקוד העורף, למיזוג מפוצל', 'מעבר קבוע, יצוק בקיר: 12 בר לפחות בקיר פנימי, 20 בר בקיר חוץ', OPEN_HEIGHT];
 
 const pipes = el => (el.t === 'ac8' ? [el.s - RULES.between8 / 2, el.s + RULES.between8 / 2] : [el.s]);
 /** Which way `s` runs when going right along a wall, seen from inside the room and facing it. */
@@ -301,7 +309,7 @@ export const lowestCeiling = (room, drop) => RULES.omerFloor + RULES.omerFoot + 
 
 /** Everything wrong with one placed element: [{rule, level: -1 blocks | 0 warns, text}]. */
 function problems(room, el, others, ceiling) {
-  const out = [], part = partAt(room, el.wall, el.s), w = room.walls[el.wall], h = heightOf(el.t, ceiling, room, el.drop), name = NAME[el.t], K = rulesFor(room);
+  const out = [], part = partAt(room, el.wall, el.s), w = room.walls[el.wall], h = heightOf(el.t, ceiling, room, el.drop), name = NAME[el.t], K = rulesFor(room), open = h == null, later = open ? '. הגובה טרם נקבע' : '';
   const add = (rule, level, text) => out.push({ rule, level, text });
 
   if (w.slant || (part.deep && room.notch.cut)) add('corner', 0, `${name}: על קיר אלכסוני, המרחקים לא נבדקו`);
@@ -319,23 +327,25 @@ function problems(room, el, others, ceiling) {
     const beside = Math.min(...pipes(el).map(s => Math.max(o.from - s, s - o.to)));
     if (beside < 0 && o.type === 'door' && el.t.startsWith('vent')) add('overdoor', -1, `${name}: אין להציב מעל הדלת`);
     // Omer: Oren marks it above the door or at its edge on 8 of 20 plans, the guide asks for 25 cm. Open question: warn only
-    else if (beside < need - 0.5 && h < (o.top ?? 200) + need) add('opening', el.t === 'omer' && o.type === 'door' ? 0 : -1, `${name}: ${r(Math.max(0, beside))} ס״מ ${OPENING[o.type]}, נדרש לפחות ${need}`);
+    else if (beside < need - 0.5 && (open || h < (o.top ?? 200) + need)) add('opening', open || (el.t === 'omer' && o.type === 'door') ? 0 : -1, `${name}: ${r(Math.max(0, beside))} ס״מ ${OPENING[o.type]}, נדרש לפחות ${need}${later}`);
   }
   if (el.t === 'omer') { // the unit needs its length to the right of the pipe: from its size, not from a regulation
     const [lo, hi] = omerBody(room, el);
     const right = RIGHT[el.wall] > 0 ? hi - el.s : el.s - lo;
     if (right < K.omerUnit - 0.5) add('body', 0, `${name}: מימין לצינור נשארו ${r(right)} ס״מ עד סוף הקיר, והמזגן תופס כ‑${K.omerUnit}`);
   }
-  if (w.leaf && h < 200 && el.s >= w.leaf[0] && el.s <= w.leaf[1]) add('leaf', 0, `${name}: הדלת הפתוחה מכסה את הרכיב`);
+  if (w.leaf && !open && h < 200 && el.s >= w.leaf[0] && el.s <= w.leaf[1]) add('leaf', 0, `${name}: הדלת הפתוחה מכסה את הרכיב`);
 
   for (const o of others) {
     if (o.wall !== el.wall) continue;
-    const dh = Math.hypot(h - heightOf(o.t, ceiling, room, o.drop), part.deep - partAt(room, o.wall, o.s).deep);
+    const ho = heightOf(o.t, ceiling, room, o.drop), either = open || ho == null; // one height unknown: measured along the wall alone, and only a warning
+    const dh = Math.hypot(either ? 0 : h - ho, part.deep - partAt(room, o.wall, o.s).deep);
     const d = Math.min(...pipes(el).flatMap(a => pipes(o).map(b => Math.hypot(a - b, dh))));
-    if (d < K.between - 0.5) add('between', -1, `${name}: ${r(d)} ס״מ מ${/^\d/.test(NAME[o.t]) ? '-' : ''}${NAME[o.t]}, נדרש לפחות ${K.between}`);
+    if (d < K.between - 0.5) add('between', either ? 0 : -1, `${name}: ${r(d)} ס״מ מ${/^\d/.test(NAME[o.t]) ? '-' : ''}${NAME[o.t]}, נדרש לפחות ${K.between}${either ? '. הגובה טרם נקבע' : ''}`);
     // a sleeve behind the Omer unit: the unit covers its opening in the room (whichever of the two is checked)
     const [om, sl] = el.t === 'omer' ? [el, o] : o.t === 'omer' ? [o, el] : [];
-    if (om && sl.t !== 'omer' && behindUnit(room, om, sl) && !underUnit(room, om, sl, ceiling))
+    if (om && either && behindUnit(room, om, sl)) add('body', 0, `${NAME[sl.t]}: מאחורי גוף התקן העומר לאורך הקיר. יש לוודא שהגובה שייקבע מתחת ליחידה`);
+    else if (om && sl.t !== 'omer' && behindUnit(room, om, sl) && !underUnit(room, om, sl, ceiling))
       add('body', -1, `${NAME[sl.t]}: עובר מאחורי גוף התקן העומר, שתופס כ‑${RULES.omerUnit + RULES.omerBefore} ס״מ לאורך הקיר, מימין לצינור העומר, ואינו נמוך מספיק כדי לעבור מתחתיו`);
   }
   if (pipes(el).some(s => isExt(room, el.wall, s))) {
@@ -362,6 +372,9 @@ export function required({ hvac, sprinkler } = {}) {
   return ['vent_in', 'vent_out', 'cable', ...ac, ...(sprinkler ? ['sprinkler'] : [])];
 }
 
+/** What one room needs: with a factory passage for the AC pipes and no Omer, the passage stands in the Omer's place (Oren: one, the other, or both). */
+export const neededIn = (needs, els) => (els.some(e => e.t === 'acpass') && !els.some(e => e.t === 'omer') ? needs.filter(t => t !== 'omer') : needs);
+
 /** What the room's kind adds: how many air pipes a ממ״ק / ממ״מ needs by its area, and what a wet ממ״ד needs that the
  * drawing cannot show yet (its own vent pipe, the water and drain passages): said, never passed silently. */
 function kindChecks(room, els) {
@@ -381,6 +394,7 @@ function kindChecks(room, els) {
 
 /** Check one ממ״ד. els = [{t, x, y}] in plan coordinates. -> [{rule, level: 1 | 0 | -1, title, text}] */
 export function check(room, els, { needs = required(), ceiling, assumed = ceiling == null } = {}) {
+  needs = neededIn(needs, els);
   const bad = [], on = [], given = (room.has || []).filter(t => needs.includes(t) && !els.some(e => e.t === t));
   for (const t of needs) if (!els.some(e => e.t === t) && !given.includes(t)) bad.push({ rule: 'missing', level: -1, text: `חסר: ${NAME[t]}` });
   for (const e of els) {
@@ -393,6 +407,7 @@ export function check(room, els, { needs = required(), ceiling, assumed = ceilin
     if (n.off > RULES.onWall) bad.push({ rule: 'wall', level: -1, text: `${NAME[e.t]}: לא על קיר` });
     else on.push({ t: e.t, wall: n.wall, s: n.s, drop: e.drop });
   }
+  if (els.some(e => heightOpen(e.t))) bad.push({ rule: 'acpass', level: 0, title: NAME.acpass, source: '', text: 'גובה המעבר טרם נקבע. יש לתאם אותו לפני ההגשה ולוודא מרחקים מהתקרה ומהרכיבים הסמוכים.' });
   on.forEach((e, i) => bad.push(...problems(room, e, on.slice(0, i), ceiling)));
   const heightKnown = !assumed || room.ceiling || ceilingParts(ceiling, room).low; // a height nobody typed: the app asks for it, and says there what the Omer needs
   if (heightKnown) bad.push(...els.filter(e => e.t === 'omer').map(e => omerLow(room, e, ceiling)).filter(Boolean));
@@ -510,6 +525,7 @@ export function propose(room, { fixed = [], needs = required(), ceiling = DEFAUL
     single('vent_out', c => c.warns * 5000);
   }
   single('cable', fromDoor);
+  single('acpass', fromDoor); // never needed by itself: only when the architect asks for its place (autoSel)
   return { placed, blocked };
 }
 

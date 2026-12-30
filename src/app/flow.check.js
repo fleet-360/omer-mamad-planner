@@ -65,6 +65,8 @@ assert.deepEqual(flow.summarize(flow.introBlocks(), { uFirst: 'דנה' })[4], ['
   // the kind of protected space for each plan to upload, as plansNeeded counts them
   assert.deepEqual(flow.spacesByPlan({}, {}), ['ממ״ד']);
   assert.deepEqual(flow.spacesByPlan({ ressub: 'בנייה רוויה', rest0space: 'ממ״ד רטוב', rest1space: 'ממ״ק' }, { restypes: '2' }), ['ממ״ד רטוב', 'ממ״ק']);
+  assert.deepEqual(flow.sprinklersByPlan({}, {}), ['לא']); // not answered = no
+  assert.deepEqual(flow.sprinklersByPlan({ ressub: 'בנייה רוויה', rest1spr: 'כן' }, { restypes: '2' }), ['לא', 'כן']);
   assert.equal(flow.spacesByPlan({ ressub: 'בנייה רוויה' }, { restypes: '3' }).length, flow.plansNeeded({ ressub: 'בנייה רוויה' }, { restypes: '3' }));
 }
 console.log('flow: ok');

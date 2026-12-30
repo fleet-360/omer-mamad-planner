@@ -64,6 +64,30 @@ function Todo({ c }) {
   );
 }
 
+/** The AC method and the indoor unit, for the whole plan: they decide whether an Omer is needed at all. */
+function Hvac({ c }) {
+  const box = "height:32px;width:100%;border:1px solid #DEDCD5;background:#fff;padding:0 6px;font-size:12.5px;font-family:inherit";
+  return (
+    <div data-hvac-line>
+      <div style={sx(LINE)}><b style={sx("font-weight:600")}>מיזוג</b><span data-hvac-now style={sx("flex:1")}>{tx(c.now)}</span><button data-hvac-edit aria-expanded={c.open} onClick={c.toggle} style={sx(LINK)}>{c.open ? 'סגירה' : 'שינוי'}</button></div>
+      <div data-hvac-needs style={sx("font-size:11.5px;line-height:1.45;color:#6B6A63")}>{tx(c.needs)}</div>
+      {c.open ? (
+        <div style={sx("margin-top:8px;display:grid;grid-template-columns:auto 1fr;gap:7px 10px;align-items:center;font-size:12.5px")}>
+          <label htmlFor="hvac-method">שיטה</label>
+          <select id="hvac-method" data-hvac-method value={c.method} onChange={(e) => c.set({ hvac: e.target.value })} style={sx(box)}>{c.methods.map((m) => <option key={m}>{m}</option>)}</select>
+          {c.unit ? (
+            <>
+              <label htmlFor="hvac-unit">יחידה בממ״ד</label>
+              <select id="hvac-unit" data-hvac-unit value={c.unit} onChange={(e) => c.set({ unit: e.target.value })} style={sx(box)}>{['קירית', 'תקרתית'].map((m) => <option key={m}>{m}</option>)}</select>
+            </>
+          ) : null}
+          <span style={sx("grid-column:1/-1;font-size:11.5px;color:#6B6A63")}>חל על כל הממ״דים בתוכנית</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function RoomReview({ r }) {
   const now = r.omer && r.omer.now.find((o) => o.on);
   return (
@@ -91,6 +115,11 @@ export default function RoomReview({ r }) {
       </div>
 
       <div style={sx("flex:1;padding:12px 14px;display:flex;flex-direction:column;gap:12px")}>
+        {r.hvac ? <Hvac c={r.hvac} /> : null}
+        {r.sprinkler ? (
+          <div data-spr-line style={sx(LINE)}><b style={sx("font-weight:600")}>ספרינקלר</b><span data-spr-now style={sx("flex:1")}>{r.sprinkler.on ? 'יש' : 'אין'} <span style={sx("color:#6B6A63")}>· {r.sprinkler.by}</span></span>
+            <button data-spr-set onClick={() => r.sprinkler.set(!r.sprinkler.on)} style={sx(LINK)}>{r.sprinkler.on ? 'הסרה' : 'הוספה'}</button></div>
+        ) : null}
         {r.todo && r.todo.block ? <Todo c={r.todo} /> : null}
         {r.alerts.length ? <div style={sx("display:flex;flex-direction:column;gap:7px")}>{r.alerts.map((c) => <Alert key={c.title + c.text} c={c}>{c.ceiling ? <Ceiling key={r.key} c={c.ceiling} /> : null}</Alert>)}</div> : null}
         {r.todo && !r.todo.block ? <Todo c={r.todo} /> : null}

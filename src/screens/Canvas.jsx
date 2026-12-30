@@ -396,7 +396,7 @@ export default function Canvas({ v }) {
               </button>
               <div style={sx("width:32px;height:1px;background:#EDEBE4;margin:2px 0")} />
               {(v.palette || []).map((p, i) => (
-                <div key={i} data-pal-icon onPointerDown={p.down} title={p.name + ' · ' + p.code + ' · גרור לשרטוט'}
+                <div key={i} data-pal-icon onPointerDown={p.down} title={p.name + (p.optional ? ' (לא חובה)' : '') + ' · ' + p.code + ' · גרור לשרטוט'}
                   style={sx("width:40px;height:40px;border:1px solid #E5E3DC;background:#fff;cursor:grab;display:flex;align-items:center;justify-content:center;position:relative;touch-action:none")}>
                   <ElementIcon t={p.t} color={p.color} size={24} />
                   {p.count ? <span style={sx("position:absolute;bottom:1px;left:2px;font-size:9px;font-family:'IBM Plex Mono',monospace;color:#8C8A82")}>{p.count}</span> : null}
@@ -435,7 +435,7 @@ export default function Canvas({ v }) {
                         {" "}
                         <div style={sx("flex:1;min-width:0")}>
                           {" "}
-                          <div style={sx("font-size:12.5px;font-weight:500;line-height:1.35")}>{tx(p.name)}</div>
+                          <div style={sx("font-size:12.5px;font-weight:500;line-height:1.35")}>{tx(p.name)}{p.optional ? <span data-optional style={sx("margin-inline-start:6px;padding:1px 6px;background:#F4F2ED;color:#6B6A63;font-size:10.5px;font-weight:500;white-space:nowrap")}>לא חובה</span> : null}</div>
                           {" "}
                           <div style={sx("font-family:'IBM Plex Mono',monospace;font-size:10px;color:#8C8A82")}>{tx(p.code)}<span style={sx("font-family:Rubik,sans-serif;color:#4C6EF5;margin-inline-start:8px")}>גרור לשרטוט</span></div>
                           {" "}
@@ -465,7 +465,7 @@ export default function Canvas({ v }) {
                         <>
                           {" "}
                           <div style={sx("position:absolute;left:100%;margin-left:8px;top:50%;transform:translateY(-50%);background:#1A1A17;color:#fff;padding:5px 9px;font-size:11.5px;white-space:nowrap;z-index:30")}>
-                            {tx(p.name)}
+                            {tx(p.name + (p.optional ? ' · לא חובה' : ''))}
                           </div>
                           {" "}
                         </>

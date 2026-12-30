@@ -1,5 +1,5 @@
 // What stands on the drawing screen for one uploaded plan, as the browser sends it. Only known fields and sane values are kept.
-const TYPES = ['vent_in', 'vent_out', 'omer', 'ac8', 'sprinkler', 'cable'];
+const TYPES = ['vent_in', 'vent_out', 'omer', 'ac8', 'sprinkler', 'cable', 'acpass'];
 const STATES = ['idle', 'pending', 'approved', 'rejected'];
 const text = (v) => String(v ?? '').slice(0, 200);
 const num = (v, lo, hi) => {

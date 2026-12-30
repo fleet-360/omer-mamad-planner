@@ -7,7 +7,9 @@ export const CAT = [
   {t:'omer', num:'3', short:'OMER', name:'התקן עומר מקורי', code:'OM-UNIT', color:'#2D94CF', shape:'rect', dim:'90/20 · Ø110', specs:['יחידה לשילוב מזגן בממ״ד, כ‑90 ס״מ לאורך הקיר','ציר הצינור 38 ס״מ מתחתית התקרה או ההנמכה, כמו בתוכניות אורנים','ציר הצינור 25 ס״מ לפחות מקיר ניצב','קיר פנימי; על קיר חוץ רק דגם SA-3']},
   {t:'ac8', num:'4', short:'AC-8×2', name:'2 צינורות 8״', code:'OM-AC8-D', color:'#6741D9', shape:'round', dim:'2×Ø200', specs:['שני שרוולי 8״, נדרשים במיזוג מיני מרכזי','מעל משקוף הדלת','60 ס״מ בין מרכזי הצינורות','25 ס״מ לפחות מתחתית התקרה למרכז']},
   {t:'sprinkler', num:'5', short:'SPR', name:'מעבר ספרינקלר', code:'OM-SPR', color:'#C2255C', shape:'round', dim:'Ø32', specs:['מעבר לצינור כיבוי','נדרש רק כשסומן בשאלון','המיקום בתוכנית להמחשה; נקבע עם יועץ הבטיחות']},
-  {t:'cable', num:'6', short:'CBL', name:'מעבר כבילה חרושתי', code:'OM-CBL', color:'#E8590C', shape:'rect', dim:'120/120', specs:['מעבר כבילה לחשמל ותקשורת','מרכז 220 ס״מ מהריצוף, 25 ס״מ לפחות מתחתית התקרה','על קיר פנימי','25 ס״מ לפחות מקיר ניצב, 40 ס״מ מרכיב אחר']}
+  {t:'cable', num:'6', short:'CBL', name:'מעבר כבילה חרושתי', code:'OM-CBL', color:'#E8590C', shape:'rect', dim:'120/120', specs:['מעבר כבילה לחשמל ותקשורת','מרכז 220 ס״מ מהריצוף, 25 ס״מ לפחות מתחתית התקרה','על קיר פנימי','25 ס״מ לפחות מקיר ניצב, 40 ס״מ מרכיב אחר']},
+  // optional: never placed by the automatic plan. No source read so far gives its height, so none is written
+  {t:'acpass', num:'7', short:'AC-4', name:'מעבר צנרת מזגן חרושתי', code:'OM-AC4', color:'#0C5A8A', shape:'round', dim:'Ø110', optional:true, specs:['לא חובה: במקום התקן עומר או בנוסף אליו','חרושתי = מיוצר במפעל ומגיע מוכן ליציקה בקיר, ולא קידוח או שרוול שמכינים באתר','צינור 4״ עם אטם מודולרי חרושתי, למיזוג מפוצל','גובה: לתיאום','25 ס״מ לפחות מקיר ניצב, 40 ס״מ מרכיב אחר']}
 ];
 // Two mirrored ממ״דים, typed by hand: the self-checks hold the rules against them. Not on any screen.
 // Units of the first 1000×640 sample picture, PDF rect (450,1390)-(1950,2350) at 1:50: 1 unit = 1.5 PDF pt ≈ 2.65 cm.
@@ -28,17 +30,6 @@ export const MARKS = [
   {t:'omer', apt:'A', x:791.9, y:226},{t:'omer', apt:'B', x:191.3, y:226},
   {t:'sprinkler', apt:'A', x:863, y:205},{t:'sprinkler', apt:'B', x:120, y:205}
 ];
-export const STEP_OF = { vent_in:3, vent_out:3, omer:4, ac8:4, sprinkler:5, cable:5 };
+export const STEP_OF = { vent_in:3, vent_out:3, omer:4, ac8:4, sprinkler:5, cable:5, acpass:4 };
 export const STEPS = ['קריאת שכבות השרטוט','זיהוי גרעיני ממ״ד','מיקום צינורות אוורור 4״','התקן עומר ומעברי מיזוג 8״','ספרינקלר ומעבר כבילה','בדיקת תקן והנחיות פיקוד העורף'];
 export const meta = t => CAT.find(c => c.t === t);
-// Oren Skurnik's markup signs, read from the PDF annotations on the plans Oranim sent (Oct 2026):
-// 10 of the 12 plans carry his marks. Colors are his, so they stay fixed in every theme.
-export const OREN_SIGNS = [
-  {k:'unit', name:'מיקום התקן עומר', colors:['#E52237','#38E6FF'], plans:9, draw:'מלבן מלא על הקיר, במקום ההתקן', specs:['בתוכניות 2026: מסגרת סגולה על מילוי כחול','מסגרת כחולה: הצבה מעל הדלת']},
-  {k:'axis', name:'ציר צינור עומר', colors:['#E52237'], plans:10, draw:'קו אדום שחוצה את הקיר במרכז הצינור', specs:['ממנו נמדד המרחק לפינה']},
-  {k:'arrow', name:'חץ הפניה', colors:['#E52237'], plans:9, draw:'חץ אדום אל ציר הצינור'},
-  {k:'note', name:'הנחיית ביצוע', colors:['#E52237'], plans:10, draw:'תיבת טקסט אדום ליד הממ״ד', specs:['מיקום: מרחק מפינת קיר ניצב, חלון או דלת, או מול מרכז קיר בלוק ניצב','H = מינוס 38 ס״מ מתחתית התקרה למרכז הצינור (לפעמים 40 או 50)','הולכת צנרת גז: בחריצת קיר בלוק, אל הנמכת תקרה או בסינר גבס']},
-  {k:'vent', name:'צינור 4״ שחרור אוויר', colors:['#BF38C4','#9642FC'], plans:1, draw:'קו סגול שחוצה את הקיר', specs:['ציר בגובה 1.90 מ׳ לפחות מהריצוף']},
-  {k:'cable', name:'מעבר כבילה', colors:['#058A1C'], plans:1, draw:'קו ירוק שחוצה את הקיר, עם הגובה', specs:['לדוגמה H = 2.25, או מינוס 25 ס״מ במקום מיזוג']},
-  {k:'same', name:'זהה לממ״ד', colors:['#058A1C'], plans:1, draw:'חץ ירוק אל ממ״ד שמסומן כמו הממ״ד הסמוך'}
-];

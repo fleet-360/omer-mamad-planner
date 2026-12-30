@@ -607,3 +607,14 @@ def test_labels_and_dimensions_keep_clear_of_one_another():
     assert not any(dxf._over(a, b) for i, a in enumerate(boxes) for b in boxes[i + 1:])
     lines = [round(d.dxf.defpoint.y) for d in doc.modelspace().query("DIMENSION")]
     assert len(set(lines)) == len(lines)
+
+
+def test_elevation_without_a_height():
+    """The factory AC passage has no agreed height: its axis is dashed over the whole wall, with no circle and no number."""
+    import elev
+    els = [{"code": "OM-AC4", "label": "מעבר מזגן 4״", "a": 125, "d": 11, "pipes": [125]}, {"code": "OM-CBL", "label": "מעבר כבילה", "a": 215, "h": 220, "d": 12, "pipes": [215]}]
+    room = elev.clean([{"room": "ממ״ד 1", "ceiling": 250, "walls": [{"name": "קיר עליון", "len": 315, "openings": [], "els": els}]}])[0]
+    shapes = elev.shapes(room, 0, 0, 280, 270, 3.0)[1]
+    assert len([s for s in shapes if s[0] == "circle"]) == 1
+    texts = [s[1] for s in shapes if s[0] == "text"]
+    assert "מעבר מזגן 4״ · גובה לתיאום" in texts and "מעבר כבילה · H=220" in texts

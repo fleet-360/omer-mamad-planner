@@ -205,7 +205,7 @@ def _style(doc):
 def _height(e):
     """'H=212 (-38)': the centre above the finished floor, and under the ceiling when given (Omer). '' without a height."""
     if e.get("h") is None:
-        return ""
+        return "גובה: לתיאום" if e.get("hOpen") else ""
     text = "H=%d" % round(_num(e["h"], 0, 1000))
     return text + (" (-%d)" % round(_num(e["below"], 0, 1000)) if e.get("below") is not None else "")
 

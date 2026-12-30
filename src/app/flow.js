@@ -178,7 +178,7 @@ export const supBlocks = () => [
 
 /** Landing step "כניסה למערכת" (Oren, 2026-12-16 and 2026-12-22): what the system does, the architects' office, its contact person. */
 export const INTRO_TEXT = [
-  'מערכת אוטומטית לתכנון ממ״ד ומפרטיו, המותאמת לשילוב התקן עומר ושאר הרכיבים (צינורות אוורור, מעברי כבילה, ספרינקלר וכד׳).',
+  'מערכת אוטומטית לתכנון ממ״ד ומפרטיו, המותאמת לשילוב התקן עומר (עומר מקורי) ושאר הרכיבים (צינורות אוורור, מעברי כבילה, מעבר צנרת מזגן חרושתי, ספרינקלר וכד׳).',
   'יש להעלות תוכנית מבנה וממ״ד ללא רכיבי ממ״ד. המערכת בודקת את תוכנית המבנה / הקומה ומשלבת את כלל רכיבי הממ״ד בהתאם להנחיות פיקוד העורף, כולל התקן עומר במקרה של מזגנים עיליים או תקרתיים בממ״ד.',
   'יש למלא שאלון טכני קצר, שלאחריו המערכת תפיק קובץ הגשה מדויק.',
   'זמן ודיוק שווים כסף: המערכת חוסכת זמן עבודה יקר ומונעת טעויות תכנון והגשות מחודשות.',
@@ -205,12 +205,15 @@ export function plansNeeded(q, f) {
 }
 
 /** The protected space the questionnaire gives each plan, in upload order (as plansNeeded counts them); null when not asked. */
-export function spacesByPlan(q, f) {
+export const spacesByPlan = (q, f) => byPlan(q, f, /space$/);
+/** Whether the questionnaire says there is a sprinkler ('כן' / 'לא'), in the same order. */
+export const sprinklersByPlan = (q, f) => byPlan(q, f, /spr$/);
+function byPlan(q, f, key) {
   const out = [];
   for (const b of builds(q)) {
-    const blocks = buildBlocks(b, q, f), groups = blocks.filter(x => x.kind === 'group'), space = list => (list.find(x => x.kind === 'choice' && /space$/.test(x.key)) || {}).value || null;
-    if (groups.length) for (const g of groups) out.push(space(g.blocks));
-    else for (let i = Math.max(1, parseInt(f[PREFIX[b] + 'houseTypes'], 10) || 1); i > 0; i--) out.push(space(blocks)); // one kind for every house type
+    const blocks = buildBlocks(b, q, f), groups = blocks.filter(x => x.kind === 'group'), answer = list => (list.find(x => x.kind === 'choice' && key.test(x.key)) || {}).value || null;
+    if (groups.length) for (const g of groups) out.push(answer(g.blocks));
+    else for (let i = Math.max(1, parseInt(f[PREFIX[b] + 'houseTypes'], 10) || 1); i > 0; i--) out.push(answer(blocks)); // one answer for every house type
   }
   return out;
 }

@@ -39,6 +39,7 @@ assert.ok(Math.abs(demo.x - SAMPLE.rooms[2].x) < 1 && demo.h === 220);
 const plan = { rooms: [{ id: 'r1', status: 'ok' }, { id: 'r2', status: 'no' }] }, el = { t: 'omer', apt: 'r1', x: 1, y: 2 };
 assert.deepEqual(cleanPlacement({ placed: [{ ...el, evil: 1 }], apt: { r1: 'approved', r9: 'approved' }, result: true }, plan), { placed: [el], apt: { r1: 'approved' }, blocked: { r1: [] }, result: true, ceil: {}, has: {}, inner: { r1: [] } });
 assert.deepEqual((({ ceil, has }) => [ceil, has])(cleanPlacement({ placed: [el], ceil: { r1: 300, r9: 300 }, has: { r1: ['cable', 'cable'] } }, plan)), [{ r1: 300 }, { r1: ['cable'] }]);
+assert.equal(cleanPlacement({ placed: [{ ...el, t: 'acpass' }] }, plan).placed[0].t, 'acpass'); // the optional AC passage is saved too
 for (const bad of [{ ceil: { r1: 90 } }, { has: { r1: ['x'] } }]) assert.equal(cleanPlacement({ placed: [el], ...bad }, plan), null);
 assert.deepEqual(cleanPlacement({ placed: [el], inner: { r1: [{ wall: 'W', a: 0, b: 67, evil: 1 }] } }, plan).inner, { r1: [{ wall: 'W', a: 0, b: 67 }] });
 assert.equal(cleanPlacement({ placed: [el], inner: { r1: [{ wall: 'X', a: 0, b: 67 }] } }, plan), null);

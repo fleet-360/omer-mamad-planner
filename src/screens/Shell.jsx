@@ -7,8 +7,7 @@ import { THEMES, getTheme, setTheme, onDark } from '../app/theme.js';
 
 const GROUPS = [
   ['עבודה', [['projects', 'פרויקטים'], ['canvas', 'תכנון ובדיקה'], ['export', 'נספח ממ״ד להגשה']]],
-  ['קטלוג', [['library', 'ספריית אלמנטים']]],
-  ['חשבון', [['billing', 'חיוב'], ['settings', 'הגדרות תקן']]],
+  ['חשבון', [['billing', 'חיוב'], ['settings', 'תקן ובדיקות']]],
 ];
 const LABEL = Object.fromEntries(GROUPS.flatMap(([, items]) => items));
 const IN_PROJECT = ['canvas', 'export'];
@@ -48,7 +47,7 @@ function Flow({ flow }) {
     </>
   );
 }
-export const PREAUTH = ['login', 'signup', 'plans'];
+export const PREAUTH = ['login', 'signup'];
 
 const ITEM = "display:flex;align-items:center;width:100%;min-height:38px;padding:0 12px;border:0;font-size:13.5px;cursor:pointer;font-family:inherit;text-align:start;";
 const ITEM_ON = ITEM + "background:#4C6EF5;color:#fff;font-weight:500";
@@ -161,7 +160,7 @@ export function DemoDock({ v }) {
           <div style={sx(row + ";flex-wrap:wrap")}>
             <span>מסכים לפני כניסה</span>
             <div style={sx("display:flex;gap:6px")}>
-              {PREAUTH.map((k) => <button key={k} onClick={() => v.go(k)} style={sx("border:0;background:none;padding:0;color:#4C6EF5;font-size:12px;cursor:pointer;font-family:inherit")}>{k === 'login' ? 'התחברות' : k === 'signup' ? 'הרשמה' : 'חבילות'}</button>)}
+              {PREAUTH.map((k) => <button key={k} onClick={() => v.go(k)} style={sx("border:0;background:none;padding:0;color:#4C6EF5;font-size:12px;cursor:pointer;font-family:inherit")}>{k === 'login' ? 'התחברות' : 'הרשמה'}</button>)}
             </div>
           </div>
         </div>

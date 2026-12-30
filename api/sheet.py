@@ -300,7 +300,7 @@ def _revs(sheet):
 def _title(page, sheet, rect, what, scale=None, n=None, of=None):
     p = sheet.get("project") or {}
     rows = [("פרויקט", p.get("name")), ("כתובת", p.get("address")), ("משרד אדריכלים", p.get("office")), ("יזם", p.get("developer")),
-            ("שרטוט", sheet.get("file")), ("תוכן הגיליון", what), ("קנה מידה", f"1:{scale}" if scale else "—"),
+            ("שרטוט", sheet.get("file")), *([("מיזוג", sheet["hvac"])] if sheet.get("hvac") else []), ("תוכן הגיליון", what), ("קנה מידה", f"1:{scale}" if scale else "—"),
             ("תאריך", sheet.get("date")), ("גרסה", ("R" + str(sheet.get("rev"))) if str(sheet.get("rev") or "").isdigit() else sheet.get("rev")), ("גיליון", f"{n} מתוך {of}" if n else "—")]
     body = "<table>" + "".join(f"<tr><th>{_esc(a)}</th><td>{_esc(b) if b not in (None, '') else '—'}</td></tr>" for a, b in rows) + "</table>"
     body += "<p class='muted'>התקן עומר · תכנון מעברים בממ״ד · אורנים מערכות מיגון</p>"
@@ -375,8 +375,8 @@ def _summary(out, sheet, items, pages, rooms, src=None, at=None):
     legend = ("<h2>מקרא</h2><p>שרוול: מלבן לרוחב הקיר, עם ציר הצינור · התקן עומר: מלבן מלא על פני הקיר הפנימיים, 90 × 20 ס״מ · "
               "קו מידה: מהפינה הקרובה למרכז הרכיב, מפני הבטון · H: גובה המרכז מפני הריצוף; בעומר גם המרחק מתחתית התקרה. "
               "רכיב באדום מפר כלל, בכתום לבדיקה.</p>")
-    used = _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), listing + legend + _revs(sheet))
-    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "ריכוז ודוח תאימות", n=1, of=max(pages.values(), default=1) + (1 if sheet.get("elev") else 0))
+    used = _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 250), listing + legend + _revs(sheet))
+    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 240, side.x1, side.y1), "ריכוז ודוח תאימות", n=1, of=max(pages.values(), default=1) + (1 if sheet.get("elev") else 0))
 
 
 def _guide(e):
@@ -409,7 +409,7 @@ def _room_page(out, sheet, room, items, src, at, n, of, overlay=None):
     mine = [e for e in items if e.get("room") == room.get("name")]
     table = ("<h2>רכיבי הממ״ד</h2><table><tr><th>רכיב</th><th>קוד</th><th>קיר</th><th>מהפינה</th><th>גובה מרכז</th><th>מתחת לתקרה</th></tr>"
              + "".join(f"<tr><td>{_esc(e.get('name'))}</td><td class='n'>{_esc(e.get('code'))}</td><td>{_esc(e.get('wall') or '—')}</td>"
-                       f"<td class='n'>{_esc(e.get('cm', '—'))}</td><td class='n'>{_esc(e.get('h', '—'))}</td><td class='n'>{_esc(e.get('below', '—'))}</td></tr>" for e in mine)
+                       f"<td class='n'>{_esc(e.get('cm', '—'))}</td><td class='n'>{_esc('לתיאום' if e.get('hOpen') else e.get('h', '—'))}</td><td class='n'>{_esc(e.get('below', '—'))}</td></tr>" for e in mine)
              + "".join(f"<tr><td>{_esc(t)}</td><td colspan='5'>קיים בתוכנית, לפי סימון האדריכל. המיקום לא נבדק</td></tr>" for t in given(room))
              + "</table><p class='muted'>כל המידות בס״מ. המרחק מהפינה נמדד לאורך פני הבטון; הגובה ממפלס הריצוף הגמור.</p>")
     for e in mine:  # how to install the Omer, in Oren's wording, and the cables
@@ -419,8 +419,8 @@ def _room_page(out, sheet, room, items, src, at, n, of, overlay=None):
     mine_rows = [r for r in sheet.get("rows") or [] if r.get("level", 1) < 1 and room.get("short") in str(r.get("apts", "")).split(" · ")]
     checks = "<h2>בדיקות</h2>" + ("<table>" + "".join(f"<tr><td>{_level(r['level'], r.get('acked'))}</td><td>{_esc(r.get('title'))}: {_esc(r.get('text'))}<br/><span class='muted'>{_esc(r.get('source') or '')}</span></td></tr>" for r in mine_rows) + "</table>"
                                   if mine_rows else "<p class='ok'>כל הבדיקות עברו.</p>")
-    _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), table + checks + _revs(sheet))
-    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "פרט ממ״ד · " + str(room.get("name")), scale, n, of)
+    _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 250), table + checks + _revs(sheet))
+    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 240, side.x1, side.y1), "פרט ממ״ד · " + str(room.get("name")), scale, n, of)
 
 
 MM = 72 / 25.4
@@ -473,8 +473,8 @@ def _elev_page(out, sheet, room, n, of):
     legend = ("<h2>פריסות</h2><p>כל קיר כפי שהוא נראה מתוך הממ״ד. עיגול: צינור בקוטרו, עם השם והגובה של מרכזו מפני הריצוף. "
               "המספר מתחת לרצפה: המרחק מקצה הקיר השמאלי, בס״מ. מלבן מקווקו: גוף התקן העומר.</p>"
               f"<p class='muted'>{_esc(elev.note(room))}</p>")
-    _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), legend + _revs(sheet))
-    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "פריסות קירות · " + str(room.get("room")), scale, n, of)
+    _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 250), legend + _revs(sheet))
+    _title(page, sheet, fitz.Rect(side.x0, side.y1 - 240, side.x1, side.y1), "פריסות קירות · " + str(room.get("room")), scale, n, of)
 
 
 def build(doc, place, k, items, sheet):

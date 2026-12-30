@@ -22,4 +22,6 @@ assert.equal(o.note.lines[1], 'H = ‎-38 מתחתית התקרה (222)');
 // 2 × 8": two sleeves 60 apart
 assert.equal(symbol(A, at('ac8', 'S', 55), 250).shapes.filter((s) => s.kind === 'poly').length, 2);
 assert.equal(heightNote({}), '');
+assert.equal(symbol(A, { ...at('omer', 'W', 156), unit: 'תקרתית' }, 260).note.lines[0], 'התקן עומר · יחידה תקרתית'); // the indoor unit it serves
+assert.deepEqual(symbol(A, at('acpass', 'W', 156), 260).note.lines, ['מעבר מזגן 4״', 'גובה: לתיאום']);
 console.log('symbols ok');

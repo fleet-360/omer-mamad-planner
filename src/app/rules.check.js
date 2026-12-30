@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
 import { ROOMS, MARKS } from './catalog.js';
-import { omerNote, deviceOf, countDevices, check, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, wallGaps, sprinklerPass, passWalls, heightOf, productNote, elementProblems, wallZones, rulesFor, SOURCE, omerBody, gasRoute, unblock, ROUTE_NOTE, lowestCeiling, nearest } from './rules.js';
+import { omerNote, deviceOf, countDevices, check, neededIn, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, wallGaps, sprinklerPass, passWalls, heightOf, productNote, elementProblems, wallZones, rulesFor, SOURCE, omerBody, gasRoute, unblock, ROUTE_NOTE, lowestCeiling, nearest } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -292,3 +292,17 @@ console.log('rules ok');
   assert.ok(!proposeOmer(D, { ceiling: 250 }).some(p => p.kind === 'over' && !p.warns.length));
 }
 console.log('rules: ok');
+
+// the factory AC passage: optional, instead of the Omer or beside it; no height is known, so what depends on it only warns
+{
+  const all = required(), pass = at('acpass', 'W', 156), omer = at('omer', 'W', 156);
+  assert.ok(!all.includes('acpass') && !propose(A).placed.some(e => e.t === 'acpass'));
+  assert.deepEqual([neededIn(all, []), neededIn(all, [pass, omer])], [all, all]);
+  assert.ok(!neededIn(all, [pass]).includes('omer'));
+  assert.ok(!check(A, [pass]).some(c => /חסר: התקן עומר/.test(c.text)));
+  assert.equal(measure(A, pass).h, undefined);
+  assert.ok(check(A, [pass], only).some(c => c.rule === 'acpass' && c.level === 0));
+  const near = check(A, [at('omer', 'W', 156), at('acpass', 'W', 130)], only).filter(c => ['between', 'body'].includes(c.rule));
+  assert.ok(near.length && near.every(c => c.level === 0));
+  assert.deepEqual(fails([at('acpass', 'W', 10)], only), ['corner']);
+}

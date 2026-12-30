@@ -3,13 +3,11 @@ import Login from '../screens/Login.jsx';
 import Reset from '../screens/Reset.jsx';
 import Verify from '../screens/Verify.jsx';
 import Signup from '../screens/Signup.jsx';
-import Plans from '../screens/Plans.jsx';
 import Projects from '../screens/Projects.jsx';
 import Wizard from '../screens/Wizard.jsx';
 import Rooms from '../screens/Rooms.jsx';
 import Canvas from '../screens/Canvas.jsx';
 import Export from '../screens/Export.jsx';
-import Library from '../screens/Library.jsx';
 import Billing from '../screens/Billing.jsx';
 import Settings from '../screens/Settings.jsx';
 import Tour from '../ui/Tour.jsx';
@@ -24,19 +22,17 @@ export default function Layout({ v }) {
       {v.verify && (v.isLogin || v.isSignup) ? <Verify v={v} /> : null}
       {v.isLogin && !v.verify ? v.resetting ? <Reset v={v} /> : <Login v={v} /> : null}
       {v.isSignup && !v.verify ? <Signup v={v} /> : null}
-      {v.isPlans ? <Plans v={v} /> : null}
       {v.isProjects ? <Projects v={v} /> : null}
       {v.isWizard ? <Wizard v={v} /> : null}
       {v.screen === 'rooms' ? <Rooms v={v} /> : null}
       {v.isCanvas ? <Canvas v={v} /> : null}
       {v.isCanvas && v.tour ? <Tour steps={v.tour} onDone={v.endTour} /> : null}
       {v.isExport ? <Export v={v} /> : null}
-      {v.isLibrary ? <Library v={v} /> : null}
       {v.isBilling ? <Billing v={v} /> : null}
       {v.isSettings ? <Settings v={v} /> : null}
     </>
   );
-  // Login, signup and plans are full-page (no navigation before login); everything else lives in the shell.
+  // Login and signup are full-page (no navigation before login); everything else lives in the shell.
   if (PREAUTH.includes(v.screen)) {
     return (
       <div style={sx("min-height:100vh;background:#F4F2ED;display:flex;flex-direction:column")}>

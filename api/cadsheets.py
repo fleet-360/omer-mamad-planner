@@ -95,7 +95,7 @@ def _title(p, sheet, what, scale, n, of, x0, x1, y0):
     pr = sheet.get("project") or {}
     rev = str(sheet.get("rev") or "")
     rows = [("פרויקט", pr.get("name")), ("כתובת", pr.get("address")), ("משרד אדריכלים", pr.get("office")), ("יזם", pr.get("developer")),
-            ("שרטוט", sheet.get("file")), ("תוכן הגיליון", what), ("קנה מידה", "1:%d" % scale if scale else "—"),
+            ("שרטוט", sheet.get("file")), *([("מיזוג", str(sheet["hvac"])[:80])] if sheet.get("hvac") else []), ("תוכן הגיליון", what), ("קנה מידה", "1:%d" % scale if scale else "—"),
             ("תאריך", sheet.get("date")), ("גרסה", ("R" + rev) if rev else "—"), ("גיליון", "%d מתוך %d" % (n, of))]
     row_h, top = TXT * 2.0, y0 + TXT * 2.0 * (len(rows) + 1.6)
     p.rect(x0, y0, x1, top, INK, 35)
@@ -273,7 +273,7 @@ def add(doc, place, k, items, sheet):
         mine = [e for e in items if e.get("room") == r.get("name")]
 
         def room_side(p, x0, x1, top, bottom, mine=mine):
-            rows = [[e.get("name") or e.get("code"), e.get("code"), e.get("wall") or "—", _n(e.get("cm")), _n(e.get("h")), _n(e.get("below"))] for e in mine]
+            rows = [[e.get("name") or e.get("code"), e.get("code"), e.get("wall") or "—", _n(e.get("cm")), "לתיאום" if e.get("hOpen") else _n(e.get("h")), _n(e.get("below"))] for e in mine]
             rows += [[t, "קיים", "—", "—", "—", "—"] for t in given(r)]
             y = p.table(x0, x1, top, ["רכיב", "קוד", "קיר", "מהפינה", "גובה", "מתחת לתקרה"], rows, [3.2, 2.4, 1.3, 1.4, 1.2, 1.6], h=TXT * 0.92, title="רכיבי הממ״ד")
             for e in mine:  # how to install the Omer, in Oren's wording, and the cables
