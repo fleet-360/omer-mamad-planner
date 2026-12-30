@@ -20,3 +20,4 @@ input:focus,select:focus{outline:2px solid #4C6EF5;outline-offset:-1px}
 @keyframes alertBlink{from{box-shadow:0 0 0 0 transparent}to{box-shadow:0 0 0 4px #E8590C}}
 @keyframes issueBlink{from{stroke-opacity:1;fill-opacity:1}to{stroke-opacity:.15;fill-opacity:.2}}
 @media (prefers-reduced-motion:reduce){[data-login-plan] *{animation:none !important}}
+[data-alert-go]:hover{filter:brightness(.97);box-shadow:0 2px 8px rgba(26,26,23,.14)}

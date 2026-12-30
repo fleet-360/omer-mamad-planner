@@ -101,6 +101,23 @@ def drawings(page):
         yield d
 
 
+def texts(page):
+    """The page's texts: [{text, shown, origin, dir, size, bbox}]. shown = the letters in the order they stand on the
+    page, from the left; origin = where the left one starts. MuPDF's own order cannot be used for Hebrew: it gives a
+    line's right end as its start, and turns around a text that was already stored in display order."""
+    at = {(round(x, 1), round(y, 1)): chr(c) for span in page.get_texttrace() for c, _, (x, y), _ in span["chars"]}
+    for b in page.get_text("rawdict")["blocks"]:
+        for ln in b.get("lines", []):
+            dx, dy = ln["dir"]
+            for s in ln["spans"]:
+                cs = sorted(s["chars"], key=lambda c: c["origin"][0] * dx + c["origin"][1] * dy)
+                while cs and cs[0]["c"].isspace():
+                    cs.pop(0)
+                if cs:
+                    yield {"text": "".join(c["c"] for c in s["chars"]), "origin": cs[0]["origin"], "dir": ln["dir"], "size": s["size"], "bbox": s["bbox"],
+                           "shown": "".join(at.get((round(c["origin"][0], 1), round(c["origin"][1], 1)), c["c"]) for c in cs).rstrip()}
+
+
 def to_dxf(pdf, page_no=0, clip=None, marks=True):
     """The plan as an ezdxf document in cm. `clip` (PDF pt) keeps only that part of the sheet;
     marks=False leaves Oren's annotations out (a clean background for new placements)."""
@@ -190,13 +207,11 @@ def to_dxf(pdf, page_no=0, clip=None, marks=True):
                 doc.pen[e.dxf.handle] = round(d.get("width") or 0, 2)
 
     # real text (plans exported with TrueType fonts; SHX plans have none)
-    for b in page.get_text("dict")["blocks"]:
-        for ln in b.get("lines", []):
-            for s in ln["spans"]:
-                if s["text"].strip() and clip.intersects(fitz.Rect(s["bbox"]) * turn) and not noted(s):
-                    dx, dy = fitz.Point(ln["dir"]) * fitz.Matrix(turn.a, turn.b, turn.c, turn.d, 0, 0)
-                    msp.add_text(visual(s["text"]), height=s["size"] * 0.75 / k, rotation=math.degrees(math.atan2(-dy, dx)),
-                                 dxfattribs={"layer": "PLAN-TEXT"}).set_placement(P(s["origin"]))
+    for s in texts(page):
+        if clip.intersects(fitz.Rect(s["bbox"]) * turn) and not noted(s):
+            dx, dy = fitz.Point(s["dir"]) * fitz.Matrix(turn.a, turn.b, turn.c, turn.d, 0, 0)
+            msp.add_text(s["shown"], height=s["size"] * 0.75 / k, rotation=math.degrees(math.atan2(-dy, dx)),
+                         dxfattribs={"layer": "PLAN-TEXT"}).set_placement(P(s["origin"]))
 
     # what the SHX texts say: already drawn as lines, so on a layer that is off; rooms.py reads the room names from it
     if shx:

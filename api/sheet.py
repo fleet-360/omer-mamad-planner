@@ -10,12 +10,13 @@ what the browser knows (src/app/OmerApp.jsx sheetOf): project details, rooms (bo
 check rows. Hebrew is set in Rubik (SIL Open Font License 1.1, from public/fonts), right to left.
 """
 import re
-import html, time
+import html, math, time
 from pathlib import Path
 
 import ezdxf
 import fitz
 from ezdxf import bbox
+from ezdxf.disassemble import recursive_decompose
 from ezdxf.addons.drawing import Frontend, RenderContext, layout
 from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration
 from ezdxf.addons.drawing.pymupdf import PyMuPdfBackend, PyMuPdfRenderBackend
@@ -43,6 +44,7 @@ SIDE = 340                    # the information column, pt
 SCALES = (20, 25, 50, 75, 100, 200)
 RENDER = 50                   # the drawing is rendered once at 1:50 and cut out per room
 MAX_PAGES = 40
+MAX_TEXTS = 6000              # Hebrew texts written on the drawing
 ARCH = "#9C9A93"              # the architect's drawing on the sheets: one light grey, so the OMER plan reads first
 TINT = "#EFEEEA"              # its light fills (tags, floors): there, but nothing drawn on them is lost
 BLUE = (0.28, 0.35, 0.96)     # Pro Algo blue: the room of the sheet, the rooms on the key plan
@@ -133,7 +135,7 @@ def _render(doc, box=None, config=None, quiet=False):
     marks = [msp.add_point((x0, y0), dxfattribs={"color": 7}), msp.add_point((x1, y1), dxfattribs={"color": 7})]
     marks += [msp.add_line((x0, y0), (x0 + 1e-3, y0), dxfattribs={"color": 7}), msp.add_line((x1, y1), (x1 - 1e-3, y1), dxfattribs={"color": 7})]
     backend = PdfBackend()
-    config = config or Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR)
+    config = config or Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.COLOR, lineweight_scaling=0.5)
     front = Frontend(RenderContext(doc), backend, config=config)
     if quiet:
         front.push_property_override_function(_quiet)
@@ -152,11 +154,75 @@ def _plan_pdf(doc, cm_per_unit, box=None, config=None, quiet=False):
     return src, (lambda x, y: (fitz.Point((x - x0) * s, (y1 - y) * s))), (x0, y0, x1, y1)
 
 
+def _hebrew(doc):
+    """Every Hebrew text of the architect's drawing, in blocks too, ready to be written on the sheet:
+    [(text in display order, x, y, height, rotation, width factor, "l" | "c" | "r")], (x, y) on the baseline."""
+    hidden = {la.dxf.name for la in doc.layers if la.is_off() or la.is_frozen()}
+    holds = {}
+
+    def block_has(name):
+        if name not in holds:
+            holds[name] = False  # a block inside itself
+            block = doc.blocks.get(name)
+            holds[name] = block is not None and any(
+                _HEB.search(e.dxf.text) if e.dxftype() == "TEXT" else _HEB.search(e.text) if e.dxftype() == "MTEXT"
+                else e.dxftype() == "INSERT" and has(e) for e in block)
+        return holds[name]
+
+    def has(ins):
+        return block_has(ins.dxf.name) or any(_HEB.search(a.dxf.text or "") for a in ins.attribs)
+
+    out = []
+    for top in doc.modelspace():
+        kind = top.dxftype()
+        if kind not in ("TEXT", "MTEXT", "INSERT") or top.dxf.layer in hidden or top.dxf.layer.upper().startswith("OMER"):
+            continue
+        for e in recursive_decompose([top]) if kind == "INSERT" and has(top) else [top] if kind != "INSERT" else []:
+            if len(out) >= MAX_TEXTS or e.dxftype() not in ("TEXT", "ATTRIB", "MTEXT") or e.dxf.layer in hidden or e.dxf.get("invisible", 0):
+                continue
+            shown = (lambda t: t) if e.dxf.layer == "PLAN-TEXT" else _visual  # our PDF converter keeps display order already
+            if e.dxftype() == "MTEXT":
+                if not _HEB.search(e.text):
+                    continue
+                h, col, row = e.dxf.char_height, (e.dxf.attachment_point - 1) % 3, (e.dxf.attachment_point - 1) // 3
+                a, lines = math.radians(e.get_rotation()), e.plain_text(split=True)
+                drop = {0: h, 1: h / 2 - (len(lines) - 1) * h * 0.83, 2: -(len(lines) - 1) * h * 1.66}[row]
+                for i, t in enumerate(lines):
+                    dy = -drop - i * h * 1.66
+                    out.append((shown(t.strip()), e.dxf.insert.x - dy * math.sin(a), e.dxf.insert.y + dy * math.cos(a), h, math.degrees(a), 1.0, "lcr"[col]))
+                continue
+            t = e.plain_text()
+            if not _HEB.search(t):
+                continue
+            ha, va, h, a = e.dxf.get("halign", 0), e.dxf.get("valign", 0), e.dxf.height, math.radians(e.dxf.get("rotation", 0) or 0)
+            p = e.dxf.align_point if (ha in (1, 2, 4) or va) and e.dxf.hasattr("align_point") else e.dxf.insert
+            dy = {2: -h / 2, 3: -h}.get(2 if ha == 4 else va, 0)
+            out.append((shown(t), p.x - dy * math.sin(a), p.y + dy * math.cos(a), h, math.degrees(a), min(2.0, max(0.3, e.dxf.get("width", 1) or 1)),
+                        {1: "c", 4: "c", 2: "r"}.get(ha, "l")))
+    return out
+
+
+def _write_hebrew(page, texts, at):
+    """The architect's Hebrew over the rendered drawing, in Rubik and in the drawing's grey."""
+    page.insert_font(fontname="rubik", fontfile=str(_FONT_DIR / "Rubik-400.ttf"))
+    unit = abs(at(1, 0).x - at(0, 0).x)
+    grey, shape = tuple(int(ARCH[i:i + 2], 16) / 255 for i in (1, 3, 5)), page.new_shape()
+    for text, x, y, h, turn, wide, align in texts:
+        size, p = h * unit / 0.7, at(x, y)  # Rubik's capitals are 0.7 of its size
+        if not text.strip() or not 0.3 < size < 500 or not page.rect.contains(p):
+            continue
+        squeeze = wide * 0.9  # Rubik runs wider than the fonts of the plans
+        w = _ELEV_FONTS[0].text_length(text, fontsize=size)
+        start = fitz.Point(p.x - {"l": 0, "c": w / 2, "r": w}[align], p.y)
+        shape.insert_text(start, text, fontname="rubik", fontsize=size, color=grey, morph=(p, fitz.Matrix(squeeze, 0, 0, 1, 0, 0) * fitz.Matrix(turn)))
+    shape.commit()
+
+
 def _strip(doc):
     """The architect's drawing as the sheets show it, and the revision clouds kept aside.
     Out: the OMER layers (each room's own are drawn over its sheet, _overlay), and every Hebrew text, in blocks too:
-    the renderer lays Hebrew out left to right in a substitute font, so it came out reversed and overlapping.
-    Numbers and Latin text stay. Only the PDF's copy of the drawing is changed (the DXF/DWG keep everything)."""
+    the renderer lays Hebrew out left to right in a substitute font, so _write_hebrew writes it instead.
+    Only the PDF's copy of the drawing is changed (the DXF/DWG keep everything)."""
     msp = doc.modelspace()
     revs = []
     for e in list(msp):
@@ -181,11 +247,12 @@ def _strip(doc):
     return revs
 
 
-def _overlay(mine, place, k, revs, cm_per_unit, box):
-    """One room's elements (and the revision clouds) alone, transparent, mapped exactly like the drawing (same box)."""
+def _overlay(mine, place, k, revs, cm_per_unit, box, texts):
+    """One room's elements (and the revision clouds) alone, transparent, mapped exactly like the drawing (same box).
+    texts = the boxes of the architect's texts, which the labels keep clear of."""
     import dxf
-    od = ezdxf.new("R2018", setup=True)
-    dxf.draw(od, mine, place, k)
+    od, labels = ezdxf.new("R2018", setup=True), []
+    dxf.draw(od, mine, place, k, texts, labels)
     msp = od.modelspace()
     if "OMER-REV" not in od.layers:
         od.layers.add("OMER-REV", color=1)
@@ -194,8 +261,19 @@ def _overlay(mine, place, k, revs, cm_per_unit, box):
             msp.add_lwpolyline(a, format="xyseb", close=b, dxfattribs={"layer": "OMER-REV", "color": 1})
         else:
             msp.add_text(a, height=b[2], dxfattribs={"layer": "OMER-REV", "color": 1}).set_placement((b[0], b[1]))
-    config = Configuration(background_policy=BackgroundPolicy.OFF, color_policy=ColorPolicy.COLOR, lineweight_scaling=1.8)
-    return _plan_pdf(od, cm_per_unit, box, config)[0]
+    config = Configuration(background_policy=BackgroundPolicy.OFF, color_policy=ColorPolicy.COLOR, lineweight_scaling=0.8)
+    src, at, _ = _plan_pdf(od, cm_per_unit, box, config)
+    page, font = src[0], _ELEV_FONTS[1]
+    page.insert_font(fontname="rubik-b", fontfile=str(_FONT_DIR / "Rubik-600.ttf"))
+    for (x0, y0, x1, y1), lines, rgb, h in labels:  # the labels in Hebrew, on white, as on the drawing screen
+        a, b, ink = at(x0, y1), at(x1, y0), tuple(c / 255 for c in rgb)
+        size, step = (b.y - a.y) / (len(lines) * 1.6 + 0.4) / 0.7, (b.y - a.y) / (len(lines) + 0.15)
+        page.draw_rect(fitz.Rect(a, b), color=ink, fill=(1, 1, 1), width=0.35)
+        for i, t in enumerate(lines):
+            shown, w = _visual(t), font.text_length(_visual(t), fontsize=size)
+            s = size * min(1, (b.x - a.x) * 0.94 / w)
+            page.insert_text(fitz.Point((a.x + b.x) / 2 - w * s / size / 2, a.y + step * (i + 0.57) + s * 0.35), shown, fontname="rubik-b", fontsize=s, color=ink)
+    return src
 
 
 def _scale(clip, target):
@@ -381,9 +459,9 @@ def _elev_page(out, sheet, room, n, of):
                              color=COLORS.get(kind, COLORS["thin"]))
     _box(page, fitz.Rect(M, M, A3.width - M - SIDE - 16, M + 20), f"<h1>פריסות קירות · {_esc(room.get('room'))} · קנ״מ 1:{scale}</h1>")
     side = fitz.Rect(A3.width - M - SIDE, M, A3.width - M, A3.height - M)
-    legend = ("<h2>פריסות</h2><p>כל קיר כפי שהוא נראה מתוך הממ״ד. עיגול: צינור בקוטרו, עם הקוד והגובה של מרכזו מפני הריצוף. "
+    legend = ("<h2>פריסות</h2><p>כל קיר כפי שהוא נראה מתוך הממ״ד. עיגול: צינור בקוטרו, עם השם והגובה של מרכזו מפני הריצוף. "
               "המספר מתחת לרצפה: המרחק מקצה הקיר השמאלי, בס״מ. מלבן מקווקו: גוף התקן העומר.</p>"
-              f"<p class='warn'>{_esc('לבדיקה: גיליון הפריסות נוסף לנוחות האדריכל, ועוד לא אומת מול דרישות ההגשה. ' + elev.note(room))}</p>")
+              f"<p class='muted'>{_esc(elev.note(room))}</p>")
     _box(page, fitz.Rect(side.x0, side.y0, side.x1, side.y1 - 230), legend + _revs(sheet))
     _title(page, sheet, fitz.Rect(side.x0, side.y1 - 220, side.x1, side.y1), "פריסות קירות · " + str(room.get("room")), scale, n, of)
 
@@ -397,8 +475,11 @@ def build(doc, place, k, items, sheet):
         # back to cm, y up, for the cut-out: the plan's units are drawing units here
         cx0, cx1, cy0, cy1 = min(x0, x1) / k, max(x0, x1) / k, max(y0, y1) / k, min(y0, y1) / k
         rooms.append({**r, "x0": cx0, "x1": cx1, "y0": cy0, "y1": cy1, "w": cx1 - cx0, "d": cy0 - cy1})  # w, d in cm
+    import dxf
+    hebrew, boxes = _hebrew(doc), dxf.text_boxes(doc.modelspace())
     revs = _strip(doc)
     src, at_units, box = _plan_pdf(doc, 1 / k, quiet=True)
+    _write_hebrew(src[0], hebrew, at_units)
     at = lambda x, y: at_units(x * k, y * k)  # noqa: E731  cm -> points on the rendered page
     out = fitz.open()
     import elev
@@ -409,7 +490,7 @@ def build(doc, place, k, items, sheet):
     _summary(out, sheet, items, pages, rooms, src, at)
     for i, r in enumerate(rooms):
         mine = [e for e in items if e.get("room") == r.get("name")]
-        _room_page(out, sheet, r, items, src, at, 2 + per * i, of, _overlay(mine, place, k, revs, 1 / k, box))
+        _room_page(out, sheet, r, items, src, at, 2 + per * i, of, _overlay(mine, place, k, revs, 1 / k, box, boxes))
         if walls.get(r.get("name")):
             _elev_page(out, sheet, walls[r.get("name")], 3 + per * i, of)
     out.set_metadata({"title": "תכנון מעברים בממ״ד · " + str((sheet.get("project") or {}).get("name") or sheet.get("file") or ""), "creator": "התקן עומר", "producer": "PyMuPDF"})

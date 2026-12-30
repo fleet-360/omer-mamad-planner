@@ -19,8 +19,8 @@ def _num(v, lo=-1e5, hi=1e5):
 def note(room):
     """What the sheet says about the unit height and the sill: from the questionnaire, or assumed."""
     g = room.get("guessed") or []
-    body = "גוף התקן העומר: %d ס״מ גובה%s." % (round(room.get("bodyH", 30)), " (הנחה: לא הוזן בשאלון)" if "body" in g else " (מהשאלון)")
-    sill = "אדן החלון: %d ס״מ%s." % (round(room.get("sill", SILL)), " (הנחה: לא הוזן בשאלון)" if "sill" in g else " (מהשאלון)")
+    body = "גוף התקן העומר: %d ס״מ גובה%s." % (round(room.get("bodyH", 30)), " (ערך ברירת מחדל)" if "body" in g else " (מהשאלון)")
+    sill = "אדן החלון: %d ס״מ%s." % (round(room.get("sill", SILL)), " (ערך ברירת מחדל)" if "sill" in g else " (מהשאלון)")
     return body + " " + sill
 
 
@@ -42,7 +42,7 @@ def clean(rooms):
                 if not isinstance(e, dict):
                     continue
                 body = e.get("body")
-                els.append({"code": str(e.get("code") or "")[:16], "a": _num(e.get("a"), -50, L + 50), "h": _num(e.get("h") or 0, 0, 1000),
+                els.append({"code": str(e.get("code") or "")[:16], "label": str(e.get("label") or e.get("code") or "")[:40], "a": _num(e.get("a"), -50, L + 50), "h": _num(e.get("h") or 0, 0, 1000),
                             "d": _num(e.get("d") or 11, 1, 60), "pipes": [_num(p, -50, L + 50) for p in (e.get("pipes") or [e.get("a")])[:2]],
                             "cm": e.get("cm") if isinstance(e.get("cm"), (int, float)) else None,
                             "body": [_num(body[0], -200, L + 200), _num(body[1], -200, L + 200)] if isinstance(body, list) and len(body) == 2 else None})
@@ -89,7 +89,7 @@ def shapes(room, x0, y0, x1, y1, txt):
             out += [("line", (X(a), Y(bottom)), (X(a), Y(top)), kind), ("line", (X(b), Y(bottom)), (X(b), Y(top)), kind),
                     ("line", (X(a), Y(top)), (X(b), Y(top)), kind), ("line", (X(a), Y(bottom)), (X(b), Y(bottom)), "dash" if bottom else kind)]
             out.append(("text", o["label"], (X((a + b) / 2), Y((bottom + top) / 2)), txt * 0.85, "c", "grey"))
-        # the elements: the pipe as a circle to scale, its code and height over it, its distance from the left end under the floor
+        # the elements: the pipe as a circle to scale, its name and height over it, its distance from the left end under the floor
         rows = []  # the right end of the last label on each row, so that neighbours' labels never overlap
         for j, e in enumerate(w["els"]):
             if e.get("body"):
@@ -102,7 +102,7 @@ def shapes(room, x0, y0, x1, y1, txt):
                 r = max(e["d"] / 2 * k, 0.6)
                 out.append(("circle", (X(p), Y(e["h"])), r, "el"))
                 out += [("line", (X(p) - r * 1.6, Y(e["h"])), (X(p) + r * 1.6, Y(e["h"])), "thin"), ("line", (X(p), Y(e["h"]) - r * 1.6), (X(p), Y(e["h"]) + r * 1.6), "thin")]
-            label = "%s H=%d" % (e["code"], round(e["h"]))
+            label = "%s · H=%d" % (e["label"], round(e["h"]))
             half = len(label) * txt * 0.8 * 0.3
             row = next((i for i, right in enumerate(rows) if X(e["a"]) - half > right + txt * 0.6), len(rows))
             rows[row:row + 1] = [X(e["a"]) + half]

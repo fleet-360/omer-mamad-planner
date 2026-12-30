@@ -3,6 +3,7 @@
 // (api/elev.py) only draw them. Along a wall, a = cm from the left end as seen from inside, facing the wall.
 import { nearest, measure, omerBody, RULES, ceilingParts } from './rules.js';
 import { WALL_NAME, TYPE_NAME } from './plan.js';
+import { NOTE } from './symbols.js';
 
 const ORDER = ['N', 'E', 'S', 'W'];
 const len = (room, wall) => (wall === 'N' || wall === 'S' ? room.w : room.d);
@@ -25,7 +26,7 @@ export function elevations(scene, keys, placed, meta, ceiling) {
       const els = mine.map(p => ({ p, n: nearest(room, p.x, p.y) })).filter(x => x.n.wall === wall && x.n.off <= RULES.onWall).map(({ p, n }) => {
         const c = meta(p.t) || {}, m = measure(room, p, ceiling), d = RULES.sleeve[p.t] || 11;
         const pipes = p.t === 'ac8' ? [n.s - RULES.between8 / 2, n.s + RULES.between8 / 2] : [n.s];
-        return { code: c.code || p.t, name: c.name || p.t, a: r1(at(n.s)), h: m.h, d, pipes: pipes.map(s => r1(at(s))),
+        return { code: c.code || p.t, name: c.name || p.t, label: NOTE[p.t] || c.name || p.t, a: r1(at(n.s)), h: m.h, d, pipes: pipes.map(s => r1(at(s))),
           ...(m.cm != null ? { cm: m.cm } : {}), ...(p.t === 'omer' ? { body: span(...omerBody(room, { wall, s: n.s })) } : {}) };
       }).sort((a, b) => a.a - b.a);
       return { key: wall, name: WALL_NAME[wall], len: r1(L), openings, els };

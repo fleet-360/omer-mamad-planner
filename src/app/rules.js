@@ -318,7 +318,7 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
     if (e.t === 'sprinkler') {
       const w = nearest(room, e.x, e.y);
       if (w.off <= RULES.onWall && isExt(room, w.wall, w.s)) bad.push({ rule: 'sprinkler', level: -1, title: 'מיקום הספרינקלר', text: 'מעבר ספרינקלר בקיר חוץ: כל המעברים המאושרים לספרינקלר מיועדים לקיר פנימי בלבד' });
-      bad.push({ rule: 'sprinkler', level: 0, title: 'מיקום הספרינקלר', text: 'המיקום להמחשה בלבד. המעבר בקיר: רק בקיר פנימי. נדרש תיאום עם יועץ הבטיחות.' });
+      bad.push({ rule: 'sprinkler', level: 0, title: 'מיקום הספרינקלר', text: 'המיקום בשרטוט הוא להמחשה בלבד. יש לתאם את המיקום הסופי עם יועץ הבטיחות. הצינור יכול לעבור רק דרך קיר פנימי.' });
       continue;
     }
     const n = nearest(room, e.x, e.y);

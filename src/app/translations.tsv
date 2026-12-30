@@ -923,7 +923,6 @@ DWG, DXF או PDF וקטורי. המערכת מזהה את הממ״דים והא
 אפשר להזיז כל רכיב	Every element can be moved	Chaque élément peut être déplacé
 גוררים אותו בעכבר, והקירות מראים איפה מותר: ירוק מותר, כתום לבדיקה, אדום אסור. לחיצה על רכיב פותחת כרטיס להקלדת מרחק, למחיקה או לחזרה להצעה.	Drag it with the mouse and the walls show where it may stand: green is allowed, orange is to check, red is not allowed. Clicking an element opens a card to type a distance, delete it or return to the proposal.	Faites-le glisser avec la souris, les murs montrent où il peut aller : vert autorisé, orange à vérifier, rouge interdit. Un clic sur un élément ouvre une fiche pour saisir une distance, le supprimer ou revenir à la proposition.
 הבנתי	Got it	Compris
-המיקום להמחשה בלבד. המעבר בקיר: רק בקיר פנימי. נדרש תיאום עם יועץ הבטיחות.	The position is only an illustration. The passage may only go through an inner wall. Coordinate it with the safety consultant.	La position est donnée à titre d’illustration. Le passage ne peut traverser qu’un mur intérieur. À coordonner avec le consultant en sécurité.
 פתיחת רשימת הרכיבים	Open the list of elements	Ouvrir la liste des éléments
 הסתרת הלוח	Hide the panel	Masquer le panneau
 בעיות לטיפול	issues to handle	points à traiter
@@ -1054,3 +1053,13 @@ L / R: הצד שאליו יוצאת הצנרת, במבט מבחוץ אל הממ�
 שמירה	Save	Enregistrer
 יש להקליד גובה בין	Enter a height between	Saisir une hauteur entre
 יש להקליד גובה	Enter a height	Saisir une hauteur
+הצגה בשרטוט	Show on the drawing	Afficher sur le plan
+המיקום בשרטוט הוא להמחשה בלבד. יש לתאם את המיקום הסופי עם יועץ הבטיחות. הצינור יכול לעבור רק דרך קיר פנימי.	The position on the drawing is only an illustration. Coordinate the final position with the safety consultant. The pipe may only pass through an inner wall.	La position sur le plan est donnée à titre d’illustration. Coordonner la position finale avec le consultant sécurité. Le tuyau ne peut traverser qu’un mur intérieur.
+נושא	Item	Sujet
+מסומן במסגרת אפורה בשרטוט	Marked with a grey frame on the drawing	Encadré en gris sur le plan
+מסומן במסגרת אדומה בשרטוט	Marked with a red frame on the drawing	Encadré en rouge sur le plan
+לפני ההגשה: גיליון הפריסות נוסף לנוחות ועוד לא אומת מול דרישות ההגשה, ומסלול צנרת הגז הוא הצעה שטרם אושרה על ידי אורנים.	Before submission: the elevations sheet was added for convenience and is not yet verified against the submission requirements, and the gas pipe route is a proposal not yet confirmed by Oranim.	Avant le dépôt : la planche des élévations est ajoutée par commodité et n’a pas encore été vérifiée au regard des exigences, et le tracé du gaz est une proposition non encore confirmée par Oranim.
+חוסם	Blocking	Bloquant
+האישור ייפתח אחרי הצבת כל הרכיבים הנדרשים	Approval opens once every required element is placed	L’approbation s’ouvre une fois tous les éléments requis placés
+האישור ייפתח אחרי תיקון הבעיות החוסמות	Approval opens once the blocking issues are fixed	L’approbation s’ouvre une fois les problèmes bloquants corrigés
+עוד לא מוכנים לאישור	Not ready for approval yet	Pas encore prêts pour l’approbation

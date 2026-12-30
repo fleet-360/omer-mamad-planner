@@ -115,6 +115,20 @@ def logical(text):
     return re.sub(r"^\s*\.\s*([\u0590-\u05FF])\s+", r"\1. ", out)
 
 
+_HWORD = r"[\u05D0-\u05EA]+(?:[\u05F3\u05F4\"'\u05BE]?[\u05D0-\u05EA]+)*"
+_PIECE = re.compile(r"[A-Za-z](?: / [A-Za-z])+|" + LTR_RUN.pattern + "|" + _HWORD + "(?: " + _HWORD + ")*|.", re.S)
+
+
+def mtext(text):
+    """One line for an AutoCAD MTEXT. AutoCAD lays an MTEXT out from left to right and turns only the Hebrew words, so
+    'ממ״ד 1' came out as '1ממ״ד': the pieces of a Hebrew line are written in display order, with "{}" between them, an
+    empty group that keeps it from joining them. (Tried in AutoCAD 2026: the invisible direction marks are drawn as boxes.)"""
+    text = re.sub(r"[\\{}^\x00-\x1f]", " ", text)
+    if not HEB.search(text):
+        return text
+    return "{}".join(p if len(p) > 1 else p.translate(MIRROR) for p in reversed(_PIECE.findall(text)))
+
+
 def for_cad(doc):
     """What AutoCAD needs that the drawing screen and the PDF do not. Only a drawing our PDF converter made (its texts on
     PLAN-TEXT, engine/pdf2dwg.py) is touched: its Hebrew into reading order, its texts dark grey instead of white (ACI 7
@@ -212,15 +226,41 @@ def _shapes(draw, place):
     return out
 
 
-def draw(doc, elements, place, k=1.0):
+def text_boxes(msp):
+    """[(x0, y0, x1, y1)] of the architect's own texts, roughly: what a label should not cover."""
+    out = []
+    for t in msp.query("TEXT"):
+        if t.dxf.layer.upper().startswith("OMER"):
+            continue
+        x, y, th, a = t.dxf.insert.x, t.dxf.insert.y, t.dxf.height, math.radians(t.dxf.get("rotation", 0) or 0)
+        w, (c, s) = len(t.dxf.text) * th * 0.62, (math.cos(a), math.sin(a))
+        ps = [(x, y), (x + w * c, y + w * s), (x - th * s, y + th * c), (x + w * c - th * s, y + w * s + th * c)]
+        out.append((min(p[0] for p in ps), min(p[1] for p in ps), max(p[0] for p in ps), max(p[1] for p in ps)))
+    return out
+
+
+def _over(a, b):
+    """The area two boxes share."""
+    return max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
+
+
+def _name(e, code):
+    """The element's name as the drawing screen writes it ("label", src/app/symbols.js NOTE); its code when there is none."""
+    return re.sub(r"[\\{}^\x00-\x1f]", "", str(e.get("label") or ""))[:40].strip() or code
+
+
+def draw(doc, elements, place, k=1.0, texts=None, labels_out=None):
     """Each element on its own OMER- layer. place(e) = its centre in the drawing; k = drawing units per cm.
     "turn": true = on a wall that runs up and down the sheet (api/detect.py).
     Optional, from src/app/rules.js measure: "h" and "below" = heights in cm, written under the code; "ref" (the corner),
-    "at" (the element on the wall) and "inside" = a dimension from the corner, drawn inside the room."""
+    "at" (the element on the wall) and "inside" = a dimension from the corner, drawn inside the room.
+    texts = boxes of texts to keep clear of, when they are not in doc. labels_out = a list: the labels are put there as
+    (box, lines, rgb, text height) instead of being drawn (api/sheet.py writes the Hebrew by itself)."""
     msp = doc.modelspace()
-    TH = 10 * k  # text height: 10 cm on the drawing, 2 mm at 1:50
+    TH = 8 * k  # text height: 8 cm on the drawing, 3 mm on a room's sheet at 1:25
     taken = []  # boxes (x0, y0, x1, y1) that a label must stay clear of: the elements, the dimensions, other labels
     labels = []  # (element centre, lines, attr, inside vector or None, room)
+    dims = []  # (length, corner, point on the wall, inside vector, attr)
     corners = {}  # room -> points on its walls
     for e in elements:
         code = re.sub(r"[^A-Z0-9-]", "", str(e.get("code", "")).upper())[:24] or "OM-EL"
@@ -257,55 +297,64 @@ def draw(doc, elements, place, k=1.0):
         pts = [p for _, ps, _ in shapes for p in ps] or [(cx - 20 * k, cy - 20 * k), (cx + 20 * k, cy + 20 * k)]
         taken.append((min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)))
         inside = tuple(e.get("inside") or ()) if tuple(e.get("inside") or ()) in INSIDE else None
-        labels.append(((cx, cy), [t for t in (code, _height(e)) if t], attr, inside, str(e.get("room", ""))))
+        labels.append(((cx, cy), [t for t in (_name(e, code), _height(e)) if t], attr, inside, str(e.get("room", ""))))
         for key in ("ref", "at"):  # the corners the distances are measured from: the room's inner box, roughly
             if isinstance(e.get(key), dict):
                 corners.setdefault(str(e.get("room", "")), []).append(place(e[key]))
         if isinstance(e.get("ref"), dict) and isinstance(e.get("at"), dict) and inside:
             p1, p2 = place(e["ref"]), place(e["at"])
-            dx, dy = inside
-            off = 22 * k  # inside the room, close to the wall; the labels keep clear of it
-            base = ((p1[0] + p2[0]) / 2 + dx * off, (p1[1] + p2[1]) / 2 - dy * off)  # the sheet's y runs down, the drawing's up
             if math.dist(p1, p2) >= 1 * k:
-                msp.add_linear_dim(base=base, p1=p1, p2=p2, angle=0 if dx == 0 else 90, dimstyle=_dimstyle(doc, k), dxfattribs=attr).render()
-                a, b = (p1[0] + dx * off, p1[1] - dy * off), (p2[0] + dx * off, p2[1] - dy * off)
-                pad = 9 * k
-                taken.append((min(a[0], b[0]) - pad, min(a[1], b[1]) - pad, max(a[0], b[0]) + pad, max(a[1], b[1]) + pad))
-    # the architect's texts near the elements are in the way too
+                dims.append((math.dist(p1, p2), p1, p2, inside, attr))
+    # the dimensions, inside the room and close to the wall: the short ones first, each on the nearest free line
+    for _, p1, p2, (dx, dy), attr in sorted(dims, key=lambda d: d[0]):
+        best = None
+        for step in range(6):
+            off = (22 + 15 * step) * k
+            a, b = (p1[0] + dx * off, p1[1] - dy * off), (p2[0] + dx * off, p2[1] - dy * off)  # the sheet's y runs down, the drawing's up
+            pad = 7 * k
+            box = (min(a[0], b[0]) - pad, min(a[1], b[1]) - pad, max(a[0], b[0]) + pad, max(a[1], b[1]) + pad)
+            hit = sum(_over(box, t) for t in taken) + step * k * k
+            if best is None or hit < best[0]:
+                best = (hit, a, b, box)
+        _, a, b, box = best
+        dim = msp.add_linear_dim(base=((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), p1=p1, p2=p2, angle=0 if dx == 0 else 90, dimstyle=_dimstyle(doc, k), dxfattribs=attr)
+        dim.render()
+        for part in dim.dimension.get_geometry_block() or ():  # in the element's colour also where "by block" is not read
+            part.dxf.layer = attr["layer"]
+            if part.dxf.get("color", 256) == 0:
+                part.dxf.color = 256
+        taken.append(box)
     near = [(cx, cy) for (cx, cy), *_ in labels]
-    for t in msp.query("TEXT"):
-        if t.dxf.layer.startswith("OMER"):
-            continue
-        x, y, th = t.dxf.insert.x, t.dxf.insert.y, t.dxf.height
-        if any(abs(x - a) < 400 * k and abs(y - b) < 400 * k for a, b in near):
-            taken.append((x, y, x + len(t.dxf.text) * th * 0.62, y + th))
+    # the architect's texts near the elements are in the way too, less than ours: the label is white behind
+    soft = [t for t in (text_boxes(msp) if texts is None else texts) if any(abs(t[0] - a) < 400 * k and abs(t[1] - b) < 400 * k for a, b in near)]
     rooms = {r: (min(p[0] for p in ps), min(p[1] for p in ps), max(p[0] for p in ps), max(p[1] for p in ps))
              for r, ps in corners.items() if len(ps) >= 3}
     for (cx, cy), lines, attr, inside, room in labels:
-        w, h = max(len(t) for t in lines) * TH * 0.62 + TH, len(lines) * TH * 1.45 + TH * 0.4
+        w, h = max(len(t) for t in lines) * TH * 0.6 + TH, len(lines) * TH * 1.6 + TH * 0.4
         ix, iy = (inside[0], -inside[1]) if inside else (0.7, 0.7)  # into the room, in drawing axes (y up)
         jx, jy = -iy, ix  # along the wall
-        best = None
-        for d in (55, 85, 120, 160, 210):
-            for u in (0, 55, -55, 110, -110):
+        rb, best = rooms.get(room), None
+        for d in range(45, 246, 20):
+            for u in range(-200, 201, 25):
                 x, y = cx + (ix * d + jx * u) * k, cy + (iy * d + jy * u) * k
                 box = (x - w / 2, y - h / 2, x + w / 2, y + h / 2)
-                hit = sum(max(0, min(box[2], t[2]) - max(box[0], t[0])) * max(0, min(box[3], t[3]) - max(box[1], t[1])) for t in taken)
-                rb = rooms.get(room)
+                ex, ey = max(box[0], min(box[2], cx)), max(box[1], min(box[3], cy))  # the leader ends at the label's near edge
+                hit = 4 * sum(_over(box, t) for t in taken) + sum(_over(box, t) for t in soft) * 0.5
                 if rb and not (rb[0] <= x <= rb[2] and rb[1] <= y <= rb[3]):
-                    hit += w * h * 4  # outside its own room: only when nothing inside is free
+                    hit += w * h * 6  # outside its own room: only when nothing inside is free
+                way = [(cx + (ex - cx) * i / 12, cy + (ey - cy) * i / 12) for i in range(3, 13)]
+                hit += sum(TH * TH * 3 for px, py in way for t in taken if t[0] < px < t[2] and t[1] < py < t[3])  # a leader across something
+                hit += math.dist((cx, cy), (ex, ey)) * TH * 0.8  # and the short leader of two equals
                 if best is None or hit < best[0]:
-                    best = (hit, x, y, box)
-                if hit == 0:
-                    break
-            if best[0] == 0:
-                break
-        _, x, y, box = best
+                    best = (hit, x, y, box, (ex, ey), way)
+        _, x, y, box, end, way = best
         taken.append(box)
-        # the leader: from the element to the near edge of the label
-        ex, ey = max(box[0], min(box[2], cx)), max(box[1], min(box[3], cy))
-        msp.add_line((cx, cy), (ex, ey), dxfattribs=attr)
-        mt = msp.add_mtext("\\P".join(lines), dxfattribs={**attr, "char_height": TH, "attachment_point": 5, "style": _style(doc)})
+        taken += [(px - 2 * k, py - 2 * k, px + 2 * k, py + 2 * k) for px, py in way]
+        msp.add_line((cx, cy), end, dxfattribs=attr)
+        if labels_out is not None:
+            labels_out.append((box, lines, colors.int2rgb(attr["true_color"]), TH))
+            continue
+        mt = msp.add_mtext("\\P".join(mtext(t) for t in lines), dxfattribs={**attr, "char_height": TH, "attachment_point": 5, "style": _style(doc)})
         mt.set_location((x, y))
         mt.set_bg_color((255, 255, 255), scale=1.3)  # white behind it: the drawing under it does not show through
 

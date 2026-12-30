@@ -18,9 +18,10 @@ import { usePicture } from '../ui/usePicture.js';
 function Alert({ c, where }) {
   const field = useRef(null), [bad, setBad] = useState(false);
   const save = () => { const x = field.current ? field.current.value : ''; if (!x || (c.input.min && (+x < c.input.min || +x > c.input.max))) setBad(true); else c.input.set(x); };
-  const color = c.talk ? '#4A5568' : c.todo ? '#4C6EF5' : c.block ? '#C2255C' : '#D9480F', Tag = c.show ? 'button' : 'div';
+  const color = c.talk ? '#4A5568' : c.todo ? '#4C6EF5' : c.block ? '#C2255C' : '#D9480F', Tag = c.show && !c.input ? 'button' : 'div';
+  const show = c.show && ((e) => { if (c.input) { if (e.target.closest('input,button')) return; field.current.focus(); } c.show(); });
   return (
-    <Tag key={c.flash || 'still'} data-flash={c.flash ? '' : undefined} data-alert={c.talk ? 'talk' : c.todo ? 'todo' : c.block ? 'block' : 'warn'} onClick={c.show} style={sx("display:flex;gap:9px;align-items:flex-start;width:100%;text-align:start;font-family:inherit;padding:9px 11px;border:1.5px solid " + color + ";background:" + (c.talk ? '#F3F5F7' : c.todo ? '#F7F8FF' : c.block ? '#FFF0F4' : '#FFF1E6') + ";color:#1A1A17;" + (c.show ? "cursor:pointer;" : "") + (c.flash ? "animation:" + (c.talk ? "talkBlink" : c.block ? "blockBlink" : "alertBlink") + " .55s ease-in-out 6 alternate" : ""))}>
+    <Tag key={c.flash || 'still'} data-flash={c.flash ? '' : undefined} data-alert={c.talk ? 'talk' : c.todo ? 'todo' : c.block ? 'block' : 'warn'} data-alert-go={c.show ? '' : undefined} title={c.show ? 'הצגה בשרטוט' : undefined} onClick={show} style={sx("display:flex;gap:9px;align-items:flex-start;width:100%;text-align:start;font-family:inherit;padding:9px 11px;border:1.5px solid " + color + ";background:" + (c.talk ? '#F3F5F7' : c.todo ? '#F7F8FF' : c.block ? '#FFF0F4' : '#FFF1E6') + ";color:#1A1A17;" + (c.show ? "cursor:pointer;" : "") + (c.flash ? "animation:" + (c.talk ? "talkBlink" : c.block ? "blockBlink" : "alertBlink") + " .55s ease-in-out 6 alternate" : ""))}>
       <span aria-hidden="true" style={sx("flex:none;width:22px;height:22px;border-radius:50%;background:" + color + ";color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700")}>{c.talk ? 'i' : c.todo ? '+' : c.block ? '×' : '!'}</span>
       <span style={sx("flex:1;min-width:0")}>
         <span style={sx("display:block;font-size:13px;font-weight:700;line-height:1.4;color:" + color)}>{tx(c.todo ? 'נותר להציב' : (c.block ? 'חוסם: ' : c.talk ? 'לתיאום: ' : 'לבדיקה: ') + c.title)}</span>
@@ -97,9 +98,9 @@ export default function Canvas({ v }) {
           <WheelDiv onPointerDown={v.onCanvasDown} style={sx(v.canvasWrapStyle)} onWheelNP={v.onWheel}>
             {v.issueCallout ? (
               <div key={v.issueCallout.key} data-issue-callout onPointerDown={e => e.stopPropagation()}
-                style={sx("position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:31;max-width:560px;background:#fff;border:1px solid " + (v.issueCallout.block ? "#C2255C" : "#E8590C") + ";border-right:5px solid " + (v.issueCallout.block ? "#C2255C" : "#E8590C") + ";box-shadow:0 6px 20px rgba(0,0,0,.14);padding:9px 12px;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .25s ease-out")}>
+                style={sx("position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:31;max-width:560px;background:#fff;border:1px solid " + (v.issueCallout.block ? "#C2255C" : v.issueCallout.talk ? "#4A5568" : "#E8590C") + ";border-right:5px solid " + (v.issueCallout.block ? "#C2255C" : v.issueCallout.talk ? "#4A5568" : "#E8590C") + ";box-shadow:0 6px 20px rgba(0,0,0,.14);padding:9px 12px;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .25s ease-out")}>
                 <div style={sx("flex:1;min-width:0")}>
-                  <div style={sx("font-size:11px;font-weight:600;color:" + (v.issueCallout.block ? "#C2255C" : "#E8590C"))}>{(v.issueCallout.block ? 'חוסם' : 'לבדיקה') + (v.issueCallout.n ? ' · בעיה ' + v.issueCallout.n : '') + (v.issueCallout.apt ? ' · ' + v.issueCallout.apt : '')}</div>
+                  <div style={sx("font-size:11px;font-weight:600;color:" + (v.issueCallout.block ? "#C2255C" : v.issueCallout.talk ? "#4A5568" : "#E8590C"))}>{[v.issueCallout.block ? 'חוסם' : v.issueCallout.talk ? 'לתיאום' : 'לבדיקה', v.issueCallout.apt, v.issueCallout.n].filter(Boolean).join(' · ')}</div>
                   <div style={sx("font-size:13.5px;font-weight:600;margin-top:2px")}>{v.issueCallout.title}</div>
                   <div style={sx("font-size:12px;color:#4A4943;margin-top:2px;line-height:1.45")}>{v.issueCallout.text}</div>
                   <div style={sx("font-size:11px;color:#8C8A82;margin-top:3px")}>{v.issueCallout.where}</div>
@@ -324,7 +325,7 @@ export default function Canvas({ v }) {
                 </div>
               </div>
             ) : null}
-            {v.moveHelp ? (
+            {v.moveHelp && !v.issueCallout ? (
               <div data-move-help onPointerDown={e => e.stopPropagation()} style={sx("position:absolute;z-index:40;bottom:14px;right:12px;max-width:520px;background:#1A1A17;color:#fff;padding:12px 14px;display:flex;gap:14px;align-items:center;box-shadow:0 12px 30px rgba(26,26,23,.25);animation:fadeIn .2s ease both")}>
                 <div style={sx("font-size:12.5px;line-height:1.55")}>
                   <b>אפשר להזיז כל רכיב.</b> גוררים אותו בעכבר, והקירות מראים איפה מותר: ירוק מותר, כתום לבדיקה, אדום אסור. לחיצה על רכיב פותחת כרטיס להקלדת מרחק, למחיקה או לחזרה להצעה.
@@ -660,7 +661,7 @@ export default function Canvas({ v }) {
                           <>
                             {" "}
                             <div style={sx("display:flex;gap:6px")}>
-                              <button className="hv-1" onClick={a.approve} style={sx("flex:1;height:32px;background:#4C6EF5;color:#fff;border:0;font-size:12.5px;font-weight:500;cursor:pointer")}>
+                              <button data-approve className="hv-1" disabled={!!a.notYet} title={a.notYet || undefined} onClick={a.approve} style={sx("flex:1;height:32px;background:#4C6EF5;color:#fff;border:0;font-size:12.5px;font-weight:500;cursor:pointer" + (a.notYet ? ";opacity:.45;cursor:not-allowed" : ""))}>
                                 {tx(v.scene.approve)}
                               </button>
                               <button className="hv-5" onClick={a.retry} style={sx("height:32px;padding:0 12px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer")}>
@@ -670,6 +671,7 @@ export default function Canvas({ v }) {
                                 דחה
                               </button>
                             </div>
+                            {a.notYet ? <div data-not-yet style={sx("font-size:11.5px;line-height:1.45;color:#5F5D56;margin-top:6px")}>{tx(a.notYet)}</div> : null}
                             {" "}
                           </>
                         ) : null}
@@ -698,8 +700,9 @@ export default function Canvas({ v }) {
                   ))}
                 </div>
                 {" "}
-                <div style={sx("padding:12px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:flex;gap:8px;position:sticky;bottom:0")}>
-                  <button className="hv-2" onClick={v.only ? v.only.back : v.approveAll} style={sx("flex:1;height:36px;background:#1A1A17;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>
+                <div style={sx("padding:12px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:0")}>
+                  {!v.only && v.waitingRooms ? <div data-waiting-rooms style={sx("font-size:11.5px;line-height:1.45;color:#5F5D56;width:100%")}>{tx('עוד לא מוכנים לאישור: ממ״ד ') + v.waitingRooms}</div> : null}
+                  <button className="hv-2" disabled={!v.only && v.noneReady} onClick={v.only ? v.only.back : v.approveAll} style={sx("flex:1;height:36px;background:#1A1A17;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer" + (!v.only && v.noneReady ? ";opacity:.45;cursor:not-allowed" : ""))}>
                     {tx(v.only ? 'חזרה לכל הממ״דים' : v.scene.approveAll)}
                   </button>
                 </div>

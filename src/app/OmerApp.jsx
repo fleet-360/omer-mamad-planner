@@ -515,6 +515,14 @@ export default class OmerApp extends React.Component {
       this._fl = setTimeout(() => this.setState({flash:null}), 3400);
     });
   }
+  /** A click on the alert of a missing ceiling height: the Omers, whose height is counted from it, blink. The view stays. */
+  flashOmers(key){
+    const ids = this.state.placed.filter(p => p.t === 'omer').map(p => p.id);
+    clearTimeout(this._fl);
+    if(!ids.length) return;
+    this.setState({flash:{apt:null, key, ids, at:Date.now()}, hover:null});
+    this._fl = setTimeout(() => this.setState({flash:null}), 3400);
+  }
   showAll(){ this.setState({flash:null, onlyApt:null, sel:null, selMsg:''}, () => this.focusRooms(this.state.scene.keys)); }
   /** Zoom by a factor around a point given from the middle of the view: what is under it stays under it. */
   zoomBy(f, mx = 0, my = 0){
@@ -552,7 +560,7 @@ export default class OmerApp extends React.Component {
         bodyH:Number(f.omerH) > 0 ? Number(f.omerH) : 30, sill:Number(f.sill) >= 0 && f.sill !== '' && f.sill != null ? Number(f.sill) : 90,
         guessed:[!(Number(f.omerH) > 0) && 'body', (f.sill === '' || f.sill == null) && 'sill'].filter(Boolean)})) : [],
       rows:[...this.fixRowsForSheet(),
-        ...rows.map(r => ({level:r.ok, title:r.title, text:r.desc, source:r.source || '', apts:r.apt, acked:!!r.acked, ...(r.rule === 'route' ? {proposal:true} : {})})),
+        ...rows.map(r => ({level:r.ok, title:r.title, text:r.rule === 'route' ? r.desc.replace('. ' + ROUTE_NOTE, '') : r.desc, source:r.source || '', apts:r.apt, acked:!!r.acked, ...(r.rule === 'route' ? {proposal:true} : {})})),
         ...keys.flatMap(k => (this.state.inner[k] || []).map(m => ({level:1, title:'סוג קיר', text:'קיר '+WALL_NAME[m.wall]+' ('+Math.round(m.a)+'–'+Math.round(m.b)+' ס״מ מהפינה) סומן כקיר פנימי על ידי האדריכל. הזיהוי האוטומטי סימן אותו כקיר חוץ.', source:'', apts:scene.short[k], acked:true})))]
     };
   }
@@ -1345,6 +1353,9 @@ export default class OmerApp extends React.Component {
     const joinMissing = list => { const miss = list.filter(n => String(n.text).startsWith('חסר: '));
       return miss.length < 2 ? list : [{...miss[0], text:'חסרים: ' + miss.map(n => n.text.slice(5)).join(', ')}, ...list.filter(n => !miss.includes(n))]; };
     const checksOf = Object.fromEntries(KEYS.map(a => [a, check(SC.rooms[a], S.placed.filter(p => p.apt === a), opts)]));
+    // a room is approved only when everything it needs is placed and nothing in it is blocking
+    const notYet = a => { const bad = checksOf[a].filter(c => c.level < 0);
+      return !bad.length ? '' : bad.some(c => c.rule === 'missing') ? 'האישור ייפתח אחרי הצבת כל הרכיבים הנדרשים' : 'האישור ייפתח אחרי תיקון הבעיות החוסמות'; };
     const general = [
       ...(S.q.hvac === 'ייקבע על ידי יועץ המיזוג' ? [{level:0, title:'שיטת המיזוג טרם נקבעה', text:'השיטה תיקבע על ידי יועץ המיזוג. בינתיים התכנון לפי מזגן עילי עם התקן עומר. כשהשיטה תיקבע, יש לעדכן בשאלון ולהריץ תכנון מחדש.'}] : []),
       ...(opts.assumed ? [{level:0, title:'גובה התקרה לא הוזן', text:'החישוב לפי '+opts.ceilingCm+' ס״מ מפני הריצוף. יש להשלים בשלב המיזוג.'}] : []),
@@ -1389,13 +1400,16 @@ export default class OmerApp extends React.Component {
     const nextIssue = nextRow ? () => nextRow.show() : null;
     // the issue a click on a room's tag asked for, as it stands in that room's card
     const flashRow = S.flash && checkRows.find(c => c.key === S.flash.key);
-    const flashOf = (a, n) => flashRow && S.flash.apt === a && (n.title === flashRow.title && n.text === flashRow.desc || flashRow.rule === 'missing' && (n.rule === 'missing' || !n.rule && n.level < 0)) ? S.flash.at : 0;
+    const isRowOf = (c, n) => n.title === c.title && n.text === c.desc || c.rule === 'missing' && (n.rule === 'missing' || !n.rule && n.level < 0);
+    const flashOf = (a, n) => flashRow && S.flash.apt === a && isRowOf(flashRow, n) ? S.flash.at : 0;
+    // a click on an issue in the room's card: that same issue blinks on the drawing
+    const showNote = (a, n) => { const row = openRows.find(c => c.rooms.includes(a) && isRowOf(c, n)); return row ? () => this.tagClick(a, [row]) : null; };
     // a numbered badge on each element of an open issue, the number of the issue in the list
     const badgeOf = {};
     openRows.forEach((c, i) => !isTalk(c) && c.ids.forEach(id => { if(!badgeOf[id]) badgeOf[id] = i + 1; }));
     markers.forEach(m => { m.badge = badgeOf[m.id] && !dragging ? {n:badgeOf[m.id], x:m.bx - 14*upx, y:m.by - 14*upx, r:8*upx, fs:9.5*upx} : null; });
     const curRow = checkRows.find(c => c.current), curIds = curRow ? curRow.ids : [];
-    markers.forEach(m => { m.current = !dragging && S.flash && S.flash.ids.includes(m.id) ? 'flash|' + S.flash.at : !dragging && curIds.includes(m.id) ? S.issueKey + '|' + (S.issueAt || 0) : ''; m.currentBlock = !!(S.flash && S.flash.block); m.currentTalk = !!(S.flash && S.flash.talk); });
+    markers.forEach(m => { m.current = !dragging && S.flash && S.flash.ids.includes(m.id) ? 'flash|' + S.flash.at : !dragging && curIds.includes(m.id) ? S.issueKey + '|' + (S.issueAt || 0) : ''; m.currentBlock = S.flash ? !!S.flash.block : !!(curRow && curRow.ok < 0); m.currentTalk = S.flash ? !!S.flash.talk : !!(curRow && isTalk(curRow)); });
     // what is open in one room alone (what holds for every room stands under "כל הממ״דים" in the panel, as in its groups)
     const own = c => KEYS.length === 1 || c.rooms.length < KEYS.length;
     const countOf = l => checkRows.filter(c => c.ok === l && c.rule !== 'route').length; // the gas route is a proposal, not a check that passed
@@ -1444,13 +1458,13 @@ export default class OmerApp extends React.Component {
         cardStyle:'border:1px solid '+(st === 'approved' ? '#CFE3D6' : st === 'rejected' ? '#F0D3DE' : '#DEDCD5')+';background:'+(st === 'approved' ? '#FAFDFB' : '#fff')+';padding:13px 14px',
         badgeStyle:dot(st === 'approved' ? '#2F6F4E' : st === 'rejected' ? '#C2255C' : acc, 26, 11),
         // what is open in the room stands first on its card, in full colour; what was approved goes down to the quiet lines
-        alerts:st === 'running' || st === 'rejected' ? [] : joinMissing(notesFor(a).filter(n => n.level < 1 && !n.acked)).map(n => ({title:n.title, text:n.text, block:n.level < 0, talk:isTalk(n), flash:flashOf(a, n), ...(n.rule === 'missing' && S.apt[a] === 'idle' ? {todo:true, text:n.text.replace(/^חסר(ים)?: /, '')} : {})})),
+        alerts:st === 'running' || st === 'rejected' ? [] : joinMissing(notesFor(a).filter(n => n.level < 1 && !n.acked)).map(n => ({title:n.title, text:n.text, block:n.level < 0, talk:isTalk(n), show:showNote(a, n), flash:flashOf(a, n), ...(n.rule === 'missing' && S.apt[a] === 'idle' ? {todo:true, text:n.text.replace(/^חסר(ים)?: /, '')} : {})})),
         notes:(st === 'running' ? [{level:0}] : notesFor(a).filter(n => n.level > 0 || n.acked).map(n => n.acked ? {icon:'✓', level:1, text:'נבדק ואושר · '+n.title} : n)).map(n => ({icon:st === 'running' ? '·' : n.icon, text:st === 'running' ? 'מריץ מחדש את ההצבה…' : n.text,
           mark:'flex:none;font-weight:600;color:'+(n.level > 0 ? '#2F6F4E' : n.level === 0 ? '#E8590C' : '#C2255C')})),
         pending:st === 'pending' || (st === 'idle' && countIn(a) > 0), done:st === 'approved' || st === 'rejected',
         doneLabel:st === 'approved' ? 'הממ״ד אושר' : 'הממ״ד נדחה — נדרש תכנון מחדש',
         doneStyle:'height:32px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:500;background:'+(st === 'approved' ? '#EEF6F1' : '#FCEFF3')+';color:'+(st === 'approved' ? '#2F6F4E' : '#C2255C'),
-        approve:() => this.setApt({[a]:'approved'}),
+        approve:() => this.setApt({[a]:'approved'}), notYet:notYet(a),
         reject:() => this.setApt({[a]:'rejected'}),
         // the same room elsewhere in the building: once this one is approved, its plan can go to them in one click
         twins:(() => {
@@ -1765,8 +1779,9 @@ export default class OmerApp extends React.Component {
       // the issue on show, named over the drawing: each step of "next issue" changes it, also when the view stays put
       issueCallout:(() => { const c = checkRows.find(r => r.current); if(!c || dragging) return null;
         const i = openRows.findIndex(r => r.key === c.key);
-        return {key:c.key + '|' + (S.issueAt || 0), n:i >= 0 ? (i + 1) + ' מתוך ' + openRows.length : '', title:c.title, text:c.desc, apt:c.apt, block:c.ok < 0,
-          where:c.ids.length ? 'מסומן במסגרת כתומה בשרטוט' : 'נוגע לממ״ד כולו: הממ״ד מסומן בשרטוט', close:() => this.setState({issueKey:null})}; })(),
+        return {key:c.key + '|' + (S.issueAt || 0), n:i >= 0 && openRows.length > 1 ? 'נושא ' + (i + 1) + ' מתוך ' + openRows.length : '', title:c.title, text:c.desc, block:c.ok < 0, talk:isTalk(c),
+          apt:c.rooms.length > 1 && c.rooms.length === KEYS.length ? 'בכל הממ״דים' : c.rooms.length === 1 ? SC.name[c.rooms[0]] : c.rooms.length ? 'ממ״דים ' + c.rooms.map(a => SC.short[a]).join(', ') : '',
+          where:c.ids.length ? (isTalk(c) ? 'מסומן במסגרת אפורה בשרטוט' : c.ok < 0 ? 'מסומן במסגרת אדומה בשרטוט' : 'מסומן במסגרת כתומה בשרטוט') : 'נוגע לממ״ד כולו: הממ״ד מסומן בשרטוט', close:() => this.setState({issueKey:null})}; })(),
       // an issue of the whole room (no element of its own): the room itself blinks
       issueRooms:(() => { const f = S.flash && !S.flash.ids.length ? flashRow : null, c = f || checkRows.find(r => r.current); return c && (f || !c.ids.length) && !dragging ? (f ? [S.flash.apt] : c.rooms).filter(a => SC.boxes && SC.boxes[a]).map(a => { const z = SC.boxes[a];
         return {key:a + '|' + (f ? S.flash.at : S.issueAt || 0), style:'position:absolute;'+pct(z)+';width:'+(z.w/10)+'%;height:'+(z.h/SC.h*100)+'%;border:3px solid '+(c.ok < 0 ? '#C2255C' : '#E8590C')+';background:'+(c.ok < 0 ? 'rgba(194,37,92,.10)' : 'rgba(232,89,12,.10)')+';animation:roomBlink .55s ease-in-out '+(f ? 6 : 4)+' alternate;pointer-events:none;z-index:9'}; }) : []; })(),
@@ -1813,8 +1828,9 @@ export default class OmerApp extends React.Component {
       startAuto:() => this.startAuto(), autoLabel:S.placed.length ? 'תכנן מחדש אוטומטית' : 'תכנון ממ״דים אוטומטי',
       resultPanelStyle:'position:relative;order:1;flex:none;width:350px;align-self:stretch;overflow:auto;background:#fff;border-left:1px solid #DEDCD5;border-right:1px solid #DEDCD5;animation:fadeIn .2s ease both', // beside the drawing, never over it
       resultSummary:S.placed.length+' אלמנטים · '+nRooms+' · '+checkCounts.block+' חוסמות · '+checkCounts.warn+' לבדיקה · '+'אשר כל ממ״ד בנפרד',
-      openForAll:openRows.filter(c => c.rule !== 'missing' && !c.ids.length && (KEYS.length > 1 || !c.rule) && c.rooms.length === KEYS.length).map(c => ({key:c.key, title:c.title, text:c.desc, block:c.ok < 0, show:c.input ? null : c.show, input:c.input, where:KEYS.length > 1 ? 'בכל הממ״דים' : ''})),
-      resultApts:only ? resultApts.filter((_, i) => KEYS[i] === only) : resultApts, approveAll:() => this.setApt(Object.fromEntries(KEYS.map(k => [k, 'approved']))),
+      openForAll:openRows.filter(c => c.rule !== 'missing' && !c.ids.length && (KEYS.length > 1 || !c.rule) && c.rooms.length === KEYS.length).map(c => ({key:c.key, title:c.title, text:c.desc, block:c.ok < 0, show:c.input ? () => this.flashOmers(c.key) : c.show, input:c.input, where:KEYS.length > 1 ? 'בכל הממ״דים' : ''})),
+      resultApts:only ? resultApts.filter((_, i) => KEYS[i] === only) : resultApts, approveAll:() => this.setApt(Object.fromEntries(KEYS.filter(k => !notYet(k)).map(k => [k, 'approved']))), noneReady:KEYS.every(k => notYet(k)),
+      waitingRooms:KEYS.some(k => !notYet(k)) ? KEYS.filter(k => notYet(k) && S.apt[k] !== 'rejected').map(k => SC.short[k]).join(', ') : '',
       scene:{img:SC.img, h:SC.h, note:S.sceneNote, toRooms:SC.id ? () => this.openRooms(SC.id) : null,
         title:sample ? SAMPLE_NAME+' · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',
         exportTitle:sample ? 'תוכנית לדוגמה · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',
@@ -1895,6 +1911,8 @@ export default class OmerApp extends React.Component {
           prev:P.page > 0 ? () => at(P.page - 1) : null, next:P.page < n - 1 ? () => at(P.page + 1) : null};
       })() : null,
       makePreview:() => S.preview && S.preview.busy ? null : notReady ? this.setState({exportError:notReady}) : this.makePreview(checkRows),
+      // what the architect should know before handing the files on: said here, not printed on the submission sheets
+      sheetNote:'לפני ההגשה: גיליון הפריסות נוסף לנוחות ועוד לא אומת מול דרישות ההגשה, ומסלול צנרת הגז הוא הצעה שטרם אושרה על ידי אורנים.',
       dwfHelp:'צריך DWF להגשה? פותחים באוטוקאד את קובץ ה‑'+(S.dwgOk ? 'DWG' : 'DXF')+' שהופק, ובוחרים Publish (או Export ‏← DWF).',
       // each file of the current export: where it stands, how long it took, what the check found
       exportJob:S.job ? (() => {

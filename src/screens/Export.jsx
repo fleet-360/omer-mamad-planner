@@ -167,6 +167,7 @@ export default function Export({ v }) {
                   </Fragment>
                 ))}
                 {v.dwfHelp ? <div style={sx("font-size:11.5px;color:#5F5D56;line-height:1.5;padding:8px 10px;background:#F7F6F2")}>{tx(v.dwfHelp)}</div> : null}
+                <div data-sheet-note style={sx("font-size:11.5px;color:#5F5D56;line-height:1.5;padding:8px 10px;background:#F7F6F2")}>{tx(v.sheetNote)}</div>
               </div>
               <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:18px")}>
                 {" "}

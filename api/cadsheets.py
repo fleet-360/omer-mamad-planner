@@ -2,7 +2,7 @@
 protected space, at a standard scale, with the elements' table, the legend and the title block (as in api/sheet.py's PDF),
 and a file with the OMER layers only, to attach to the architect's own drawing as an XREF.
 
-Texts are written in reading order (logical): AutoCAD lays Hebrew out right to left by itself.
+Hebrew goes through api/dxf.py mtext, in the order AutoCAD shows it.
 """
 import re
 
@@ -36,10 +36,13 @@ class Paper:
     def __init__(self, doc, lay):
         self.lay, self.style, self.layer = lay, _style(doc), _layer(doc)
 
-    def text(self, s, x, y, h=TXT, align=AL.MIDDLE_RIGHT, color=INK, bold=False):
-        s = str(s if s is not None else "—")
-        t = self.lay.add_text(s, height=h, dxfattribs={"style": self.style, "layer": self.layer, "color": color, "width": 0.92})
-        t.set_placement((x, y), align=align)
+    def text(self, s, x, y, h=TXT, align=AL.MIDDLE_RIGHT, color=INK):
+        """As MTEXT: its place is one point and how the text hangs on it. A TEXT also stores where its left end falls, which
+        the converter to DWG does not work out, so AutoCAD drew every right-aligned text out of the sheet."""
+        import dxf
+        t = self.lay.add_mtext("\\W0.92;" + dxf.mtext(str(s if s is not None else "—")), dxfattribs={"style": self.style, "layer": self.layer, "color": color, "char_height": h,
+                                                              "attachment_point": {AL.MIDDLE_LEFT: 4, AL.MIDDLE_CENTER: 5, AL.MIDDLE_RIGHT: 6}[align]})
+        t.set_location((x, y))
         return t
 
     def line(self, a, b, color=INK, lw=25):
@@ -194,9 +197,9 @@ def _elev_sheet(doc, lay, sheet, room, n, of):
     tb = _title(p, sheet, "פריסות קירות · %s" % room.get("room"), scale, n, of, sx0, sx1, M + 3)
     tb = _revs(p, sheet, sx0, sx1, tb)
     y = H - M - 4
-    for i, line in enumerate(["פריסות", "כל קיר כפי שהוא נראה מתוך הממ״ד.", "עיגול: צינור בקוטרו, עם הקוד והגובה של מרכזו.",
+    for i, line in enumerate(["פריסות", "כל קיר כפי שהוא נראה מתוך הממ״ד.", "עיגול: צינור בקוטרו, עם השם והגובה של מרכזו.",
                               "המספר מתחת לרצפה: המרחק מקצה הקיר השמאלי, בס״מ.", "מלבן מקווקו: גוף התקן העומר.",
-                              "לבדיקה: הגיליון עוד לא אומת מול דרישות ההגשה."] + elev.note(room).split(". ")):
+                              ] + elev.note(room).split(". ")):
         p.text(line, sx1, y - TXT, TXT * (1.25 if i == 0 else 0.95), AL.MIDDLE_RIGHT, INK if i == 0 else GREY)
         y -= TXT * (2.6 if i == 0 else 1.8)
 

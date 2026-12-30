@@ -553,3 +553,47 @@ def test_plan_picture_matches_the_rooms():
     r = found[0]
     assert see(r["x"] + 150, r["y"] + 150) == (255, 255, 255)
     assert see(r["x"] + 150, r["y"] - 15) == (0, 0, 0) and see(r["x"] - 10, r["y"] + 260) == (255, 255, 255)
+
+
+def test_plan_texts_stand_where_the_page_shows_them():
+    """A Hebrew text starts at its left letter and reads in display order, however the PDF stored it."""
+    from pathlib import Path
+    page = fitz.open().new_page()
+    page.insert_text((100, 100), "H=-38", fontsize=10)
+    from pdf2dwg import texts
+    (t,) = texts(page)
+    assert (t["shown"], round(t["origin"][0])) == ("H=-38", 100)
+    rubik = Path(__file__).resolve().parent.parent / "api" / "_data" / "fonts" / "Rubik-400.ttf"
+    page.insert_font(fontname="r", fontfile=str(rubik))
+    page.insert_text((200, 200), "תניפמ", fontname="r", fontsize=10)  # display order: reads מפינת
+    t = [t for t in texts(page) if "H" not in t["shown"]][0]
+    assert (t["shown"], round(t["origin"][0])) == ("תניפמ", 200)
+
+
+def test_hebrew_line_for_an_autocad_mtext():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "api"))
+    import dxf
+    assert dxf.mtext("גיליון 2 מתוך 3").replace("{}", "") == "3 מתוך 2 גיליון"
+    assert dxf.mtext("(212 ס״מ)").replace("{}", "") == "(ס״מ 212)"
+    assert dxf.mtext("PLAN {1:50}") == "PLAN  1:50 "
+
+
+def test_labels_and_dimensions_keep_clear_of_one_another():
+    """Three elements at one corner: Hebrew names, and no label or dimension line on another."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "api"))
+    import dxf
+    import ezdxf
+    doc, labels = ezdxf.new("R2018", setup=True), []
+    e = lambda x, code: {"code": code, "label": "מעבר " + code, "room": "1", "shape": "rect", "dim": "10/20", "x": x, "y": -10,
+                         "at": {"x": x, "y": 0}, "ref": {"x": 0, "y": 0}, "inside": [0, 1], "h": 200}
+    place = lambda e: (e["x"], -e["y"])
+    dxf.draw(doc, [e(20, "A"), e(40, "B"), e(60, "C")], place, 1.0, None, labels)
+    boxes = [b for b, *_ in labels]
+    assert [lines[0] for _, lines, *_ in labels] == ["מעבר A", "מעבר B", "מעבר C"]
+    assert not any(dxf._over(a, b) for i, a in enumerate(boxes) for b in boxes[i + 1:])
+    lines = [round(d.dxf.defpoint.y) for d in doc.modelspace().query("DIMENSION")]
+    assert len(set(lines)) == len(lines)
