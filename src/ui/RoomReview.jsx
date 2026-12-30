@@ -13,7 +13,7 @@ const SAYS = { ok: 'אושר', no: 'נדחה', issue: 'יש בעיות לטיפ�
 
 /** The ceiling's height, for every room or for this one alone. */
 function Ceiling({ c }) {
-  const [cm, setCm] = useState(String(c.value || '')), [one, setOne] = useState(c.one), [bad, setBad] = useState(false);
+  const [cm, setCm] = useState(String(c.value || '')), [one, setOne] = useState(c.start), [bad, setBad] = useState(false);
   const save = () => (+cm >= 150 && +cm <= 600 ? c.set(+cm, !one) : setBad(true));
   return (
     <div data-ceiling style={sx("margin-top:8px;display:flex;flex-direction:column;gap:7px")}>
@@ -33,6 +33,7 @@ function Ceiling({ c }) {
           ))}
         </div>
       ) : null}
+      {c.scope && !one && c.others ? <span data-ceiling-over style={sx("font-size:12px;line-height:1.45;color:#B84300")}>{tx('יחליף גם את הגובה שהוזן בנפרד בממ״ד ' + c.others)}</span> : null}
       {bad ? <span role="alert" style={sx("font-size:12px;font-weight:600;color:#C2255C")}>יש להקליד גובה בין 150 ל-600 ס״מ</span> : null}
     </div>
   );

@@ -1220,7 +1220,7 @@ export default class OmerApp extends React.Component {
     let zones = [];
     if(dragged && dragged.t !== 'sprinkler' && SC.rooms[dragged.apt]){
       const others = S.placed.filter(p => p.apt === dragged.apt && p.id !== dragged.id);
-      const key = dragged.id+'|'+dragged.apt+'|'+JSON.stringify(others.map(p => [p.t, Math.round(p.x*10), Math.round(p.y*10)]))+'|'+JSON.stringify(ceilingNow);
+      const key = dragged.id+'|'+dragged.apt+'|'+JSON.stringify(others.map(p => [p.t, Math.round(p.x*10), Math.round(p.y*10)]))+'|'+JSON.stringify([ceilingNow, S.ceil[dragged.apt]]);
       if(!this._zones || this._zones.key !== key) this._zones = {key, list:wallZones(SC.rooms[dragged.apt], others, dragged.t, {ceiling:ceilingNow})};
       zones = this._zones.list.map(z => ({...z, color:z.level < 0 ? '#E03131' : z.level === 0 ? '#E8590C' : '#2F9E44'}));
     }
@@ -1482,7 +1482,9 @@ export default class OmerApp extends React.Component {
       const missing = opts.needs.filter(t => !S.placed.some(p => p.apt === a && p.t === t) && !(S.has[a] || []).includes(t)), given = this.givenIn(a);
       const nameIn = t => aptName(t.key) + (t.view === 'same' ? '' : ' (' + ({mirrorX:'תמונת מראה', mirrorY:'תמונת מראה', turn:'מסובב'})[t.view] + ')');
       const moved = S.twinMsg && S.twinMsg.moved.length ? ' העומר הוזז ב' + S.twinMsg.moved.map(aptName).join(', ') + ', כדי שהמזגן יישאר מימין לצינור.' : '';
-      const field = {value:ownCeiling || (opts.assumed ? '' : opts.ceilingCm), one:!!ownCeiling, scope:KEYS.length > 1, set:(cm, all) => this.setCeiling(a, cm, all)};
+      const field = {value:ownCeiling || (opts.assumed ? '' : opts.ceilingCm), one:!!ownCeiling, scope:KEYS.length > 1,
+        // once heights are set room by room, the next room is offered the same way, and a height for all says whose it replaces
+        start:Object.keys(S.ceil).length > 0, others:KEYS.filter(k => k !== a && S.ceil[k]).map(k => SC.short[k]).join(', '), set:(cm, all) => this.setCeiling(a, cm, all)};
       return {
         key:a, name:aptName(a), at:at + 1, of:KEYS.length, meta:countIn(a) + ' אלמנטים · ' + SC.size[a],
         focus:() => this.focusRooms([a]), prev:go(KEYS[at - 1]), next:go(KEYS[at + 1]),
@@ -1550,7 +1552,8 @@ export default class OmerApp extends React.Component {
       return {x, y:foot - 6*big - h, w, h, foot};
     };
     const badgeAt = (a, text) => { const b = tagBox(a, text); return pct({x:b.x, y:b.foot}); };
-    const tagText = a => aptName(a) + (!S.placed.length && S.autoPhase !== 'result' ? '' : tagIssue(a) || (byHandNow(a) ? (countIn(a) ? doneIn(a) : '') : talkIn(a) ? ' · לתיאום: ספרינקלר' : ' · ' + stLabel[S.apt[a]]));
+    const highOf = a => S.ceil[a] || !opts.assumed ? ' · תקרה ' + (S.ceil[a] || opts.ceilingCm) + ' ס״מ' : ''; // the height the room's plan goes by
+    const tagText = a => aptName(a) + highOf(a) + (!S.placed.length && S.autoPhase !== 'result' ? '' : tagIssue(a) || (byHandNow(a) ? (countIn(a) ? doneIn(a) : '') : talkIn(a) ? ' · לתיאום: ספרינקלר' : ' · ' + stLabel[S.apt[a]]));
     const aptBadges = S.autoPhase !== 'running' && !dragging ? KEYS.filter(a => SC.boxes && SC.boxes[a]).map(a => ({
       text:tagText(a), apt:a, go:() => this.tagClick(a, S.apt[a] === 'rejected' ? [] : tagRows(a)), on:only === a, issue:S.apt[a] !== 'rejected' && tagRows(a).length > 0,
       style:'position:absolute;'+badgeAt(a, tagText(a))+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:'+(tagIssue(a) ? badgeColor(a)+';color:#fff;font-weight:600' : '#fff')+';border:1px solid '+badgeColor(a)+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;pointer-events:auto;cursor:pointer'+';transform-origin:0 0'+sized,
