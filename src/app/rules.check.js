@@ -1,7 +1,7 @@
 // Self-check of the placement rules: node src/app/rules.check.js
 import assert from 'node:assert/strict';
-import { ROOMS, MARKS } from './catalog.js';
-import { omerNote, deviceOf, countDevices, check, neededIn, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, wallGaps, sprinklerPass, passWalls, heightOf, productNote, elementProblems, wallZones, rulesFor, SOURCE, omerBody, gasRoute, unblock, ROUTE_NOTE, lowestCeiling, nearest } from './rules.js';
+import { ROOMS, MARKS, meta } from './catalog.js';
+import { omerNote, deviceOf, countDevices, check, neededIn, propose, required, snap, toPlan, mirror, ceilingOf, proposeOmer, omerNames, measure, wallGaps, sprinklerPass, passWalls, heightOf, productNote, elementProblems, wallZones, rulesFor, sleeveOf, SOURCE, omerBody, gasRoute, unblock, ROUTE_NOTE, lowestCeiling, nearest } from './rules.js';
 
 const A = ROOMS.A, at = (t, wall, s, room = A) => ({ t, ...toPlan(room, { wall, s }) });
 const fails = (els, opt) => check(A, els, opt).filter(c => c.level < 0).map(c => c.rule);
@@ -224,6 +224,17 @@ console.log('rules ok');
     assert.equal(own.some(c => /4\.4\.10/.test(c.source)), kind === 'mamam');
   }
   assert.ok(!check(K, drawn, only).some(c => c.rule === 'wet'), 'a dry ממ״ק says nothing of a wet room');
+  // the size of the air pipes: 4 or 8 inches in a ממ״ק / ממ״מ (guide 6.1.2; regulations 187, 253א say 8), always 4 in a ממ״ד
+  const pipes = (room, els = [inK('vent_in', 'N', 60)]) => check(room, els, only).filter(c => c.rule === 'pipe');
+  assert.ok(pipes(K).length === 1 && pipes(K)[0].level === 0 && /תקנה 187/.test(pipes(K)[0].text) && /187/.test(pipes(K)[0].source));
+  assert.ok(/253א/.test(pipes({ ...K, kind: 'mamam' })[0].source) && !pipes({ ...K, pipe: 8 }).length && !pipes({ ...A, pipe: 8 }, drawn).length);
+  assert.ok(pipes({ ...K, kind: 'mamam', pipe: 8, area: 30 }).some(c => /2 כניסות/.test(c.text)), '30 m²: one inlet by the guide, two by regulation 253א');
+  assert.deepEqual([sleeveOf({ ...K, pipe: 8 }, 'vent_in'), sleeveOf(K, 'vent_in'), sleeveOf({ ...A, pipe: 8 }, 'vent_in'), sleeveOf({ ...K, pipe: 8 }, 'cable')], [20, 11, 11, 12]);
+  const at8 = meta('vent_in', { ...K, pipe: 8 });
+  assert.deepEqual([at8.code, at8.dim, meta('vent_in', K).code, meta('vent_in', { ...A, pipe: 8 }).code], ['OM-V8-IN', 'Ø200', 'OM-V4-IN', 'OM-V4-IN']);
+  assert.ok(/8״/.test(at8.name + at8.specs[0]) && /190/.test(at8.specs[1]) && !/4״/.test(JSON.stringify(at8)));
+  // the air inlet is 2.5 m above the floor at most in every kind (guideline 9/2025), also under a high ceiling
+  for (const kind of ['mamad', 'mamak', 'mamam']) assert.ok(heightOf('vent_in', 400, { ...A, kind }) <= 250 && rulesFor({ kind }).ventInMaxHeight === 250);
 }
 // the unit is always on the right of its pipe, seen from inside, on every wall; short of room it is cut and warned
 {

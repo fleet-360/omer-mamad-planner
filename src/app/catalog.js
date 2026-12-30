@@ -1,5 +1,5 @@
 // קטלוג האלמנטים, תוכנית ההצבה האוטומטית ושלבי הריצה — מתוך העיצוב.
-import { mirror } from './rules.js';
+import { mirror, pipeOf, isVent, rulesFor, KINDS } from './rules.js';
 
 export const CAT = [
   {t:'vent_in', num:'1', short:'V4-IN', name:'צינור אוורור כניסה 4״', code:'OM-V4-IN', color:'#2F6F4E', shape:'round', dim:'Ø110', specs:['שרוול 4״ לרוחב הקיר','מרכז 150 ס״מ לפחות ועד 250 ס״מ מהריצוף','40–100 ס״מ מקיר ניצב','על קיר אחר מצינור שחרור האוויר, 2 מ׳ לפחות ממנו']},
@@ -32,4 +32,11 @@ export const MARKS = [
 ];
 export const STEP_OF = { vent_in:3, vent_out:3, omer:4, ac8:4, sprinkler:5, cable:5, acpass:4 };
 export const STEPS = ['קריאת שכבות השרטוט','זיהוי גרעיני ממ״ד','מיקום צינורות אוורור 4״','התקן עומר ומעברי מיזוג 8״','ספרינקלר ומעבר כבילה','בדיקת תקן והנחיות פיקוד העורף'];
-export const meta = t => CAT.find(c => c.t === t);
+/** One element of the catalog. In a ממ״ק / ממ״מ the air pipes have their own size (room.pipe) and distances. */
+export const meta = (t, room) => {
+  const c = CAT.find(x => x.t === t);
+  if (!c || !isVent(t) || !room || !room.kind || KINDS[room.kind].startsWith('ממ״ד')) return c;
+  const K = rulesFor(room), big = pipeOf(room) === 8, size = s => (big ? s.replace('4״', '8״') : s), [near, far] = K.corner[t];
+  return { ...c, name: size(c.name), code: big ? c.code.replace('V4', 'V8') : c.code, dim: big ? 'Ø200' : c.dim,
+    specs: [size(c.specs[0]), `מרכז ${K.minHeight[t]} ס״מ לפחות${t === 'vent_in' ? ` ועד ${K.ventInMaxHeight} ס״מ` : ''} מהריצוף`, `${near}–${far} ס״מ מקיר ניצב`, c.specs[3].replace('בממ״ד של', 'במרחב של')] };
+};

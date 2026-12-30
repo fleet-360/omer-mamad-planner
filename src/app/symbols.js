@@ -2,7 +2,7 @@
 // their plans: a sleeve across the wall with the pipe's axis through it, the Omer unit as a
 // filled rectangle on the inner face, a leader to a short note with the height. api/dxf.py draws the same in the DXF.
 // Pure functions, no React. Self-check: node src/app/symbols.check.js
-import { nearest, toPlan, measure, omerBody, sprinklerPass, RULES } from './rules.js';
+import { nearest, toPlan, measure, omerBody, sprinklerPass, sleeveOf, sized, RULES } from './rules.js';
 
 const UNIT = RULES.omerUnit;  // the unit along the wall, cm, to the right of the Omer's pipe (rules.js omerBody)
 const DEPTH = 20;  // the unit off the wall, cm
@@ -14,7 +14,7 @@ export const NOTE = {
   vent_in: 'כניסת אוויר 4״', vent_out: 'שחרור אוויר 4״', omer: 'התקן עומר', ac8: '2 × 8״ מיזוג', cable: 'מעבר כבילה', sprinkler: 'ספרינקלר · להמחשה', acpass: 'מעבר מזגן 4״',
 };
 /** The name on a note; the Omer says which indoor unit it serves, once that is known (el.unit). */
-export const noteOf = el => NOTE[el.t] && NOTE[el.t] + (el.unit ? ' · יחידה ' + el.unit : '');
+export const noteOf = (el, room) => NOTE[el.t] && sized(room, el.t, NOTE[el.t]) + (el.unit ? ' · יחידה ' + el.unit : '');
 /** The height line of a note: centre above the finished floor; the Omer (as Oren writes it) and the passages under the ceiling. */
 export function heightNote(m) {
   if (m.h == null) return '';
@@ -63,7 +63,7 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
     sleeve(-RULES.between8 / 2, SLEEVE.ac8);
     sleeve(RULES.between8 / 2, SLEEVE.ac8);
   } else {
-    sleeve(0, SLEEVE[el.t] || 11);
+    sleeve(0, sleeveOf(room, el.t));
     if (el.t === 'vent_in') arrow(8, 30); // into the room
     if (el.t === 'vent_out') arrow(30, 8); // out through the wall
   }
@@ -71,7 +71,7 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
   // the note: off the wall into the room, its leader from the element
   // noteU moves it along the wall, so that notes of elements close to one another stand clear of each other
   const [lx, ly] = el.t === 'sprinkler' ? [base.x + (26 + noteU) / k, base.y - (26 + noteAt - 62) / k] : P(noteU, noteAt);
-  const lines = [noteOf(el), (pass ? 'מעבר: ' : '') + heightNote(m)].filter(Boolean);
+  const lines = [noteOf(el, room), (pass ? 'מעבר: ' : '') + heightNote(m)].filter(Boolean);
   // a dimension from the corner, drawn inside the room
   let dim = null;
   if (m.ref && m.cm >= 1) {

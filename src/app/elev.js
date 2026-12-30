@@ -1,7 +1,7 @@
 // Wall elevations (פריסות): each wall of a ממ״ד seen from inside the room, with its openings and the elements at their
 // heights. The browser works out the numbers (the rules already know every wall, height and distance); the sheets
 // (api/elev.py) only draw them. Along a wall, a = cm from the left end as seen from inside, facing the wall.
-import { nearest, measure, omerBody, sprinklerPass, RULES, ceilingParts } from './rules.js';
+import { nearest, measure, omerBody, sprinklerPass, sleeveOf, RULES, ceilingParts } from './rules.js';
 import { WALL_NAME, TYPE_NAME } from './plan.js';
 import { noteOf } from './symbols.js';
 
@@ -26,7 +26,7 @@ export function elevations(scene, keys, placed, meta, ceiling) {
         return { type: o.type, label: TYPE_NAME[o.type] || o.type, a, b, top: o.top || (o.type === 'door' ? 200 : 210) };
       });
       const els = mine.filter(x => x.n.wall === wall && x.n.off <= RULES.onWall).map(({ p, n, m }) => {
-        const c = meta(p.t) || {}, d = RULES.sleeve[p.t] || 11, label = p.t === 'sprinkler' ? c.name : noteOf(p);
+        const c = meta(p.t, room) || {}, d = sleeveOf(room, p.t), label = p.t === 'sprinkler' ? c.name : noteOf(p, room);
         const pipes = p.t === 'ac8' ? [n.s - RULES.between8 / 2, n.s + RULES.between8 / 2] : [n.s];
         return { code: c.code || p.t, name: c.name || p.t, label: label || c.name || p.t, a: r1(at(n.s)), h: m.h, d, pipes: pipes.map(s => r1(at(s))),
           ...(m.cm != null ? { cm: m.cm } : {}), ...(p.t === 'omer' ? { body: span(...omerBody(room, { wall, s: n.s })) } : {}) };

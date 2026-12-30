@@ -44,10 +44,10 @@ export function withInner(scene, inner) {
   }));
   return { ...scene, rooms };
 }
-/** The scene with what the architect told about single rooms: a ceiling height of its own (cm), and the elements already in it. */
-export function withOwn(scene, ceil = {}, has = {}) {
+/** The scene with what the architect told about single rooms: a ceiling height of its own (cm), the elements already in it, 8" air pipes. */
+export function withOwn(scene, ceil = {}, has = {}, pipe = {}) {
   if (!scene.rooms) return scene;
-  return { ...scene, rooms: Object.fromEntries(Object.entries(scene.rooms).map(([k, r]) => [k, { ...r, ceiling: ceil[k] || null, has: has[k] || [] }])) };
+  return { ...scene, rooms: Object.fromEntries(Object.entries(scene.rooms).map(([k, r]) => [k, { ...r, ceiling: ceil[k] || null, has: has[k] || [], pipe: pipe[k] === 8 ? 8 : 4 }])) };
 }
 /** The stretch of the room's wall that a point of the plan stands on, as found by the plan reading: {wall, s, a, b, ext, marked}. */
 export function wallStretch(room, at, inner) {
@@ -73,7 +73,7 @@ function middle(r, b) {
 export function toCm(scene, placed, meta, ceiling) {
   const cm = (q) => ({ x: scene.x0 + q.x * scene.k, y: scene.y0 + q.y * scene.k });
   return placed.map((p) => {
-    const c = meta(p.t), room = scene.rooms[p.apt];
+    const room = scene.rooms[p.apt], c = meta(p.t, room);
     if (!room) return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, ...cm(p) };
     const n = nearestWall(room, p.x, p.y), pass = sprinklerPass(room, p, ceiling);
     const { ref, at, ...m } = pass ? { cm: pass.cm, h: pass.h, below: pass.below, ref: pass.ref, at: pass.at, inside: pass.inside, wall: WALL_NAME[pass.wall] } : measure(room, p, ceiling);
@@ -84,7 +84,7 @@ export function toCm(scene, placed, meta, ceiling) {
       ? { kind: 'poly', pts: ring(s).map(pt) }
       : { kind: s.kind, pts: s.pts.map(pt), ...(s.fill === true ? { fill: true } : {}) }));
     return { code: c.code, color: c.color, shape: c.shape, dim: c.dim, turn: n.off <= 10 && (n.wall === 'W' || n.wall === 'E'), ...cm(p), ...m, ...(ref ? { ref: cm(ref), at: cm(at) } : {}), draw,
-      name: c.name, label: noteOf(p) || c.name, room: scene.name[p.apt], ...(p.t === 'omer' ? { guide: omerNote(room, p, ceiling) } : p.t === 'cable' ? { guide: CABLE_NOTE } : p.t === 'acpass' ? { guide: ACPASS_NOTE } : {}), ...(p.t !== 'sprinkler' && n.off <= 10 ? { wall: WALL_NAME[n.wall] } : {}) };
+      name: c.name, label: noteOf(p, room) || c.name, room: scene.name[p.apt], ...(p.t === 'omer' ? { guide: omerNote(room, p, ceiling) } : p.t === 'cable' ? { guide: CABLE_NOTE } : p.t === 'acpass' ? { guide: ACPASS_NOTE } : {}), ...(p.t !== 'sprinkler' && n.off <= 10 ? { wall: WALL_NAME[n.wall] } : {}) };
   });
 }
 

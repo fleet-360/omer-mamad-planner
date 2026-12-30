@@ -148,7 +148,7 @@ export default function Export({ v }) {
                     {/* the legend: the very symbols of the drawing (src/app/symbols.js), not coloured dots */}
                     <g fontFamily="Rubik" fontSize="12.5" fill="#1A1A17">
                       <rect x="936" y="112" width="24" height="8" fill="#fff" stroke="#1A1A17" strokeWidth="1.2" /><line x1="948" y1="108" x2="948" y2="124" stroke="#1A1A17" strokeWidth="1.6" />
-                      <text x="926" y="121" textAnchor="end">שרוול 4״ · כניסה / שחרור אוויר</text>
+                      <text x="926" y="121" textAnchor="end">שרוול · כניסה / שחרור אוויר</text>
                       <rect x="936" y="140" width="24" height="10" fill="#fff" stroke="#1A1A17" strokeWidth="1.2" /><line x1="942" y1="136" x2="942" y2="154" stroke="#1A1A17" strokeWidth="1.6" /><line x1="954" y1="136" x2="954" y2="154" stroke="#1A1A17" strokeWidth="1.6" />
                       <text x="926" y="150" textAnchor="end">מעבר מיזוג 8״ × 2</text>
                       <rect x="926" y="170" width="34" height="8" fill={recolor('#2D94CF')} stroke="#1A1A17" strokeWidth="1.2" />

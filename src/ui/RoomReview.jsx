@@ -123,6 +123,18 @@ export default function RoomReview({ r }) {
         {r.todo && r.todo.block ? <Todo c={r.todo} /> : null}
         {r.alerts.length ? <div style={sx("display:flex;flex-direction:column;gap:7px")}>{r.alerts.map((c) => <Alert key={c.title + c.text} c={c}>{c.ceiling ? <Ceiling key={r.key} c={c.ceiling} /> : null}</Alert>)}</div> : null}
         {r.todo && !r.todo.block ? <Todo c={r.todo} /> : null}
+        {r.pipe ? (
+          <div data-pipe-line>
+            <div style={sx(LINE)}><b style={sx("font-weight:600")}>קוטר צינורות האוויר</b><span style={sx("flex:1")} />
+              {[4, 8].map((n) => (
+                <button key={n} data-pipe={n} aria-pressed={r.pipe.value === n} onClick={() => r.pipe.value !== n && r.pipe.set(n)}
+                  style={sx("height:28px;min-width:44px;font-size:12.5px;font-family:inherit;cursor:pointer;color:#1A1A17;background:" + (r.pipe.value === n ? '#F7F8FF' : '#fff') + ";border:1px solid " + (r.pipe.value === n ? '#4C6EF5' : '#DEDCD5') + ";font-weight:" + (r.pipe.value === n ? 600 : 400))}>{n}״</button>
+              ))}
+            </div>
+            <div style={sx("font-size:11.5px;line-height:1.45;color:#6B6A63")}>כניסה ושחרור יחד, לפי מערכת הסינון</div>
+            {r.pipe.all ? <button data-pipe-all onClick={r.pipe.all.go} style={sx(LINK)}>{tx(r.pipe.all.label)}</button> : null}
+          </div>
+        ) : null}
         {r.ceiling ? (
           <div data-ceiling-line>
             <div style={sx(LINE)}><b style={sx("font-weight:600")}>גובה התקרה</b><span style={sx("flex:1")}>{r.ceiling.value} ס״מ{r.ceiling.one ? ' · רק בממ״ד הזה' : ''}</span><button data-ceiling-edit aria-expanded={r.ceiling.open} onClick={r.ceiling.toggle} style={sx(LINK)}>{r.ceiling.open ? 'סגירה' : 'שינוי'}</button></div>

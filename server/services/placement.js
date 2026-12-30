@@ -35,6 +35,7 @@ export function cleanPlacement(body, plan) {
       // one room's own ceiling height (cm), and the elements the architect marked as already in it
       ceil: Object.fromEntries(keys.filter((k) => body.ceil?.[k]).map((k) => [k, num(body.ceil[k], 150, 600)])),
       has: Object.fromEntries(keys.filter((k) => body.has?.[k]).map((k) => [k, [...new Set(list(body.has[k], 6, type))]])),
+      pipe: Object.fromEntries(keys.filter((k) => body.pipe?.[k] === 8).map((k) => [k, 8])), // 8" air pipes; 4" is the usual
       // stretches of wall the architect marked as inner, over what the plan reading found (src/app/scene.js withInner)
       inner: Object.fromEntries(keys.map((k) => [k, list(body.inner?.[k] ?? [], 20, (w) => {
         if (!['N', 'E', 'S', 'W'].includes(w.wall)) throw new Error('wall');
