@@ -3,6 +3,7 @@
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
 import { Fragment } from 'react';
 import { sx, tx } from '../ui/dom.jsx';
+import { Field, RequiredNote } from '../ui/Field.jsx';
 
 export default function Signup({ v }) {
   return (
@@ -35,19 +36,12 @@ export default function Signup({ v }) {
               <>
                 {" "}
                 <div style={sx("font-size:12px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:18px")}>פרטי המשתמש</div>
+                <RequiredNote />
                 {" "}
                 <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px 20px")}>
                   {(v.fSuUser || []).map((x, i1) => (
                     <Fragment key={i1}>
-                      <div style={sx("min-width:0")}>
-                        <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                        <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                        {x.hasErr ? (
-                          <>
-                            <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div>
-                          </>
-                        ) : null}
-                      </div>
+                      <Field x={x} />
                     </Fragment>
                   ))}
                 </div>
@@ -148,10 +142,7 @@ export default function Signup({ v }) {
                           {(v.fSuOther || []).map((x, i7) => (
                             <Fragment key={i7}>
                               {" "}
-                              <div style={sx("min-width:0")}>
-                                <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                                <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                              </div>
+                              <Field x={x} />
                               {" "}
                             </Fragment>
                           ))}
@@ -169,15 +160,7 @@ export default function Signup({ v }) {
                 <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px 20px;margin-bottom:24px")}>
                   {(v.fSuOffice || []).map((x, i2) => (
                     <Fragment key={i2}>
-                      <div style={sx("min-width:0")}>
-                        <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                        <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                        {x.hasErr ? (
-                          <>
-                            <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div>
-                          </>
-                        ) : null}
-                      </div>
+                      <Field x={x} />
                     </Fragment>
                   ))}
                 </div>
@@ -189,15 +172,7 @@ export default function Signup({ v }) {
                   <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 20px")}>
                     {(v.fSuContact || []).map((x, i8) => (
                       <Fragment key={i8}>
-                        <div style={sx("min-width:0")}>
-                          <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                          <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                          {x.hasErr ? (
-                            <>
-                              <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div>
-                            </>
-                          ) : null}
-                        </div>
+                        <Field x={x} />
                       </Fragment>
                     ))}
                   </div>

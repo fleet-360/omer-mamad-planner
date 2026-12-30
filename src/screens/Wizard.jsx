@@ -3,6 +3,7 @@
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
 import { Fragment } from 'react';
 import { sx, tx } from '../ui/dom.jsx';
+import { Field, RequiredNote } from '../ui/Field.jsx';
 
 // Review mode: the 💬 button beside a question, and its note (auto-saved 2 s after typing stops).
 function NoteButton({ n }) {
@@ -46,12 +47,7 @@ function Blocks({ list }) {
           <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 20px")}>
             {b.fields.map((x, k) => (
               <Fragment key={k}>
-                <div style={sx("min-width:0")}>
-                  <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}<NoteButton n={x.note} /></label>
-                  <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                  {x.hasErr ? <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div> : null}
-                  <NoteBox n={x.note} />
-                </div>
+                <Field x={x} note={<NoteBox n={x.note} />}><NoteButton n={x.note} /></Field>
               </Fragment>
             ))}
           </div>
@@ -66,9 +62,9 @@ function Blocks({ list }) {
       ) : null}
       {b.isGroup ? (
         <div style={sx("border:1px solid #EDEBE4;background:#FBFAF8;padding:16px 18px;display:flex;flex-direction:column;gap:16px")}>
-          <div style={sx("font-size:12px;font-family:'IBM Plex Mono',monospace;letter-spacing:.06em;color:#6B6A63")}>
+          <div style={sx("font-size:14px;font-weight:600;color:#333229")}>
             {tx(b.title)}
-            {b.hint ? <span style={sx("color:#A8A69C")}>{" · "}{tx(b.hint)}</span> : null}
+            {b.hint ? <span style={sx("font-weight:400;color:#6B6A63")}>{" · "}{tx(b.hint)}</span> : null}
           </div>
           <Blocks list={b.blocks} />
         </div>
@@ -124,6 +120,7 @@ export default function Wizard({ v }) {
             </div>
             {" "}
             <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 18px;letter-spacing:-.015em")}>{tx(v.wizTitle)}</h1>
+            {v.wizRequired ? <RequiredNote /> : null}
             {v.review ? (
               <div style={sx("border:1px solid #F0C08A;background:#FFFBF5;padding:12px 14px;margin-bottom:16px")}>
                 <div style={sx("display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap")}>
@@ -145,20 +142,12 @@ export default function Wizard({ v }) {
                 {" "}
                 <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px;margin-bottom:16px")}>
                   {" "}
-                  <div style={sx("font-size:12px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:18px")}>הפרויקט</div>
+                  <div style={sx("font-size:14px;font-weight:600;color:#333229;margin-bottom:18px")}>הפרויקט</div>
                   {" "}
                   <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 20px")}>
                     {(v.fProj || []).map((x, i1) => (
                       <Fragment key={i1}>
-                        <div style={sx("min-width:0")}>
-                          <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                          <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                          {x.hasErr ? (
-                            <>
-                              <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div>
-                            </>
-                          ) : null}
-                        </div>
+                        <Field x={x} />
                       </Fragment>
                     ))}
                   </div>
@@ -167,20 +156,12 @@ export default function Wizard({ v }) {
                 {" "}
                 <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px")}>
                   {" "}
-                  <div style={sx("font-size:12px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:18px")}>יזם</div>
+                  <div style={sx("font-size:14px;font-weight:600;color:#333229;margin-bottom:18px")}>יזם</div>
                   {" "}
                   <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 20px")}>
                     {(v.fDev || []).map((x, i2) => (
                       <Fragment key={i2}>
-                        <div style={sx("min-width:0")}>
-                          <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                          <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                          {x.hasErr ? (
-                            <>
-                              <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div>
-                            </>
-                          ) : null}
-                        </div>
+                        <Field x={x} />
                       </Fragment>
                     ))}
                   </div>
@@ -212,17 +193,14 @@ export default function Wizard({ v }) {
                       <div style={sx("display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 20px;margin-top:20px")}>
                         {(v.fExec || []).map((x, i4) => (
                           <Fragment key={i4}>
-                            <div style={sx("min-width:0")}>
-                              <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                              <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                            </div>
+                            <Field x={x} />
                           </Fragment>
                         ))}
                       </div>
                       {" "}
                       <div style={sx("border-top:1px solid #EDEBE4;margin-top:22px;padding-top:18px")}>
                         {" "}
-                        <div style={sx("font-size:12px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:14px")}>אנשי קשר</div>
+                        <div style={sx("font-size:14px;font-weight:600;color:#333229;margin-bottom:14px")}>אנשי קשר</div>
                         {" "}
                         <div style={sx("display:flex;flex-direction:column;gap:14px")}>
                           {(v.execContacts || []).map((c, i5) => (
@@ -234,15 +212,7 @@ export default function Wizard({ v }) {
                                 <div style={sx("flex:1;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 16px")}>
                                   {(c.fields || []).map((x, i6) => (
                                     <Fragment key={i6}>
-                                      <div style={sx("min-width:0")}>
-                                        <label style={sx("display:block;font-size:12px;font-weight:500;margin-bottom:6px")}>{tx(x.label)}</label>
-                                        <input value={x.value} onChange={x.set} onBlur={x.blur} type={x.type} placeholder={x.ph} style={sx(x.style)} />
-                                        {x.hasErr ? (
-                                          <>
-                                            <div style={sx("font-size:11.5px;color:#C2255C;margin-top:5px")}>{tx(x.err)}</div>
-                                          </>
-                                        ) : null}
-                                      </div>
+                                      <Field x={x} />
                                     </Fragment>
                                   ))}
                                 </div>
@@ -443,6 +413,7 @@ export default function Wizard({ v }) {
                     {tx(v.wizNextLabel)}
                   </button>
                 </div>
+                {v.wizMissing ? <div role="alert" data-missing style={sx("margin-top:10px;text-align:end;font-size:13px;font-weight:500;color:#C2255C")}>{tx(v.wizMissing)}</div> : null}
                 {" "}
               </>
             ) : null}

@@ -61,7 +61,7 @@ export default class OmerApp extends React.Component {
   state = {
     screen:'login', vBrand:'a', vDraw:'a', vAuto:'a',
     suStep:1, suBuild:['מגורים'], suPType:'חדש', suField:'אדריכל', classOpen:false, pay:'card', plan:2, paid:false,
-    f:{}, touched:{}, ecN:1,
+    f:{}, touched:{}, wizTried:'', ecN:1,
     q:{exec:'יש', sup:'אין', ptype:'חדש', builds:['מגורים'], approved:'לא', hvac:'מיני מרכזי + עילי בממ״ד', unit:'קירית', lowIn:'לא', lowOut:'לא'},
     approvedFile:false, submitted:false, savedAt:'',
     wizMode:'full', wizStep:1,
@@ -1188,7 +1188,7 @@ export default class OmerApp extends React.Component {
         style:inp(show)+(ltr ? ';direction:ltr;text-align:right' : ''), wrap:wrap || 'min-width:0'};
     };
     const qOpts = (k, arr, small) => arr.map(o => ({label:o, style:opt(S.q[k] === o)+(small ? ';height:30px;padding:0 14px' : ''), go:() => this.pickQ(k, o)}));
-    const need = x => x.value || x.err ? x : {...x, err:'שדה חובה', hasErr:!!S.touched[x.key], style:inp(!!S.touched[x.key])+(x.type === 'text' ? '' : ';direction:ltr;text-align:right')};
+    const need = x => x.value || x.err ? {...x, required:true} : {...x, required:true, err:'יש למלא '+x.label.replace(/ \(.*\)$/, ''), hasErr:!!S.touched[x.key], style:inp(!!S.touched[x.key])+(x.type === 'text' ? '' : ';direction:ltr;text-align:right')};
     const fSuUser = [need(fld('suFirst','שם פרטי','text','ישראל')), fld('suLast','שם משפחה','text','כהן'), need(fld('suEmail','דואר אלקטרוני','email','name@office.co.il')), need(fld('suPass','סיסמה','pw','לפחות 8 תווים'))];
     const fSuOffice = [fld('suOffice','שם המשרד','text','אדריכלים בע״מ'), fld('suOfficePhone','טלפון המשרד','phone','03-0000000'), fld('suOfficeEmail','דוא״ל המשרד','email','office@company.co.il'), fld('suAddr','כתובת','text','רחוב, עיר')];
     const fSuContact = [fld('suCName','שם'), fld('suCPhone','טלפון נייד','phone'), fld('suCEmail','דוא״ל','email')];
@@ -1862,9 +1862,17 @@ export default class OmerApp extends React.Component {
       wzProj:cur === 'proj', wzExec:cur === 'exec', wzSup:cur === 'sup', wzChar:cur === 'char', wzBlocks:!!curBlocks, secBlocks:curBlocks || [], wzUpload:cur === 'upload',
       uploadNeed:'נדרש שרטוט לכל טיפוס קומה / בית: '+plansNeeded+' שרטוטים',
       wzSummary:cur === 'summary' && !S.submitted, wzSent:cur === 'summary' && S.submitted, showWizNav:!S.submitted,
+      wizRequired:stepFields(cur).some(x => x.required),
+      wizMissing:(() => { const bad = S.wizTried === cur ? stepFields(cur).filter(x => x.err) : [], names = bad.map(x => x.label.replace(/ \(.*\)$/, '')).join(', ');
+        return !bad.length ? '' : (bad.length === 1 ? 'כדי להמשיך יש להשלים או לתקן שדה אחד: ' : 'כדי להמשיך יש להשלים או לתקן '+bad.length+' שדות: ')+names; })(),
       wizNextLabel:cur === 'summary' ? (S.busy ? 'שולח…' : 'שלח') : 'המשך',
       wizNext:() => {
-        if(S.busy || !gateOk(stepFields(cur))) return;
+        if(S.busy) return;
+        const faulty = stepFields(cur).find(x => x.err);
+        if(!gateOk(stepFields(cur))){ // say what is missing beside the button, and go to the first of them
+          this.setState({wizTried:cur}, () => { const e = document.getElementById('f-' + faulty.key); if(e){ e.focus({preventScroll:true}); e.scrollIntoView({block:'center', behavior:'smooth'}); } });
+          return;
+        }
         if(cur === 'summary'){ this.submitProject(); return; }
         this.setStep(wStep + 1);
       },
