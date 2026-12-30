@@ -44,6 +44,11 @@ export function withInner(scene, inner) {
   }));
   return { ...scene, rooms };
 }
+/** The scene with what the architect told about single rooms: a ceiling height of its own (cm), and the elements already in it. */
+export function withOwn(scene, ceil = {}, has = {}) {
+  if (!scene.rooms) return scene;
+  return { ...scene, rooms: Object.fromEntries(Object.entries(scene.rooms).map(([k, r]) => [k, { ...r, ceiling: ceil[k] || null, has: has[k] || [] }])) };
+}
 /** The stretch of the room's wall that a point of the plan stands on, as found by the plan reading: {wall, s, a, b, ext, marked}. */
 export function wallStretch(room, at, inner) {
   if (!room || !room.walls) return null;

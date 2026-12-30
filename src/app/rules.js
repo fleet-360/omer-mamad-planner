@@ -143,12 +143,15 @@ export function snap(room, el) {
 /** The ceiling as the rules take it: a number (concrete ceiling, cm above the finished floor), or {cm, low} when the
  * ממ״ד has a lowered ceiling. The Omer is measured from the lowered ceiling (Oren, first meeting); the pipes from the
  * concrete, as the guide measures the room's height (section 2.2). `out` = the lowered ceiling outside the ממ״ד, for the
- * gas pipes' way (gasRoute). */
-export const ceilingParts = (c) => (c && typeof c === 'object' ? { cm: c.cm, low: c.low || null, out: c.out || null } : { cm: c ?? DEFAULT_CEILING, low: null, out: null });
+ * gas pipes' way (gasRoute). A room with a height of its own (room.ceiling, src/app/scene.js withOwn) goes by that one. */
+export const ceilingParts = (c, room) => {
+  const p = c && typeof c === 'object' ? { cm: c.cm, low: c.low || null, out: c.out || null } : { cm: c ?? DEFAULT_CEILING, low: null, out: null };
+  return room && room.ceiling ? { cm: room.ceiling, low: p.low < room.ceiling ? p.low : null, out: p.out < room.ceiling ? p.out : null } : p;
+};
 
 /** drop = this Omer's own height under the ceiling, when the architect set one. */
 export function heightOf(t, ceiling, room, drop) {
-  const { cm, low } = ceilingParts(ceiling), K = rulesFor(room);
+  const { cm, low } = ceilingParts(ceiling, room), K = rulesFor(room);
   if (t === 'omer') return (low || cm) - (drop || K.omerDrop);
   return Math.min(K.preferred[t] ?? Infinity, cm - K.ceilingGap);
 }
@@ -161,7 +164,7 @@ export function heightOf(t, ceiling, room, drop) {
  */
 export function measure(room, el, ceiling = DEFAULT_CEILING) {
   if (el.t === 'sprinkler') return {};
-  const { cm, low } = ceilingParts(ceiling), h = heightOf(el.t, ceiling, room, el.drop);
+  const { cm, low } = ceilingParts(ceiling, room), h = heightOf(el.t, ceiling, room, el.drop);
   const out = { h: r(h), ...(el.t === 'omer' ? { below: r((low || cm) - h), ...(low ? { lowered: true } : {}) } : {}) };
   const n = nearest(room, el.x, el.y);
   if (n.off > RULES.onWall) return out;
@@ -201,7 +204,7 @@ export function gasRoute(room, el, ceiling = DEFAULT_CEILING) {
   if (ROUTES.includes(el.route)) return { kind: el.route, text: ROUTE_ORDER[el.route], chosen: true };
   const n = nearest(room, el.x, el.y);
   if (n.off > RULES.onWall) return null;
-  const h = heightOf('omer', ceiling, room, el.drop), { out } = ceilingParts(ceiling), w = room.walls[n.wall];
+  const h = heightOf('omer', ceiling, room, el.drop), { out } = ceilingParts(ceiling, room), w = room.walls[n.wall];
   if (isExt(room, n.wall, n.s)) return { kind: 'outside', text: 'הצינור יוצא אל מחוץ לבניין: נדרש כיסוי חיצוני לצנרת' };
   if (out && h - RULES.sleeve.omer / 2 >= out) return { kind: 'lowered', text: `הצינור (${r(h)} ס״מ) מעל תחתית ההנמכה החיצונית (${r(out)} ס״מ): הצנרת נכנסת אליה ישירות` };
   const low = out ? `הצינור (${r(h)} ס״מ) לא נכנס ישירות להנמכה החיצונית (${r(out)} ס״מ). ` : '';
@@ -312,8 +315,8 @@ function kindChecks(room, els) {
 
 /** Check one ממ״ד. els = [{t, x, y}] in plan coordinates. -> [{rule, level: 1 | 0 | -1, title, text}] */
 export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING } = {}) {
-  const bad = [], on = [];
-  for (const t of needs) if (!els.some(e => e.t === t)) bad.push({ rule: 'missing', level: -1, text: `חסר: ${NAME[t]}` });
+  const bad = [], on = [], given = (room.has || []).filter(t => needs.includes(t) && !els.some(e => e.t === t));
+  for (const t of needs) if (!els.some(e => e.t === t) && !given.includes(t)) bad.push({ rule: 'missing', level: -1, text: `חסר: ${NAME[t]}` });
   for (const e of els) {
     if (e.t === 'sprinkler') {
       const w = nearest(room, e.x, e.y);
@@ -335,7 +338,8 @@ export function check(room, els, { needs = required(), ceiling = DEFAULT_CEILING
   const shared = room.kind === 'mamak' || room.kind === 'mamam', src = rule => (shared && ['height', 'corner', 'between', 'missing'].includes(rule) ? SOURCE.shared : SOURCE[rule]);
   const routes = els.filter(e => e.t === 'omer').map(e => gasRoute(room, e, ceiling)).filter(Boolean)
     .map(g => tag({ rule: 'route', level: 1, title: 'מסלול צנרת הגז (הצעה)', text: g.chosen ? g.text : `${g.text}. ${ROUTE_NOTE}`, source: OREN }));
-  return [...bad.map(b => tag({ title: TITLE[b.rule], source: src(b.rule), ...b })), ...routes, ...passed.map(rule => tag({ rule, level: 1, title: TITLE[rule], text: PASS[rule], source: src(rule) }))]
+  return [...bad.map(b => tag({ title: TITLE[b.rule], source: src(b.rule), ...b })), ...routes, ...given.map(t => tag({ rule: 'given', level: 1, title: 'רכיב שכבר קיים בתוכנית', text: `${NAME[t]}: סומן כקיים על ידי האדריכל. המיקום והמרחקים שלו לא נבדקו`, source: '' })),
+    ...passed.map(rule => tag({ rule, level: 1, title: TITLE[rule], text: rule === 'missing' && given.length ? 'כל הרכיבים הנדרשים הוצבו או סומנו כקיימים.' : PASS[rule], source: src(rule) }))]
     .sort((a, b) => a.level - b.level);
 }
 
@@ -432,6 +436,9 @@ export function propose(room, { fixed = [], needs = required(), ceiling = DEFAUL
     if (hadIn && hadOut) { /* both by hand: check() says what is wrong, if anything */ }
     else if (win) { if (!hadIn) put(win.i); if (!hadOut) put(win.o); }
     else for (const [t, x] of [['vent_in', a], ['vent_out', b]]) if (!x.ok.length || (a.ok.length && b.ok.length)) blocked.push({ t, name: NAME[t], why: x.ok.length ? TITLE.inout : reason(x.why) });
+  } else { // the other pipe is already in the plan, its place unknown: air in still prefers an outside wall
+    single('vent_in', c => c.warns * 5000 - (isExt(room, c.wall, c.s) ? 2000 * extShare(room, c.wall) : 0));
+    single('vent_out', c => c.warns * 5000);
   }
   single('cable', fromDoor);
   return { placed, blocked };
@@ -538,9 +545,9 @@ export function unblock(room, t, { fixed = [], needs = required(), ceiling = DEF
       ? proposeOmer(room, { fixed: rest, ceiling, count: 9 }).some(p => !p.warns.length && !plan(room, [...rest, { ...bare(p), t }], ceiling).some(b => b.t === e.t))
       : works(room, rest, ceiling) && !plan(room, rest, ceiling).some(b => b.t === e.t)) return out(`להזיז את ${NAME[e.t]}`);
   }
-  const c = ceilingParts(ceiling);
+  const c = ceilingParts(ceiling, room), free60 = { ...room, ceiling: null }; // tried with other heights than its own
   for (let d = 5; d <= 60; d += 5) {
-    if (t === 'omer' && c.low ? c.low + d <= c.cm && again(room, { ...c, low: c.low + d }) : again(room, { ...c, cm: c.cm + d }))
+    if (t === 'omer' && c.low ? c.low + d <= c.cm && again(free60, { ...c, low: c.low + d }) : again(free60, { ...c, cm: c.cm + d }))
       return out(t === 'omer' && c.low ? `להגביה את ההנמכה בממ״ד ב‑${d} ס״מ, ל‑${r(c.low + d)}` : `להגביה את התקרה ב‑${d} ס״מ, ל‑${r(c.cm + d)}`);
     for (const wall of WALLS) for (const o of (room.walls[wall].openings || []).filter(x => x.type === 'door')) for (const way of [d, -d]) {
       const from = o.from + way, to = o.to + way, p = partAt(room, wall, (o.from + o.to) / 2);

@@ -29,6 +29,9 @@ export function cleanPlacement(body, plan) {
       apt: Object.fromEntries(keys.map((k) => [k, state(body.apt?.[k])])),
       blocked: Object.fromEntries(keys.map((k) => [k, list(body.blocked?.[k] ?? [], 20, (b) => ({ t: type(b.t), name: text(b.name), why: text(b.why) }))])),
       result: body.result === true,
+      // one room's own ceiling height (cm), and the elements the architect marked as already in it
+      ceil: Object.fromEntries(keys.filter((k) => body.ceil?.[k]).map((k) => [k, num(body.ceil[k], 150, 600)])),
+      has: Object.fromEntries(keys.filter((k) => body.has?.[k]).map((k) => [k, [...new Set(list(body.has[k], 6, type))]])),
       // stretches of wall the architect marked as inner, over what the plan reading found (src/app/scene.js withInner)
       inner: Object.fromEntries(keys.map((k) => [k, list(body.inner?.[k] ?? [], 20, (w) => {
         if (!['N', 'E', 'S', 'W'].includes(w.wall)) throw new Error('wall');

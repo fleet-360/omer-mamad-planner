@@ -2,44 +2,16 @@
 // Generated from the approved design (omer-mamad-planner) and kept 1:1 with it.
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
 import Shortcuts from '../ui/Shortcuts.jsx';
-import { Fragment, useRef, useState } from 'react';
+import { Fragment } from 'react';
 import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
 import ElementIcon from '../ui/ElementIcon.jsx';
 import Tags from '../ui/Tags.jsx';
 import CheckRow from '../ui/CheckRow.jsx';
-
-/** "Next" points left in Hebrew and stands to the left of its word (inline SVG: the browser never mirrors it). */
-const NEXT = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ flex: 'none' }}><path d="M8 2L4 6l4 4" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>;
+import RoomReview from '../ui/RoomReview.jsx';
+import { NEXT } from '../ui/arrows.jsx';
 import { WheelDiv } from '../ui/WheelDiv.jsx';
 import { usePicture } from '../ui/usePicture.js';
-
-/** Something open, told at first sight: orange = to be checked, red = it blocks the files. A click leads to where it is dealt with. */
-function Alert({ c, where }) {
-  const field = useRef(null), [bad, setBad] = useState(false);
-  const save = () => { const x = field.current ? field.current.value : ''; if (!x || (c.input.min && (+x < c.input.min || +x > c.input.max))) setBad(true); else c.input.set(x); };
-  const color = c.talk ? '#4A5568' : c.todo ? '#4C6EF5' : c.block ? '#C2255C' : '#D9480F', Tag = c.show && !c.input ? 'button' : 'div';
-  const show = c.show && ((e) => { if (c.input) { if (e.target.closest('input,button')) return; field.current.focus(); } c.show(); });
-  return (
-    <Tag key={c.flash || 'still'} data-flash={c.flash ? '' : undefined} data-alert={c.talk ? 'talk' : c.todo ? 'todo' : c.block ? 'block' : 'warn'} data-alert-go={c.show ? '' : undefined} title={c.show ? 'הצגה בשרטוט' : undefined} onClick={show} style={sx("display:flex;gap:9px;align-items:flex-start;width:100%;text-align:start;font-family:inherit;padding:9px 11px;border:1.5px solid " + color + ";background:" + (c.talk ? '#F3F5F7' : c.todo ? '#F7F8FF' : c.block ? '#FFF0F4' : '#FFF1E6') + ";color:#1A1A17;" + (c.show ? "cursor:pointer;" : "") + (c.flash ? "animation:" + (c.talk ? "talkBlink" : c.block ? "blockBlink" : "alertBlink") + " .55s ease-in-out 6 alternate" : ""))}>
-      <span aria-hidden="true" style={sx("flex:none;width:22px;height:22px;border-radius:50%;background:" + color + ";color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700")}>{c.talk ? 'i' : c.todo ? '+' : c.block ? '×' : '!'}</span>
-      <span style={sx("flex:1;min-width:0")}>
-        <span style={sx("display:block;font-size:13px;font-weight:700;line-height:1.4;color:" + color)}>{tx(c.todo ? 'נותר להציב' : (c.block ? 'חוסם: ' : c.talk ? 'לתיאום: ' : 'לבדיקה: ') + c.title)}</span>
-        <span style={sx("display:block;font-size:12px;line-height:1.5")}>{where ? tx(where + ' · ') : ''}{tx(c.text)}</span>
-        {c.input ? (
-          <span style={sx("display:flex;align-items:center;gap:6px;margin-top:8px")}>
-            <input ref={field} data-alert-input type="number" aria-label={c.input.label} defaultValue={c.input.value} placeholder={c.input.ph} dir="ltr"
-              onKeyDown={(e) => { if (e.key === 'Enter') save(); }}
-              style={sx("width:84px;height:32px;border:1px solid #DEDCD5;background:#fff;padding:0 8px;font-family:'IBM Plex Mono',monospace;font-size:13px")} />
-            <span style={sx("font-size:12px")}>ס״מ</span>
-            <button data-alert-save onClick={save} style={sx("height:32px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer")}>שמירה</button>
-          </span>
-        ) : null}
-        {c.input && bad ? <span role="alert" style={sx("display:block;margin-top:5px;font-size:12px;font-weight:600;color:#C2255C")}>{c.input.min ? `יש להקליד גובה בין ${c.input.min} ל-${c.input.max} ס״מ` : 'יש להקליד גובה'}</span> : null}
-      </span>
-    </Tag>
-  );
-}
 
 export default function Canvas({ v }) {
   const step = usePicture(v.scene.img); // the whole plan first, then the rooms and the elements on it
@@ -295,7 +267,7 @@ export default function Canvas({ v }) {
                 {v.selCard.omer ? (
                   <div data-sel-omer style={sx("padding:12px 14px;border-bottom:1px solid #EDEBE4;display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;font-size:12px")}>
                     <label htmlFor="omer-drop" style={sx("font-weight:600")}>מתחת לתקרה (ס״מ)</label>
-                    <input id="omer-drop" key={v.selCard.id + ':' + v.selCard.omer.drop} data-omer-drop type="number" min={v.selCard.omer.limits[0]} max={v.selCard.omer.limits[1]} step="1" defaultValue={v.selCard.omer.drop} title={tx('הרגיל:') + ' ' + v.selCard.omer.usual}
+                    <input id="omer-drop" key={v.selCard.id + ':' + v.selCard.omer.drop} data-omer-drop type="number" min={v.selCard.omer.limits[0]} max={v.selCard.omer.limits[1]} step="1" defaultValue={v.selCard.omer.drop} title={'הרגיל: ' + v.selCard.omer.usual}
                       onKeyDown={e => { if(e.key === 'Enter') e.currentTarget.blur(); }}
                       onBlur={e => { const n = Number(e.currentTarget.value); if(n !== v.selCard.omer.drop) v.selCard.omer.set({drop:n === v.selCard.omer.usual ? 0 : n}); }}
                       style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;padding:0 8px;font-family:'IBM Plex Mono',monospace;font-size:13px;text-align:center")} />
@@ -606,108 +578,7 @@ export default function Canvas({ v }) {
                   <button className="hv-5" onClick={v.hideResult} title="הסתרת הלוח" style={sx("width:42px;border:0;border-inline-start:1px solid #EDEBE4;background:#fff;font-size:12px;cursor:pointer;color:#6B6A63")}>✕</button>
                 </div>
                 {v.side === 'rooms' ? (
-                  <>
-                    <div style={sx("padding:10px 14px 0;font-size:12px;color:#6B6A63;line-height:1.5")}>{tx(v.resultSummary)}</div>
-                <div style={sx("padding:12px;display:flex;flex-direction:column;gap:10px")}>
-                  {(v.openForAll || []).map((c) => <Alert key={c.key} c={c} where={c.where} />)}
-                  {(v.resultApts || []).map((a, i11) => (
-                    <Fragment key={i11}>
-                      <div style={sx(a.cardStyle)}>
-                        {" "}
-                        <div style={sx("display:flex;align-items:center;gap:9px;margin-bottom:9px")}>
-                          <div style={sx(a.badgeStyle)}>{tx(a.badge)}</div>
-                          <div style={sx("flex:1;min-width:0")}>
-                            {" "}
-                            {a.go
-                              ? <button onClick={a.go} title="הצגה על התוכנית" style={sx("border:0;background:none;padding:0;font-size:13.5px;font-weight:500;font-family:inherit;color:#4C6EF5;cursor:pointer")}>{tx(a.name)}</button>
-                              : <div style={sx("font-size:13.5px;font-weight:500")}>{tx(a.name)}</div>}
-                            {" "}
-                            <div style={sx("font-size:11.5px;color:#8C8A82;font-family:'IBM Plex Mono',monospace")}>{tx(a.meta)}</div>
-                            {" "}
-                          </div>
-                        </div>
-                        {(a.alerts || []).length ? <div style={sx("display:flex;flex-direction:column;gap:6px;margin-bottom:12px")}>{a.alerts.map((c) => <Alert key={c.title + c.text} c={c} />)}</div> : null}
-                        {a.omer ? (
-                          <div role="group" aria-label="מיקום העומר" style={sx("display:flex;flex-direction:column;gap:5px;margin-bottom:11px")}>
-                            <div style={sx("display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600")}>
-                              <span>{tx("מיקום העומר")}</span>
-                              {a.omer.manual ? <span style={sx("font-weight:500;color:#6B6A63")}>{tx("מיקום ידני")}</span> : null}
-                            </div>
-                            {a.omer.list.map(o => (
-                              <button key={o.num} className="hv-5" onClick={o.pick} aria-pressed={o.on} title={o.title} style={sx(o.style)}>
-                                <span style={sx(o.numStyle)}>{o.num}</span>
-                                <span style={sx("flex:1")}>{tx(o.label)}{o.warn ? <span data-omer-warn="" style={sx("display:block;font-size:11px;color:#B84300;line-height:1.4")}>{tx(o.warnText)}</span> : null}{o.route ? <span data-omer-route="" title={o.route.text} style={sx("display:block;font-size:11px;color:#6B6A63;line-height:1.4")}>{tx("צנרת הגז:")} {tx(o.route.label)}</span> : null}</span>
-                                {o.warn ? <span style={sx("color:#B84300;font-weight:500")}>{tx("לבדיקה")}</span> : null}
-                              </button>
-                            ))}
-                            {a.omer.why ? <div style={sx("font-size:11.5px;color:#6B6A63;line-height:1.45")}>{tx(a.omer.why)}</div> : null}
-                            {a.omer.route ? <div data-omer-route-why="" style={sx("font-size:11.5px;color:#6B6A63;line-height:1.45")}>{tx("צנרת הגז:")} {tx(a.omer.route)}. <b style={sx("font-weight:600")}>{tx(a.omer.routeNote)}</b></div> : null}
-                            {a.omer.fix ? <div data-omer-fix="" style={sx("font-size:11.5px;color:#B84300;line-height:1.45")}>{tx("אין מיקום תקין. השינוי הקטן ביותר שיפתור:")} {tx(a.omer.fix)}</div> : null}
-                          </div>
-                        ) : null}
-                        {" "}
-                        <div style={sx("display:flex;flex-direction:column;gap:5px;margin-bottom:11px")}>
-                          {(a.notes || []).map((n, i12) => (
-                            <Fragment key={i12}>
-                              <div style={sx("display:flex;gap:7px;font-size:12px;color:#4A4943;line-height:1.5")}>
-                                <span style={sx(n.mark)}>{tx(n.icon)}</span>
-                                <span data-note="">{tx(n.text)}</span>
-                              </div>
-                            </Fragment>
-                          ))}
-                        </div>
-                        {" "}
-                        {a.pending ? (
-                          <>
-                            {" "}
-                            <div style={sx("display:flex;gap:6px")}>
-                              <button data-approve className="hv-1" disabled={!!a.notYet} title={a.notYet || undefined} onClick={a.approve} style={sx("flex:1;height:32px;background:#4C6EF5;color:#fff;border:0;font-size:12.5px;font-weight:500;cursor:pointer" + (a.notYet ? ";opacity:.45;cursor:not-allowed" : ""))}>
-                                {tx(v.scene.approve)}
-                              </button>
-                              <button className="hv-5" onClick={a.retry} style={sx("height:32px;padding:0 12px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer")}>
-                                נסה שוב
-                              </button>
-                              <button className="hv-10" onClick={a.reject} style={sx("height:32px;padding:0 12px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;color:#C2255C;cursor:pointer")}>
-                                דחה
-                              </button>
-                            </div>
-                            {a.notYet ? <div data-not-yet style={sx("font-size:11.5px;line-height:1.45;color:#5F5D56;margin-top:6px")}>{tx(a.notYet)}</div> : null}
-                            {" "}
-                          </>
-                        ) : null}
-                        {" "}
-                        {a.done ? (
-                          <>
-                            {" "}
-                            <div style={sx(a.doneStyle)}>{tx(a.doneLabel)}</div>
-                            {a.twins ? (
-                              <div data-twins style={sx("margin-top:8px;padding:9px 10px;background:#F2F4FF;border:1px solid #D9DFFC;display:flex;gap:8px;align-items:center")}>
-                                <div style={sx("flex:1;min-width:0;font-size:11.5px;line-height:1.45;color:#3B4A9C")}>
-                                  {a.twins.go ? <b style={sx("display:block;color:#1A1A17;font-size:12px")}>אותו ממ״ד חוזר בשרטוט</b> : null}
-                                  {a.twins.who}
-                                </div>
-                                {a.twins.go ? (
-                                  <button data-twins-go onClick={a.twins.go} className="hv-1" style={sx("height:30px;padding:0 11px;background:#4C6EF5;color:#fff;border:0;font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;flex:none")}>{a.twins.label}</button>
-                                ) : null}
-                              </div>
-                            ) : null}
-                            {" "}
-                          </>
-                        ) : null}
-                        {" "}
-                      </div>
-                    </Fragment>
-                  ))}
-                </div>
-                {" "}
-                <div style={sx("padding:12px 14px;border-top:1px solid #EDEBE4;background:#FBFAF8;display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:0")}>
-                  {!v.only && v.waitingRooms ? <div data-waiting-rooms style={sx("font-size:11.5px;line-height:1.45;color:#5F5D56;width:100%")}>{tx('עוד לא מוכנים לאישור: ממ״ד ') + v.waitingRooms}</div> : null}
-                  <button className="hv-2" disabled={!v.only && v.noneReady} onClick={v.only ? v.only.back : v.approveAll} style={sx("flex:1;height:36px;background:#1A1A17;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer" + (!v.only && v.noneReady ? ";opacity:.45;cursor:not-allowed" : ""))}>
-                    {tx(v.only ? 'חזרה לכל הממ״דים' : v.scene.approveAll)}
-                  </button>
-                </div>
-                {" "}
-                  </>
+                  v.reviewRoom ? <RoomReview r={v.reviewRoom} /> : null
                 ) : (
                   <>
                     <div data-checks style={sx("padding:10px 14px;border-bottom:1px solid #EDEBE4;display:flex;flex-direction:column;gap:7px")}>

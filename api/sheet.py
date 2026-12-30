@@ -21,6 +21,8 @@ from ezdxf.addons.drawing import Frontend, RenderContext, layout
 from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration
 from ezdxf.addons.drawing.pymupdf import PyMuPdfBackend, PyMuPdfRenderBackend
 
+from cadsheets import given
+
 FONTS = fitz.Archive(str(Path(__file__).parent / "_data" / "fonts"))
 CSS = """
 @font-face { font-family: R; src: url(Rubik-400.ttf); }
@@ -307,6 +309,8 @@ def _title(page, sheet, rect, what, scale=None, n=None, of=None):
 
 PROPOSAL = "<span class='muted'>הצעה</span>"  # our suggestion (the gas pipes' route), not a check against the regulations
 
+GIVEN = "<span class='muted'>קיים</span>"  # already in the plan, by the architect's word: its place was not checked
+
 
 def _level(lv, acked=False):
     if lv == 0 and acked:  # a warning the architect checked and approved on the review screen
@@ -352,7 +356,7 @@ def _summary(out, sheet, items, pages, rooms, src=None, at=None):
             f"<p class='muted'>{_esc(sheet.get('ceiling'))}</p>")
     used = _box(page, fitz.Rect(M, M, A3.width - M - SIDE - 16, M + 70), head)
     report = "<h2>דוח תאימות לתקנות פיקוד העורף</h2><table><tr><th>מצב</th><th>בדיקה</th><th>פירוט</th><th>מקור</th><th>ממ״ד</th></tr>"
-    report += "".join(f"<tr><td>{PROPOSAL if r.get('proposal') else _level(r.get('level', 1), r.get('acked'))}</td><td>{_esc(r.get('title'))}</td><td>{_esc(r.get('text'))}</td><td class='muted'>{_esc(r.get('source') or '')}</td><td class='n'>{_esc(r.get('apts'))}</td></tr>" for r in rows[:80])
+    report += "".join(f"<tr><td>{PROPOSAL if r.get('proposal') else GIVEN if r.get('given') else _level(r.get('level', 1), r.get('acked'))}</td><td>{_esc(r.get('title'))}</td><td>{_esc(r.get('text'))}</td><td class='muted'>{_esc(r.get('source') or '')}</td><td class='n'>{_esc(r.get('apts'))}</td></tr>" for r in rows[:80])
     report += "</table><p class='muted'>הבדיקה אוטומטית, לפי אוגדן ההנחיות לתכנון אדריכלי למרחבים מוגנים של פיקוד העורף (ספטמבר 2024), הנחיית ענף הנדסה לאוורור וסינון (ספטמבר 2025) ורשימת המוצרים המאושרים (יוני 2026). היא אינה מחליפה את אישור הרשות המוסמכת.</p>"
     top = M + used + 6
     used2 = _box(page, fitz.Rect(M, top, A3.width - M - SIDE - 16, A3.height - M), report)
@@ -400,6 +404,7 @@ def _room_page(out, sheet, room, items, src, at, n, of, overlay=None):
     table = ("<h2>רכיבי הממ״ד</h2><table><tr><th>רכיב</th><th>קוד</th><th>קיר</th><th>מהפינה</th><th>גובה מרכז</th><th>מתחת לתקרה</th></tr>"
              + "".join(f"<tr><td>{_esc(e.get('name'))}</td><td class='n'>{_esc(e.get('code'))}</td><td>{_esc(e.get('wall') or '—')}</td>"
                        f"<td class='n'>{_esc(e.get('cm', '—'))}</td><td class='n'>{_esc(e.get('h', '—'))}</td><td class='n'>{_esc(e.get('below', '—'))}</td></tr>" for e in mine)
+             + "".join(f"<tr><td>{_esc(t)}</td><td colspan='5'>קיים בתוכנית, לפי סימון האדריכל. המיקום לא נבדק</td></tr>" for t in given(room))
              + "</table><p class='muted'>כל המידות בס״מ. המרחק מהפינה נמדד לאורך פני הבטון; הגובה ממפלס הריצוף הגמור.</p>")
     for e in mine:  # how to install the Omer, in Oren's wording (src/app/rules.js omerNote)
         lines = _guide(e)

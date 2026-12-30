@@ -1063,3 +1063,29 @@ L / R: הצד שאליו יוצאת הצנרת, במבט מבחוץ אל הממ�
 האישור ייפתח אחרי הצבת כל הרכיבים הנדרשים	Approval opens once every required element is placed	L’approbation s’ouvre une fois tous les éléments requis placés
 האישור ייפתח אחרי תיקון הבעיות החוסמות	Approval opens once the blocking issues are fixed	L’approbation s’ouvre une fois les problèmes bloquants corrigés
 עוד לא מוכנים לאישור	Not ready for approval yet	Pas encore prêts pour l’approbation
+כבר קיים	Already there	Déjà présent
+רכיב שכבר קיים בתוכנית? יש לסמן, ואין צורך להציב אותו	Element already in the plan? Tick it, no need to place it	Élément déjà sur le plan ? Cochez-le, inutile de le placer
+רכיב שכבר קיים בתוכנית	Element already in the plan	Élément déjà présent sur le plan
+רכיבים שכבר קיימים בתוכנית	Elements already in the plan	Éléments déjà présents sur le plan
+סומן כקיים על ידי האדריכל. המיקום והמרחקים שלו לא נבדקו	Marked as existing by the architect. Its place and distances were not checked	Indiqué comme existant par l'architecte. Sa position et ses distances n'ont pas été vérifiées
+סומנו על ידי האדריכל	Marked by the architect	Indiqués par l'architecte
+כל הרכיבים הנדרשים הוצבו או סומנו כקיימים.	All the required elements were placed or marked as existing.	Tous les éléments requis ont été placés ou indiqués comme existants.
+לכל הממ״דים	For all the rooms	Pour toutes les pièces
+רק לממ״ד הזה	For this room only	Pour cette pièce seulement
+רק בממ״ד הזה	this room only	cette pièce seulement
+על מה הגובה חל	What the height applies to	À quoi la hauteur s'applique
+גובה התקרה	Ceiling height	Hauteur du plafond
+החלפה	Swap	Changer
+הקודם	Previous	Précédent
+הבא	Next	Suivant
+אשר ועבור לממ״ד הבא	Approve and go to the next room	Approuver et passer à la pièce suivante
+לממ״ד הבא	To the next room	Pièce suivante
+לכל הבדיקות	To all the checks	Toutes les vérifications
+יש בעיות לטיפול	Issues to handle	Points à traiter
+ממתין לאישור	Awaiting approval	En attente d'approbation
+בדקתי ואני מאשר, בכל הממ״דים שבהם זה מופיע	I checked and approve, in every room where it appears	J'ai vérifié et j'approuve, dans toutes les pièces concernées
+העתקת התכנון	Copy the plan	Copier le plan
+התכנון הועתק מ	The plan was copied from	Le plan a été copié de
+שכבר אושר.	already approved.	déjà approuvée.
+יש להקליד גובה בין 150 ל-600 ס״מ	Enter a height between 150 and 600 cm	Saisissez une hauteur entre 150 et 600 cm
+נשאר לבדוק ולאשר.	Check it and approve.	Reste à vérifier et approuver.

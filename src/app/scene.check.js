@@ -1,8 +1,8 @@
 // node src/app/scene.check.js
 import SAMPLE from './samplePlan.js';
 import assert from 'node:assert/strict';
-import { DEMO, fromPlan, nearestRoom, focusOn, toCm, withInner, wallStretch } from './scene.js';
-import { check, propose, proposeOmer, required, snap, elementProblems, toPlan } from './rules.js';
+import { DEMO, fromPlan, nearestRoom, focusOn, toCm, withInner, wallStretch, withOwn } from './scene.js';
+import { check, propose, proposeOmer, required, snap, elementProblems, toPlan, heightOf } from './rules.js';
 import { cleanPlacement } from '../../server/services/placement.js';
 
 const W = (o = {}) => ({ thick: 25, ext: [], openings: [], holes: [], behind: [], ...o });
@@ -37,7 +37,9 @@ const [demo] = toCm(DEMO, [{ t: 'cable', apt: 'r3', x: DEMO.boxes.r3.x, y: DEMO.
 assert.ok(Math.abs(demo.x - SAMPLE.rooms[2].x) < 1 && demo.h === 220);
 // what the server keeps of a placement
 const plan = { rooms: [{ id: 'r1', status: 'ok' }, { id: 'r2', status: 'no' }] }, el = { t: 'omer', apt: 'r1', x: 1, y: 2 };
-assert.deepEqual(cleanPlacement({ placed: [{ ...el, evil: 1 }], apt: { r1: 'approved', r9: 'approved' }, result: true }, plan), { placed: [el], apt: { r1: 'approved' }, blocked: { r1: [] }, result: true, inner: { r1: [] } });
+assert.deepEqual(cleanPlacement({ placed: [{ ...el, evil: 1 }], apt: { r1: 'approved', r9: 'approved' }, result: true }, plan), { placed: [el], apt: { r1: 'approved' }, blocked: { r1: [] }, result: true, ceil: {}, has: {}, inner: { r1: [] } });
+assert.deepEqual((({ ceil, has }) => [ceil, has])(cleanPlacement({ placed: [el], ceil: { r1: 300, r9: 300 }, has: { r1: ['cable', 'cable'] } }, plan)), [{ r1: 300 }, { r1: ['cable'] }]);
+for (const bad of [{ ceil: { r1: 90 } }, { has: { r1: ['x'] } }]) assert.equal(cleanPlacement({ placed: [el], ...bad }, plan), null);
 assert.deepEqual(cleanPlacement({ placed: [el], inner: { r1: [{ wall: 'W', a: 0, b: 67, evil: 1 }] } }, plan).inner, { r1: [{ wall: 'W', a: 0, b: 67 }] });
 assert.equal(cleanPlacement({ placed: [el], inner: { r1: [{ wall: 'X', a: 0, b: 67 }] } }, plan), null);
 for (const bad of [{}, { placed: [{ ...el, apt: 'r2' }] }, { placed: [{ ...el, t: 'x' }] }, { placed: [{ ...el, x: 1e9 }] }, { placed: [{ ...el, x: '1' }] }]) assert.equal(cleanPlacement(bad, plan), null);
@@ -50,5 +52,14 @@ for (const bad of [{}, { placed: [{ ...el, apt: 'r2' }] }, { placed: [{ ...el, t
   assert.ok(!elementProblems(m.rooms.r1, [cable])[0].some((p) => p.rule === 'inner'));
   assert.deepEqual([m.rooms.r1.walls.N.ext, m.rooms.r1.walls.N.extAuto, wallStretch(m.rooms.r1, at, inner.r1).marked], [[], [[0, 350]], true]);
   assert.deepEqual(withInner(m, {}).rooms.r1.walls.N.ext, [[0, 350]]); // taken back
+}
+// one room with a ceiling of its own and an element that is already in it: the others stay as they were
+{
+  const k = DEMO.keys, m = withOwn(DEMO, { [k[0]]: 300 }, { [k[0]]: ['cable'] }), needs = required({ hvac: 'מיני מרכזי + עילי בממ״ד' });
+  assert.deepEqual([heightOf('omer', 270, m.rooms[k[0]]) - heightOf('omer', 270, m.rooms[k[1]]), heightOf('omer', 270, withOwn(m).rooms[k[0]])], [30, heightOf('omer', 270, DEMO.rooms[k[0]])]);
+  const missing = (r) => check(m.rooms[r], [], { needs }).filter((c) => c.rule === 'missing' && c.level < 0).length;
+  assert.equal(missing(k[1]) - missing(k[0]), 1);
+  assert.ok(check(m.rooms[k[0]], [], { needs }).some((c) => c.rule === 'given' && c.level === 1));
+  assert.ok(['vent_in', 'vent_out'].every((t) => propose(m.rooms[k[0]], { needs: [t] }).placed.some((p) => p.t === t))); // one pipe is still proposed when the other is already there
 }
 console.log('scene ok');

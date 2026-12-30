@@ -131,6 +131,11 @@ LEGEND = ["מקרא",
           "כל המידות בס״מ"]
 
 
+def given(room):
+    """The names of the elements the architect marked as already in this room."""
+    return [str(t)[:40] for t in room.get("given")[:6]] if isinstance(room.get("given"), list) else []
+
+
 def _legend(p, x1, top):
     y = top
     for i, s in enumerate(LEGEND):
@@ -236,6 +241,7 @@ def add(doc, place, k, items, sheet):
 
         def room_side(p, x0, x1, top, bottom, mine=mine):
             rows = [[e.get("name") or e.get("code"), e.get("code"), e.get("wall") or "—", _n(e.get("cm")), _n(e.get("h")), _n(e.get("below"))] for e in mine]
+            rows += [[t, "קיים", "—", "—", "—", "—"] for t in given(r)]
             y = p.table(x0, x1, top, ["רכיב", "קוד", "קיר", "מהפינה", "גובה", "מתחת לתקרה"], rows, [3.2, 2.4, 1.3, 1.4, 1.2, 1.6], h=TXT * 0.92, title="רכיבי הממ״ד")
             for e in mine:  # how to install the Omer, in Oren's wording (src/app/rules.js omerNote)
                 lines = e.get("guide") if isinstance(e.get("guide"), list) else []

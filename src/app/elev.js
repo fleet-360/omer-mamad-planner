@@ -13,9 +13,8 @@ const r1 = n => Math.round(n * 10) / 10;
 
 /** -> [{room, short, ceiling, low, walls: [{key, name, len, openings: [{type, label, a, b, top}], els: [{code, name, a, h, d, pipes, body}]}]}] */
 export function elevations(scene, keys, placed, meta, ceiling) {
-  const { cm, low } = ceilingParts(ceiling);
   return keys.filter(k => scene.rooms[k]).map(k => {
-    const room = scene.rooms[k], mine = placed.filter(p => p.apt === k && p.t !== 'sprinkler');
+    const room = scene.rooms[k], { cm, low } = ceilingParts(ceiling, room), mine = placed.filter(p => p.apt === k && p.t !== 'sprinkler');
     const walls = ORDER.map(wall => {
       const L = len(room, wall), at = s => (flips(wall) ? L - s : s);
       const span = (a, b) => { const x = [at(a), at(b)].sort((p, q) => p - q); return [r1(x[0]), r1(x[1])]; };
