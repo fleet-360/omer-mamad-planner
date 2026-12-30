@@ -443,7 +443,7 @@ export default class OmerApp extends React.Component {
       this._work[S.scene.id] = {scene:S.scene, placed:S.placed, blocked:S.blocked, apt:S.apt, autoPhase:S.autoPhase, palFold:S.palFold, layer:S.layer, resultHidden:S.resultHidden};
     store('omer-plan', id);
     const show = (scene, work, note = '') => turn === this._turn && this.setState({
-      scene, sceneNote:note, saved:'', placed:[], blocked:{}, inner:{}, autoPhase:'idle', autoStep:0, palFold:false, layer:'all', resultHidden:false, hover:null, drag:null, dropMiss:null, onlyApt:null, exportDone:false, exportError:'',
+      scene, sceneNote:note, saved:'', placed:[], blocked:{}, inner:{}, autoPhase:'idle', autoStep:0, palFold:false, layer:'all', resultHidden:false, hover:null, drag:null, dropMiss:null, omerMsg:null, onlyApt:null, exportDone:false, exportError:'',
       apt:Object.fromEntries(scene.keys.map(k => [k, 'idle'])), zoom:1, pan:{x:0,y:0}, ...work
     }, () => { if(scene.id && scene.keys.length) this.focusRooms(scene.keys); });
     if(!id || this._work[id]) { const w = this._work[id] || {}; show(w.scene || DEMO, w); return; }
@@ -507,7 +507,7 @@ export default class OmerApp extends React.Component {
     const S = this.state, there = S.onlyApt === a;
     if(!rows.length) return this.showOnly(a);
     const was = S.lastFlash && S.lastFlash.apt === a ? rows.findIndex(c => c.key === S.lastFlash.key) : -1, row = rows[(was + 1) % rows.length];
-    const mine = row.ids.filter(id => S.placed.some(p => p.id === id && p.apt === a)), flash = {apt:a, key:row.key, ids:mine, block:row.ok < 0, at:Date.now()};
+    const mine = row.ids.filter(id => S.placed.some(p => p.id === id && p.apt === a)), flash = {apt:a, key:row.key, ids:mine, block:row.ok < 0, talk:row.rule === 'sprinkler' && row.ok === 0, at:Date.now()};
     // the approval panel was closed: it stays closed when the element's own card can tell the issue
     const closed = there && S.resultHidden && mine.length > 0, at = there ? this.roomAt(a) : null;
     clearTimeout(this._fl);
@@ -777,6 +777,7 @@ export default class OmerApp extends React.Component {
   }
   /** Undo: every change to the placed elements first keeps what was there (up to 50 steps, for the open plan). */
   remember(placed = this.state.placed){
+    if(this.state.omerMsg) this.setState({omerMsg:null}); // its "undo" would now take back something else
     this._hist = [...(this._hist || []).slice(-49), {placed, apt:this.state.apt, blocked:this.state.blocked, phase:this.state.autoPhase === 'running' ? 'result' : this.state.autoPhase}];
     if(this._hist.length === 1) this.forceUpdate();
   }
@@ -784,7 +785,7 @@ export default class OmerApp extends React.Component {
     const last = (this._hist || []).pop();
     if(!last) return;
     clearInterval(this._t);
-    this.setState({placed:last.placed, apt:last.apt, blocked:last.blocked, hover:null, drag:null, autoPhase:last.phase});
+    this.setState({placed:last.placed, apt:last.apt, blocked:last.blocked, omerMsg:null, hover:null, drag:null, autoPhase:last.phase});
   }
   /** Where an element may stand while dragged: on the nearest wall of its own room (it never leaves the wall or the room);
    * a sprinkler, in the ceiling, anywhere inside its room. at = where the pointer would put it. */
@@ -820,7 +821,10 @@ export default class OmerApp extends React.Component {
       const m = this.state.placed.find(p => p.id === d.id);
       if(m && (m.x !== d.x0 || m.y !== d.y0)) this.keepOn(m.apt);
     });
-    if(d && d.kind === 'pan' && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) this.setState({sel:null, selMsg:''});
+    if(d && d.kind === 'pan' && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4){
+      if(d.tap && !this.state.sel) d.tap(); // a click on a room does what its tag does; with an element's card open it only closes the card
+      else this.setState({sel:null, selMsg:''});
+    }
     if(d) this.setState({drag:null, dragXY:null});
   }
 
@@ -857,11 +861,13 @@ export default class OmerApp extends React.Component {
     return {placed:[...fixed, ...p.placed].map(({t, x, y, drop, dev}) => ({t, x, y, ...(t === 'omer' ? {drop, dev} : {}), apt:a, step:STEP_OF[t]})), blocked:[...missing, ...p.blocked].map(say)};
   }
   /** The architect picks another place for the Omer: the automatic elements are arranged again around it. */
-  pickOmer(a, place){
+  pickOmer(a, place, num){
     const hand = this.byHand(a), r = this.autoApt(a, hand, place), k = Date.now();
     this.remember();
+    clearTimeout(this._om);
+    this._om = setTimeout(() => this.setState({omerMsg:null}), 9000);
     this.setState(s => ({
-      apt:{...s.apt, [a]:'pending'}, blocked:{...s.blocked, [a]:r.blocked}, hover:null,
+      apt:{...s.apt, [a]:'pending'}, blocked:{...s.blocked, [a]:r.blocked}, hover:null, issueKey:null, omerMsg:{apt:a, num},
       placed:[...s.placed.filter(p => p.apt !== a), ...hand, ...r.placed.map((p,i) => ({id:'o'+a+i+k, ...p}))]
     }));
   }
@@ -1220,22 +1226,24 @@ export default class OmerApp extends React.Component {
       S.placed.filter(p => p.apt === a && p.t !== 'sprinkler').forEach(p => { const n = nearestWall(room, p.x, p.y); (byWall[n.wall] = byWall[n.wall] || []).push({id:p.id, s:n.s}); });
       Object.values(byWall).forEach(list => list.sort((x, y) => x.s - y.s).forEach((e, i) => { dimAt[e.id] = 18 + 13*i; }));
     });
+    // to be agreed with the safety consultant, not a fault: told calmly, in a colour of its own; it still waits for approval in the checks
+    const isTalk = c => c.rule === 'sprinkler' && (c.level === 0 || c.ok === 0), TALK = '#4A5568';
     const FS = 12.5*upx; // the names of the elements; where each one stands is set below, once the rooms' tags are known (labels.js)
     const markers = P.filter(m => SC.rooms[m.apt]).map(m => {
-      const c = meta(m.t), hovered = S.hover === m.id, issues = issuesOf[m.id] || [];
-      const level = issues.some(i => i.level < 0) ? -1 : issues.length ? 0 : 1, color = level < 0 ? RED : level === 0 ? ORANGE : c.color;
+      const c = meta(m.t), hovered = S.hover === m.id, issues = issuesOf[m.id] || [], talk = issues.length > 0 && issues.every(isTalk);
+      const level = talk ? 1 : issues.some(i => i.level < 0) ? -1 : issues.length ? 0 : 1, color = talk ? TALK : level < 0 ? RED : level === 0 ? ORANGE : c.color;
       const near = roomPx(m.apt), focus = hovered || dragging === m.id || S.sel === m.id;
       const sym = symbol(SC.rooms[m.apt], m, ceilingNow, {dimAt:dimAt[m.id] || 22});
       // what is wrong stands under the name, in short lines
-      const lines = [...sym.note.lines, ...(level < 1 ? wrap(issues[0].short || issues[0].title || issues[0].text, 30) : [])];
+      const lines = [...sym.note.lines, ...(issues.length ? wrap(issues[0].short || issues[0].title || issues[0].text, 30) : [])];
       const w = Math.max(...lines.map(l => l.length))*FS*0.62 + FS, h = (lines.length - 1)*FS*1.25 + FS*1.45;
       const named = !dragging && (focus || near > 230);
       return {
-        id:m.id, apt:m.apt, bx:sym.x, by:sym.y, color:c.color, stroke:color, level, focus, selected:S.sel === m.id,
+        id:m.id, apt:m.apt, bx:sym.x, by:sym.y, color:talk ? TALK : c.color, stroke:color, level, focus, selected:S.sel === m.id,
         shapes:sym.shapes.map(s => s.kind === 'circle' ? {circle:true, cx:s.cx, cy:s.cy, r:s.r, dash:s.dash} : {d:path(s.pts, s.kind === 'poly'), closed:s.kind === 'poly', fill:s.fill, axis:s.axis, dash:s.dash}),
         hit:path(sym.hit, true),
         sw:1.4*upx, fs:FS,
-        dim:(dragging ? dragging === m.id : focus || near > 380 || S.onlyApt === m.apt) && sym.dim ? {...sym.dim, bad:issues.some(i => i.rule === 'corner')} : null,
+        dim:(dragging ? dragging === m.id : focus || near > 380 || S.onlyApt === m.apt && near > 200) && sym.dim ? {...sym.dim, bad:issues.some(i => i.rule === 'corner')} : null,
         note:named ? {lines, w, h, issue:level < 1, from:sym.note.lines.length} : null, at:[sym.x, sym.y], el:m, body:sym.hit,
         down:e => { e.stopPropagation(); e.preventDefault(); const p = this.toSvg(e.clientX, e.clientY); this.setState({drag:{kind:'marker', id:m.id, ox:m.x - p.x, oy:m.y - p.y, x0:m.x, y0:m.y}, hover:null}); },
         enter:e => {
@@ -1359,7 +1367,7 @@ export default class OmerApp extends React.Component {
     }));
     const keyOf = Object.fromEntries(KEYS.map(a => [SC.short[a], a]));
     // a missing height is typed right on the row; a misplaced element can be moved by itself; any warning can be approved
-    const INPUT = {'גובה התקרה לא הוזן':{key:'floorCeil', label:'גובה תקרת הבטון מפני הריצוף (ס״מ)', ph:'260'},
+    const INPUT = {'גובה התקרה לא הוזן':{key:'floorCeil', label:'גובה תקרת הבטון מפני הריצוף (ס״מ)', ph:'260', min:150, max:600},
       'הנמכת תקרה בממ״ד':{key:'lowInH', label:'גובה הנמכת התקרה מפני הריצוף (ס״מ)', ph:'252'}};
     const FIXABLE = ['corner', 'opening', 'leaf', 'inner', 'body'], plan = SC.id || 'sample';
     const checkRows = [...merged.values()].sort((x,y) => x.level - y.level).map(c => {
@@ -1367,7 +1375,7 @@ export default class OmerApp extends React.Component {
       const inp = warn && INPUT[c.title] && !c.source ? INPUT[c.title] : null;
       return {ok:c.level, rule:c.rule, icon:c.rule === 'route' ? 'i' : c.level > 0 ? '✓' : c.level === 0 ? '!' : '×', title:c.title, desc:c.text, source:c.source, tags:c.tags || [], apt:c.apts.join(' · '),
         key, warn, acked:warn && !!S.acks[key], ack:on => this.ackRow(key, on),
-        input:inp && {label:inp.label, ph:inp.ph, value:S.f[inp.key] || '', set:v => { this.setF(inp.key, v); this.keepFix({id:'input|' + inp.key, title:c.title, field:inp.key, label:inp.label, ph:inp.ph, apt:c.apts.join(' · ')}); }},
+        input:inp && {label:inp.label, ph:inp.ph, min:inp.min, max:inp.max, value:S.f[inp.key] || '', set:v => { this.setF(inp.key, v); this.keepFix({id:'input|' + inp.key, title:c.title, field:inp.key, label:inp.label, ph:inp.ph, apt:c.apts.join(' · ')}); }},
         fix:warn && FIXABLE.includes(c.rule) && rooms.length ? () => this.fixRow(key, rooms, c.text) : null, fixMsg:S.fixMsg[key] || '',
         inner:c.level < 1 && ['inner', 'sprinkler', 'inout'].includes(c.rule) && rooms.length ? () => this.innerRow(rooms, c.rule) : null,
         ackedBy:warn && S.acks[key] ? ackText(S.acks[key]) : '', rooms,
@@ -1390,10 +1398,10 @@ export default class OmerApp extends React.Component {
     const flashOf = (a, n) => flashRow && S.flash.apt === a && (n.title === flashRow.title && n.text === flashRow.desc || flashRow.rule === 'missing' && (n.rule === 'missing' || !n.rule && n.level < 0)) ? S.flash.at : 0;
     // a numbered badge on each element of an open issue, the number of the issue in the list
     const badgeOf = {};
-    openRows.forEach((c, i) => c.ids.forEach(id => { if(!badgeOf[id]) badgeOf[id] = i + 1; }));
+    openRows.forEach((c, i) => !isTalk(c) && c.ids.forEach(id => { if(!badgeOf[id]) badgeOf[id] = i + 1; }));
     markers.forEach(m => { m.badge = badgeOf[m.id] && !dragging ? {n:badgeOf[m.id], x:m.bx - 14*upx, y:m.by - 14*upx, r:8*upx, fs:9.5*upx} : null; });
     const curRow = checkRows.find(c => c.current), curIds = curRow ? curRow.ids : [];
-    markers.forEach(m => { m.current = !dragging && S.flash && S.flash.ids.includes(m.id) ? 'flash|' + S.flash.at : !dragging && curIds.includes(m.id) ? S.issueKey + '|' + (S.issueAt || 0) : ''; m.currentBlock = !!(S.flash && S.flash.block); });
+    markers.forEach(m => { m.current = !dragging && S.flash && S.flash.ids.includes(m.id) ? 'flash|' + S.flash.at : !dragging && curIds.includes(m.id) ? S.issueKey + '|' + (S.issueAt || 0) : ''; m.currentBlock = !!(S.flash && S.flash.block); m.currentTalk = !!(S.flash && S.flash.talk); });
     // what is open in one room alone (what holds for every room stands under "כל הממ״דים" in the panel, as in its groups)
     const own = c => KEYS.length === 1 || c.rooms.length < KEYS.length;
     const openIn = a => openRows.filter(c => own(c) && c.rooms.includes(a)).length, blockIn = a => openRows.filter(c => c.ok < 0 && own(c) && c.rooms.includes(a)).length;
@@ -1414,11 +1422,11 @@ export default class OmerApp extends React.Component {
       const places = S.apt[a] === 'running' ? [] : this.omerPlaces(a, this.byHand(a)), now = S.placed.filter(p => p.apt === a && p.t === 'omer');
       if(!places.length) return;
       const names = omerNames(places, WALL_NAME);
-      const list = places.map((p,i) => ({...p, num:i+1, name:names[i], on:now.some(m => Math.hypot(m.x - p.x, m.y - p.y) < 1.5*SC.m), pick:() => this.pickOmer(a, p)}));
+      const list = places.map((p,i) => ({...p, num:i+1, name:names[i], on:now.some(m => Math.hypot(m.x - p.x, m.y - p.y) < 1.5*SC.m), pick:() => this.pickOmer(a, p, i + 1)}));
       omerOf[a] = {list, manual:now.length > 0 && !list.some(p => p.on)};
     });
     const omerColor = meta('omer').color;
-    const omerSpots = KEYS.flatMap(a => (omerOf[a] && S.apt[a] === 'pending' ? omerOf[a].list : []).filter(p => !p.on).map(p => {
+    const omerSpots = KEYS.flatMap(a => (omerOf[a] && S.apt[a] === 'pending' && roomPx(a) > 230 ? omerOf[a].list : []).filter(p => !p.on).map(p => {
       // another place for the unit: its outline, dashed, where it would stand; a click moves it there
       const sym = symbol(SC.rooms[a], {t:'omer', x:p.x, y:p.y}, ceilingNow);
       return {num:p.num, pick:p.pick, title:'חלופה '+p.num+' לעומר: '+p.name, color:omerColor, sw:1.4*upx, fs:10.5*upx,
@@ -1443,7 +1451,7 @@ export default class OmerApp extends React.Component {
         cardStyle:'border:1px solid '+(st === 'approved' ? '#CFE3D6' : st === 'rejected' ? '#F0D3DE' : '#DEDCD5')+';background:'+(st === 'approved' ? '#FAFDFB' : '#fff')+';padding:13px 14px',
         badgeStyle:dot(st === 'approved' ? '#2F6F4E' : st === 'rejected' ? '#C2255C' : acc, 26, 11),
         // what is open in the room stands first on its card, in full colour; what was approved goes down to the quiet lines
-        alerts:st === 'running' || st === 'rejected' ? [] : joinMissing(notesFor(a).filter(n => n.level < 1 && !n.acked)).map(n => ({title:n.title, text:n.text, block:n.level < 0, flash:flashOf(a, n), ...(n.rule === 'missing' && S.apt[a] === 'idle' ? {todo:true, text:n.text.replace(/^חסר(ים)?: /, '')} : {})})),
+        alerts:st === 'running' || st === 'rejected' ? [] : joinMissing(notesFor(a).filter(n => n.level < 1 && !n.acked)).map(n => ({title:n.title, text:n.text, block:n.level < 0, talk:isTalk(n), flash:flashOf(a, n), ...(n.rule === 'missing' && S.apt[a] === 'idle' ? {todo:true, text:n.text.replace(/^חסר(ים)?: /, '')} : {})})),
         notes:(st === 'running' ? [{level:0}] : notesFor(a).filter(n => n.level > 0 || n.acked).map(n => n.acked ? {icon:'✓', level:1, text:'נבדק ואושר · '+n.title} : n)).map(n => ({icon:st === 'running' ? '·' : n.icon, text:st === 'running' ? 'מריץ מחדש את ההצבה…' : n.text,
           mark:'flex:none;font-weight:600;color:'+(n.level > 0 ? '#2F6F4E' : n.level === 0 ? '#E8590C' : '#C2255C')})),
         pending:st === 'pending' || (st === 'idle' && countIn(a) > 0), done:st === 'approved' || st === 'rejected',
@@ -1475,16 +1483,18 @@ export default class OmerApp extends React.Component {
     const byHandNow = a => S.apt[a] === 'idle', faults = a => openRows.filter(c => c.rooms.includes(a) && !(c.rule === 'missing' && byHandNow(a)));
     const toFix = openRows.filter(c => !(c.rule === 'missing' && c.rooms.every(byHandNow))).length;
     const doneIn = a => ' · הוצבו ' + opts.needs.filter(t => S.placed.some(p => p.apt === a && p.t === t)).length + ' מתוך ' + opts.needs.length;
-    const rowsIn = a => faults(a).filter(c => (own(c) || c.ids.some(id => S.placed.some(p => p.id === id && p.apt === a)))), hereIn = a => rowsIn(a).length;
+    const rowsIn = a => faults(a).filter(c => (own(c) || c.ids.some(id => S.placed.some(p => p.id === id && p.apt === a)))), hereIn = a => rowsIn(a).filter(c => !isTalk(c)).length;
+    const talkIn = a => S.apt[a] !== 'rejected' && rowsIn(a).some(isTalk), tagRows = a => started ? [...rowsIn(a).filter(c => !isTalk(c)), ...rowsIn(a).filter(isTalk)] : [];
+    const started = S.autoPhase === 'result' || S.placed.length > 0;
     const tagIssue = a => (S.placed.length || S.autoPhase === 'result') && S.apt[a] !== 'rejected' && hereIn(a) ? ' · ' + (hereIn(a) === 1 ? 'בעיה אחת לטיפול' : hereIn(a) + ' בעיות לטיפול') : '';
-    const badgeColor = a => faults(a).some(c => c.ok < 0 && own(c)) && tagIssue(a) ? '#C2255C' : tagIssue(a) ? '#D9480F' : byHandNow(a) ? acc : stColor[S.apt[a]];
+    const badgeColor = a => faults(a).some(c => c.ok < 0 && own(c)) && tagIssue(a) ? '#C2255C' : tagIssue(a) ? '#D9480F' : byHandNow(a) || talkIn(a) ? acc : stColor[S.apt[a]];
     // "פרטי ממ״ד": each room with its walls, door and window keeps its full colours, framed and named, while the rest of the plan steps back
     const litBox = a => { const z = SC.boxes[a], R = SC.rooms[a] || {}, t = w => ((R.walls && R.walls[w] && R.walls[w].thick) || 38)/(R.k || 2.65); // the sample has no wall thickness: 38 cm covers its outer walls
       return {key:a, x:z.x - t('W'), y:z.y - t('N'), w:z.w + t('W') + t('E'), h:z.h + t('N') + t('S')}; };
-    // one room shown alone (its tag was clicked): the rest of the plan steps far back, and nothing of the other rooms stands on it
+    // the room in focus (it, or its tag, was clicked): the view closes in on it and its card stands alone; the other rooms stay marked
     const lit = k => S.layer === k && (!only || k === 'omer');
-    const only = KEYS.includes(S.onlyApt) && SC.boxes && SC.boxes[S.onlyApt] ? S.onlyApt : null, seen = a => !only || a === only;
-    const litRooms = (S.layer === 'omer' || only) && SC.boxes ? KEYS.filter(a => SC.boxes[a] && seen(a)).map(litBox) : [];
+    const only = KEYS.includes(S.onlyApt) && SC.boxes && SC.boxes[S.onlyApt] ? S.onlyApt : null;
+    const litRooms = (S.layer === 'omer' || only) && SC.boxes ? KEYS.filter(a => SC.boxes[a]).map(litBox) : [];
     // what is seen of the sheet, in its own units; a room's tag moves along the wall when it would run off the edge of the view
     const wrapEl = this._sheet && this._sheet.current && this._sheet.current.parentElement, pad = 6*upx, big = mark*S.zoom*upx;
     const view = wrapEl ? {w:wrapEl.clientWidth*upx - 2*pad, h:wrapEl.clientHeight*upx - 2*pad} : null;
@@ -1496,10 +1506,9 @@ export default class OmerApp extends React.Component {
       return {x, y:foot - 6*big - h, w, h, foot};
     };
     const badgeAt = (a, text) => { const b = tagBox(a, text); return pct({x:b.x, y:b.foot}); };
-    const tagText = a => aptName(a) + (!S.placed.length && S.autoPhase !== 'result' ? '' : tagIssue(a) || (byHandNow(a) ? (countIn(a) ? doneIn(a) : '') : ' · ' + stLabel[S.apt[a]]));
-    const started = S.autoPhase === 'result' || S.placed.length > 0;
-    const aptBadges = S.autoPhase !== 'running' && !dragging ? KEYS.filter(a => SC.boxes && SC.boxes[a] && seen(a)).map(a => ({
-      text:tagText(a), apt:a, go:() => this.tagClick(a, tagIssue(a) ? rowsIn(a) : []), on:only === a, issue:!!tagIssue(a),
+    const tagText = a => aptName(a) + (!S.placed.length && S.autoPhase !== 'result' ? '' : tagIssue(a) || (byHandNow(a) ? (countIn(a) ? doneIn(a) : '') : talkIn(a) ? ' · לתיאום: ספרינקלר' : ' · ' + stLabel[S.apt[a]]));
+    const aptBadges = S.autoPhase !== 'running' && !dragging ? KEYS.filter(a => SC.boxes && SC.boxes[a]).map(a => ({
+      text:tagText(a), apt:a, go:() => this.tagClick(a, S.apt[a] === 'rejected' ? [] : tagRows(a)), on:only === a, issue:S.apt[a] !== 'rejected' && tagRows(a).length > 0,
       style:'position:absolute;'+badgeAt(a, tagText(a))+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:'+(tagIssue(a) ? badgeColor(a)+';color:#fff;font-weight:600' : '#fff')+';border:1px solid '+badgeColor(a)+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;pointer-events:auto;cursor:pointer'+';transform-origin:0 0'+sized,
       dotStyle:'width:7px;height:7px;border-radius:50%;background:'+(tagIssue(a) ? '#fff' : badgeColor(a))
     })) : [];
@@ -1509,22 +1518,21 @@ export default class OmerApp extends React.Component {
       dotStyle:'width:7px;height:7px;border-radius:50%;background:'+acc}));
 
     // ---- the names of the elements, each in a place of its own: clear of the others, the elements, the dimensions and the tags
-    const onView = m => seen(m.apt) || m.id === S.sel || !!dragging; // a part moved to another room stays in sight
     // rooms shown up close: the elements in heavier lines, each distance in the colour of its element
     const bold = litRooms.length > 0;
     if(bold) markers.forEach(m => { m.bold = true; m.sw = 2.1*upx; });
-    const spotsSeen = omerSpots.filter(o => !only || o.room === SC.rooms[only]);
-    const named = markers.filter(m => m.note && onView(m));
+    const spotsSeen = omerSpots;
+    const named = markers.filter(m => m.note);
     const around = pts => { const x = pts.map(p => p[0]), y = pts.map(p => p[1]), l = Math.min(...x), t = Math.min(...y); return {x:l, y:t, w:Math.max(...x) - l, h:Math.max(...y) - t}; };
-    const rings = [...spotsSeen.map(o => ({x:o.label.x, y:o.label.y, r:o.label.r})), ...markers.filter(m => m.badge && onView(m)).map(m => m.badge)].map(c => ({x:c.x - c.r, y:c.y - c.r, w:2*c.r, h:2*c.r}));
-    const dims = markers.filter(m => m.dim && onView(m));
+    const rings = [...spotsSeen.map(o => ({x:o.label.x, y:o.label.y, r:o.label.r})), ...markers.filter(m => m.badge).map(m => m.badge)].map(c => ({x:c.x - c.r, y:c.y - c.r, w:2*c.r, h:2*c.r}));
+    const dims = markers.filter(m => m.dim);
     if(dims.length) {
-      const nums = placeNumbers(dims.map(m => ({id:m.id, line:[m.dim.x1, m.dim.y1, m.dim.x2, m.dim.y2], w:m.dim.text.length*FS*.6 + FS*.6, h:FS*1.2})), [...rings, ...markers.filter(onView).map(m => around(m.body))]);
+      const nums = placeNumbers(dims.map(m => ({id:m.id, line:[m.dim.x1, m.dim.y1, m.dim.x2, m.dim.y2], w:m.dim.text.length*FS*.6 + FS*.6, h:FS*1.2})), [...rings, ...markers.map(m => around(m.body))]);
       dims.forEach(m => { const n = nums[m.id]; m.dim = {...m.dim, tx:n.x, ty:n.y, box:n.box}; });
     }
     if(named.length) {
       const blocks = [
-        ...markers.filter(onView).map(m => around(m.body)),
+        ...markers.map(m => around(m.body)),
         ...dims.flatMap(m => [around([[m.dim.x1, m.dim.y1], [m.dim.x2, m.dim.y2]]), m.dim.box]),
         ...rings,
       ];
@@ -1727,7 +1735,8 @@ export default class OmerApp extends React.Component {
       sheetStyle:'position:absolute;left:50%;top:50%;width:min(92%,1120px,calc((100vh - 170px)*'+(1000/SC.h).toFixed(4)+'));aspect-ratio:1000/'+SC.h+';background:#fff;border:1px solid #DEDCD5;box-shadow:0 6px 26px rgba(26,26,23,.09);transform:translate(calc(-50% + '+S.pan.x+'px),calc(-50% + '+S.pan.y+'px)) scale('+S.zoom+');transform-origin:center',
       onCanvasDown:e => {
         if(S.measure){ const p = this.scenePoint(e); if(p) this.setState(s => ({measure:{pts:s.measure.pts.length === 1 ? [s.measure.pts[0], p] : [p]}, mHover:null})); return; }
-        this.setState({drag:{kind:'pan', sx:e.clientX, sy:e.clientY, px:S.pan.x, py:S.pan.y}, hover:null});
+        const hit = e.button ? null : e.target.closest && e.target.closest('[data-room-hit]'), a = hit && hit.getAttribute('data-room-hit');
+        this.setState({drag:{kind:'pan', sx:e.clientX, sy:e.clientY, px:S.pan.x, py:S.pan.y, tap:a ? () => this.tagClick(a, S.apt[a] === 'rejected' ? [] : tagRows(a)) : null}, hover:null});
       },
       // the first time on a drawing the architect uploaded (not the sample): four tips over the real screen
       tour:S.tourDone || !SC.id ? null : [
@@ -1769,19 +1778,22 @@ export default class OmerApp extends React.Component {
       issueRooms:(() => { const f = S.flash && !S.flash.ids.length ? flashRow : null, c = f || checkRows.find(r => r.current); return c && (f || !c.ids.length) && !dragging ? (f ? [S.flash.apt] : c.rooms).filter(a => SC.boxes && SC.boxes[a]).map(a => { const z = SC.boxes[a];
         return {key:a + '|' + (f ? S.flash.at : S.issueAt || 0), style:'position:absolute;'+pct(z)+';width:'+(z.w/10)+'%;height:'+(z.h/SC.h*100)+'%;border:3px solid '+(c.ok < 0 ? '#C2255C' : '#E8590C')+';background:'+(c.ok < 0 ? 'rgba(194,37,92,.10)' : 'rgba(232,89,12,.10)')+';animation:roomBlink .55s ease-in-out '+(f ? 6 : 4)+' alternate;pointer-events:none;z-index:9'}; }) : []; })(),
       // before anything is placed, and while an element is carried from the list: where the ממ״דים are
-      roomFrames:SC.boxes && S.autoPhase !== 'running' && (S.drag && S.drag.kind === 'palette' || !started) ? KEYS.filter(a => SC.boxes[a] && (S.drag || seen(a))).map(a => ({...litBox(a), on:!!probe && probe.apt === a, carry:!!(S.drag && S.drag.kind === 'palette')})) : [],
+      // every room can be clicked, wall to wall; dragging from inside it still moves the drawing
+      roomHits:SC.boxes && !S.measure && S.autoPhase !== 'running' ? KEYS.filter(a => SC.boxes[a] && a !== only).map(litBox) : [],
+      roomFrames:SC.boxes && S.autoPhase !== 'running' && (S.drag && S.drag.kind === 'palette' || !started) ? KEYS.filter(a => SC.boxes[a]).map(a => ({...litBox(a), on:!!probe && probe.apt === a, carry:!!(S.drag && S.drag.kind === 'palette')})) : [],
       dropMiss:S.dropMiss && !S.drag && SC.rooms[S.dropMiss.apt] ? {text:meta(S.dropMiss.t).name + ': לא הוצב', why:'רכיב מוצב רק על קיר של ממ״ד, וכאן אין ממ״ד.', label:'הצגת ' + aptName(S.dropMiss.apt),
         show:() => { const a = S.dropMiss.apt; this.setState({dropMiss:null}, () => { if(this.state.onlyApt === a) this.focusRooms([a]); else this.showOnly(a); }); }, close:() => this.setState({dropMiss:null})} : null,
+      omerMsg:S.omerMsg && SC.rooms[S.omerMsg.apt] && !dragging ? {text:'העומר ב' + aptName(S.omerMsg.apt) + ' הוזז לחלופה ' + S.omerMsg.num, undo:() => this.undo(), close:() => this.setState({omerMsg:null})} : null,
       only:only ? {name:aptName(only), back:() => this.showAll()} : null,
-      markers:only ? markers.filter(onView) : S.layer === 'arch' ? [] : markers, dragZones:zones, zoneSw:8*upx, omerSpots:dragging || S.layer === 'arch' && !only ? [] : spotsSeen, palette, aptStatusList, scanZones, aptBadges,
+      markers:S.layer === 'arch' && !only ? [] : markers, dragZones:zones, zoneSw:8*upx, omerSpots:dragging || S.layer === 'arch' && !only ? [] : spotsSeen, palette, aptStatusList, scanZones, aptBadges,
       paletteDocked:S.vDraw === 'a', paletteFloating:S.vDraw === 'b',
       placedCount:S.placed.length,
       litRooms:litRooms.map(r => ({...r, inner:SC.boxes[r.key]})), litSw:1.6*upx, litWalls:dragging ? .5 : .8, litInside:dragging ? .4 : .26, // the architect's drawing steps back inside the room, its walls less
-      dragging:!!dragging, dragTip, sheetImgOpacity:only && !dragging ? .1 : S.layer === 'omer' ? .2 : dragging ? .35 : SC.keys.some(a => roomPx(a) > 380) ? .6 : 1, // close in on a room: the plan steps back
+      dragging:!!dragging, dragTip, sheetImgOpacity:only && !dragging || S.layer === 'omer' ? .2 : dragging ? .35 : SC.keys.some(a => roomPx(a) > 380) ? .6 : 1, // close in on a room: the plan steps back
       statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = לבדיקה · אדום = אסור, והסיבה ליד הרכיב') : '', // only while dragging; the shortcuts are behind the ? button
       keysOpen:!!S.keysOpen && !S.drag, toggleKeys:() => this.setState(s => ({keysOpen:!s.keysOpen})), closeKeys:() => this.setState({keysOpen:false}),
       hoverCard:!dragging && !!hm && hm.id !== S.sel, hv, selCard:dragging ? null : selCard,
-      moveHelp:(() => { const on = S.moveHelp && !only && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging && (S.tourDone || !SC.id) && !S.placed.some(p => p.manual);
+      moveHelp:(() => { const on = S.moveHelp && !only && !S.omerMsg && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging && (S.tourDone || !SC.id) && !S.placed.some(p => p.manual);
         if(S.moveHelp && S.placed.some(p => p.manual)) setTimeout(() => this.state.moveHelp && (store('omer-move-help', '1'), this.setState({moveHelp:false})), 0);
         if(on && !this._mhT) this._mhT = setTimeout(() => { store('omer-move-help', '1'); this.setState({moveHelp:false}); }, 10000);
         return on; })(),
@@ -1808,7 +1820,7 @@ export default class OmerApp extends React.Component {
       startAuto:() => this.startAuto(), autoLabel:S.placed.length ? 'תכנן מחדש אוטומטית' : 'תכנון ממ״דים אוטומטי',
       resultPanelStyle:'position:relative;order:1;flex:none;width:350px;align-self:stretch;overflow:auto;background:#fff;border-left:1px solid #DEDCD5;border-right:1px solid #DEDCD5;animation:fadeIn .2s ease both', // beside the drawing, never over it
       resultSummary:S.placed.length+' אלמנטים · '+nRooms+' · '+checkCounts.block+' חוסמות · '+checkCounts.warn+' לבדיקה · '+'אשר כל ממ״ד בנפרד',
-      openForAll:openRows.filter(c => c.rule !== 'missing' && !c.ids.length && KEYS.length > 1 && c.rooms.length === KEYS.length).map(c => ({key:c.key, title:c.title, text:c.desc, block:c.ok < 0, show:c.show})),
+      openForAll:openRows.filter(c => c.rule !== 'missing' && !c.ids.length && (KEYS.length > 1 || !c.rule) && c.rooms.length === KEYS.length).map(c => ({key:c.key, title:c.title, text:c.desc, block:c.ok < 0, show:c.input ? null : c.show, input:c.input, where:KEYS.length > 1 ? 'בכל הממ״דים' : ''})),
       resultApts:only ? resultApts.filter((_, i) => KEYS[i] === only) : resultApts, approveAll:() => this.setApt(Object.fromEntries(KEYS.map(k => [k, 'approved']))),
       scene:{img:SC.img, h:SC.h, note:S.sceneNote, toRooms:SC.id ? () => this.openRooms(SC.id) : null,
         title:sample ? SAMPLE_NAME+' · '+nRooms : nRooms+' · \u2068'+SC.file+'\u2069',

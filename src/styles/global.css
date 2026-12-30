@@ -16,7 +16,10 @@ input:focus,select:focus{outline:2px solid #4C6EF5;outline-offset:-1px}
 @keyframes sweep{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
 @keyframes dashRun{to{stroke-dashoffset:-40}}
 @keyframes roomBlink{from{opacity:1}to{opacity:.25}}
+[data-room-hit]{pointer-events:all;cursor:pointer;fill-opacity:0;stroke-opacity:0;transition:fill-opacity .15s,stroke-opacity .15s}
+[data-room-hit]:hover{fill-opacity:.12;stroke-opacity:1}
 @keyframes blockBlink{from{box-shadow:0 0 0 0 transparent}to{box-shadow:0 0 0 4px #C2255C}}
+@keyframes talkBlink{from{box-shadow:0 0 0 0 transparent}to{box-shadow:0 0 0 4px #4A5568}}
 @keyframes alertBlink{from{box-shadow:0 0 0 0 transparent}to{box-shadow:0 0 0 4px #E8590C}}
 @keyframes issueBlink{from{stroke-opacity:1;fill-opacity:1}to{stroke-opacity:.15;fill-opacity:.2}}
 @media (prefers-reduced-motion:reduce){[data-login-plan] *{animation:none !important}}

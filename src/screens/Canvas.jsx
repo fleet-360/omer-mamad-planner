@@ -2,7 +2,7 @@
 // Generated from the approved design (omer-mamad-planner) and kept 1:1 with it.
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
 import Shortcuts from '../ui/Shortcuts.jsx';
-import { Fragment } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { recolor } from '../app/theme.js';
 import { sx, tx } from '../ui/dom.jsx';
 import ElementIcon from '../ui/ElementIcon.jsx';
@@ -16,13 +16,25 @@ import { usePicture } from '../ui/usePicture.js';
 
 /** Something open, told at first sight: orange = to be checked, red = it blocks the files. A click leads to where it is dealt with. */
 function Alert({ c, where }) {
-  const color = c.todo ? '#4C6EF5' : c.block ? '#C2255C' : '#D9480F', Tag = c.show ? 'button' : 'div';
+  const field = useRef(null), [bad, setBad] = useState(false);
+  const save = () => { const x = field.current ? field.current.value : ''; if (!x || (c.input.min && (+x < c.input.min || +x > c.input.max))) setBad(true); else c.input.set(x); };
+  const color = c.talk ? '#4A5568' : c.todo ? '#4C6EF5' : c.block ? '#C2255C' : '#D9480F', Tag = c.show ? 'button' : 'div';
   return (
-    <Tag key={c.flash || 'still'} data-flash={c.flash ? '' : undefined} data-alert={c.todo ? 'todo' : c.block ? 'block' : 'warn'} onClick={c.show} style={sx("display:flex;gap:9px;align-items:flex-start;width:100%;text-align:start;font-family:inherit;padding:9px 11px;border:1.5px solid " + color + ";background:" + (c.todo ? '#F7F8FF' : c.block ? '#FFF0F4' : '#FFF1E6') + ";color:#1A1A17;" + (c.show ? "cursor:pointer;" : "") + (c.flash ? "animation:" + (c.block ? "blockBlink" : "alertBlink") + " .55s ease-in-out 6 alternate" : ""))}>
-      <span aria-hidden="true" style={sx("flex:none;width:22px;height:22px;border-radius:50%;background:" + color + ";color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700")}>{c.todo ? '+' : c.block ? '×' : '!'}</span>
+    <Tag key={c.flash || 'still'} data-flash={c.flash ? '' : undefined} data-alert={c.talk ? 'talk' : c.todo ? 'todo' : c.block ? 'block' : 'warn'} onClick={c.show} style={sx("display:flex;gap:9px;align-items:flex-start;width:100%;text-align:start;font-family:inherit;padding:9px 11px;border:1.5px solid " + color + ";background:" + (c.talk ? '#F3F5F7' : c.todo ? '#F7F8FF' : c.block ? '#FFF0F4' : '#FFF1E6') + ";color:#1A1A17;" + (c.show ? "cursor:pointer;" : "") + (c.flash ? "animation:" + (c.talk ? "talkBlink" : c.block ? "blockBlink" : "alertBlink") + " .55s ease-in-out 6 alternate" : ""))}>
+      <span aria-hidden="true" style={sx("flex:none;width:22px;height:22px;border-radius:50%;background:" + color + ";color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700")}>{c.talk ? 'i' : c.todo ? '+' : c.block ? '×' : '!'}</span>
       <span style={sx("flex:1;min-width:0")}>
-        <span style={sx("display:block;font-size:13px;font-weight:700;line-height:1.4;color:" + color)}>{tx(c.todo ? 'נותר להציב' : (c.block ? 'חוסם: ' : 'לבדיקה: ') + c.title)}</span>
+        <span style={sx("display:block;font-size:13px;font-weight:700;line-height:1.4;color:" + color)}>{tx(c.todo ? 'נותר להציב' : (c.block ? 'חוסם: ' : c.talk ? 'לתיאום: ' : 'לבדיקה: ') + c.title)}</span>
         <span style={sx("display:block;font-size:12px;line-height:1.5")}>{where ? tx(where + ' · ') : ''}{tx(c.text)}</span>
+        {c.input ? (
+          <span style={sx("display:flex;align-items:center;gap:6px;margin-top:8px")}>
+            <input ref={field} data-alert-input type="number" aria-label={c.input.label} defaultValue={c.input.value} placeholder={c.input.ph} dir="ltr"
+              onKeyDown={(e) => { if (e.key === 'Enter') save(); }}
+              style={sx("width:84px;height:32px;border:1px solid #DEDCD5;background:#fff;padding:0 8px;font-family:'IBM Plex Mono',monospace;font-size:13px")} />
+            <span style={sx("font-size:12px")}>ס״מ</span>
+            <button data-alert-save onClick={save} style={sx("height:32px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer")}>שמירה</button>
+          </span>
+        ) : null}
+        {c.input && bad ? <span role="alert" style={sx("display:block;margin-top:5px;font-size:12px;font-weight:600;color:#C2255C")}>{c.input.min ? `יש להקליד גובה בין ${c.input.min} ל-${c.input.max} ס״מ` : 'יש להקליד גובה'}</span> : null}
       </span>
     </Tag>
   );
@@ -99,6 +111,14 @@ export default function Canvas({ v }) {
               <button data-show-all onPointerDown={e => e.stopPropagation()} onClick={v.only.back} title="Esc"
                 style={sx("position:absolute;top:12px;left:12px;z-index:30;height:34px;padding:0 14px;border:1px solid #4C6EF5;background:#fff;color:#1A1A17;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(26,26,23,.14)")}>{tx('חזרה לכל הממ״דים')}</button>
             ) : null}
+            {v.omerMsg ? (
+              <div data-omer-msg role="status" onPointerDown={e => e.stopPropagation()}
+                style={sx("position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:33;background:#1A1A17;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.2);padding:8px 10px 8px 14px;display:flex;gap:14px;align-items:center;white-space:nowrap;font-size:13px")}>
+                <span>{tx(v.omerMsg.text)}</span>
+                <button data-omer-undo onClick={v.omerMsg.undo} style={sx("height:30px;padding:0 14px;background:#fff;color:#1A1A17;border:0;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer")}>ביטול</button>
+                <button onClick={v.omerMsg.close} aria-label="סגור" style={sx("border:none;background:none;cursor:pointer;font-size:16px;color:#fff;line-height:1;padding:0 2px")}>×</button>
+              </div>
+            ) : null}
             {v.dropMiss ? (
               <div data-drop-miss role="status" onPointerDown={e => e.stopPropagation()}
                 style={sx("position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:32;background:#fff;border:1.5px solid #D9480F;box-shadow:0 6px 20px rgba(0,0,0,.14);padding:10px 14px;display:flex;gap:14px;align-items:center;white-space:nowrap")}>
@@ -136,6 +156,7 @@ export default function Canvas({ v }) {
               {/* The elements, to scale, as marked on the architects' plans: sleeves across the wall, the Omer unit on its face,
                   a note with the height, and the distance from the corner. Red = breaks a rule, orange = a warning. */}
               <svg viewBox={`0 0 1000 ${v.scene.h}`} preserveAspectRatio="none" style={sx("position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:10")}>
+                {(v.roomHits || []).map((r) => <rect key={'hit' + r.key} data-room-hit={r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill={recolor('#4C6EF5')} stroke={recolor('#4C6EF5')} strokeWidth={v.litSw * 1.8}><title>התמקדות בממ״ד הזה בלבד</title></rect>)}
                 {(v.omerSpots || []).map((o, i) => (
                   <g key={'o' + i} onPointerDown={e => e.stopPropagation()} onClick={o.pick} style={{ cursor: 'pointer', pointerEvents: 'auto' }}>
                     <title>{o.title}</title>
@@ -156,7 +177,7 @@ export default function Canvas({ v }) {
                   <g key={m.id} onPointerDown={m.down} onMouseEnter={m.enter} onMouseLeave={m.leave} style={{ cursor: 'grab', pointerEvents: 'auto', touchAction: 'none' }}>
                     <title>גרור להזזה · לחיצה לפרטים</title>
                     <path data-el={m.id} d={m.hit} fill={m.focus && !m.selected ? 'rgba(76,110,245,.08)' : 'transparent'} pointerEvents="all" />
-                    {m.current ? <path key={m.current} d={m.hit} fill={m.currentBlock ? 'rgba(224,49,49,.3)' : 'rgba(232,89,12,.3)'} stroke={m.currentBlock ? '#E03131' : '#E8590C'} strokeWidth={m.sw * 3.2} style={{ animation: 'issueBlink .55s ease-in-out 6 alternate', transformBox: 'fill-box' }} data-current-el pointerEvents="none" /> : null}
+                    {m.current ? <path key={m.current} d={m.hit} fill={m.currentTalk ? 'rgba(74,85,104,.3)' : m.currentBlock ? 'rgba(224,49,49,.3)' : 'rgba(232,89,12,.3)'} stroke={m.currentTalk ? '#4A5568' : m.currentBlock ? '#E03131' : '#E8590C'} strokeWidth={m.sw * 3.2} style={{ animation: 'issueBlink .55s ease-in-out 6 alternate', transformBox: 'fill-box' }} data-current-el pointerEvents="none" /> : null}
                     {m.selected ? <path d={m.hit} fill="none" stroke={m.stroke} strokeOpacity=".55" strokeWidth={m.sw * 0.7} strokeDasharray={`${2.5 * m.sw} ${2 * m.sw}`} /> : null}
                     {m.level < 1 ? <path d={m.hit} fill="none" stroke={m.stroke} strokeWidth={m.sw * 1.2} strokeDasharray={`${3 * m.sw} ${2 * m.sw}`} /> : null}
                     {m.bold ? m.shapes.map((s, j) => s.circle ? null : <path key={'h' + j} d={s.d} fill="none" stroke="#fff" strokeWidth={m.sw * 3.4} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />) : null}
@@ -587,7 +608,7 @@ export default function Canvas({ v }) {
                   <>
                     <div style={sx("padding:10px 14px 0;font-size:12px;color:#6B6A63;line-height:1.5")}>{tx(v.resultSummary)}</div>
                 <div style={sx("padding:12px;display:flex;flex-direction:column;gap:10px")}>
-                  {(v.openForAll || []).map((c) => <Alert key={c.key} c={c} where="בכל הממ״דים" />)}
+                  {(v.openForAll || []).map((c) => <Alert key={c.key} c={c} where={c.where} />)}
                   {(v.resultApts || []).map((a, i11) => (
                     <Fragment key={i11}>
                       <div style={sx(a.cardStyle)}>
