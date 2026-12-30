@@ -409,7 +409,7 @@ def _room_page(out, sheet, room, items, src, at, n, of, overlay=None):
     mine = [e for e in items if e.get("room") == room.get("name")]
     table = ("<h2>רכיבי הממ״ד</h2><table><tr><th>רכיב</th><th>קוד</th><th>קיר</th><th>מהפינה</th><th>גובה מרכז</th><th>מתחת לתקרה</th></tr>"
              + "".join(f"<tr><td>{_esc(e.get('name'))}</td><td class='n'>{_esc(e.get('code'))}</td><td>{_esc(e.get('wall') or '—')}</td>"
-                       f"<td class='n'>{_esc(e.get('cm', '—'))}</td><td class='n'>{_esc('לתיאום' if e.get('hOpen') else e.get('h', '—'))}</td><td class='n'>{_esc(e.get('below', '—'))}</td></tr>" for e in mine)
+                       f"<td class='n'>{_esc(e.get('cm', '—'))}</td><td class='n'>{_esc(e.get('h', '—'))}</td><td class='n'>{_esc(e.get('below', '—'))}</td></tr>" for e in mine)
              + "".join(f"<tr><td>{_esc(t)}</td><td colspan='5'>קיים בתוכנית, לפי סימון האדריכל. המיקום לא נבדק</td></tr>" for t in given(room))
              + "</table><p class='muted'>כל המידות בס״מ. המרחק מהפינה נמדד לאורך פני הבטון; הגובה ממפלס הריצוף הגמור.</p>")
     for e in mine:  # how to install the Omer, in Oren's wording, and the cables

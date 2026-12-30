@@ -2,7 +2,7 @@
 // their plans: a sleeve across the wall with the pipe's axis through it, the Omer unit as a
 // filled rectangle on the inner face, a leader to a short note with the height. api/dxf.py draws the same in the DXF.
 // Pure functions, no React. Self-check: node src/app/symbols.check.js
-import { nearest, toPlan, measure, omerBody, sprinklerPass, heightOpen, OPEN_HEIGHT, RULES } from './rules.js';
+import { nearest, toPlan, measure, omerBody, sprinklerPass, RULES } from './rules.js';
 
 const UNIT = RULES.omerUnit;  // the unit along the wall, cm, to the right of the Omer's pipe (rules.js omerBody)
 const DEPTH = 20;  // the unit off the wall, cm
@@ -15,7 +15,7 @@ export const NOTE = {
 };
 /** The name on a note; the Omer says which indoor unit it serves, once that is known (el.unit). */
 export const noteOf = el => NOTE[el.t] && NOTE[el.t] + (el.unit ? ' · יחידה ' + el.unit : '');
-/** The height line of a note: centre above the finished floor; the Omer as Oren writes it, under the ceiling. */
+/** The height line of a note: centre above the finished floor; the Omer (as Oren writes it) and the passages under the ceiling. */
 export function heightNote(m) {
   if (m.h == null) return '';
   return m.below != null ? `H = ‎-${m.below} מתחתית ${m.lowered ? 'ההנמכה' : 'התקרה'} (${m.h})` : `H = ${m.h}`;
@@ -34,7 +34,7 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
   const [U, V] = AXES[n.wall], thick = (room.walls[n.wall] && room.walls[n.wall].thick) || 25;
   const P = (u, v) => [base.x + (U[0] * u + V[0] * v) / k, base.y + (U[1] * u + V[1] * v) / k];
   const box = (u0, u1, v0, v1) => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
-  const pass = sprinklerPass(room, el), m = pass || measure(room, el, ceiling), shapes = []; // a sprinkler's dimension is that of its passage
+  const pass = sprinklerPass(room, el, ceiling), m = pass || measure(room, el, ceiling), shapes = []; // a sprinkler's dimension is that of its passage
   const sleeve = (u, w) => {
     shapes.push({ kind: 'poly', pts: box(u - w / 2, u + w / 2, -thick, 0), fill: 'soft' });
     shapes.push({ kind: 'line', pts: [P(u, -thick - 14), P(u, 22)], axis: true }); // the pipe's axis across the wall
@@ -71,7 +71,7 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
   // the note: off the wall into the room, its leader from the element
   // noteU moves it along the wall, so that notes of elements close to one another stand clear of each other
   const [lx, ly] = el.t === 'sprinkler' ? [base.x + (26 + noteU) / k, base.y - (26 + noteAt - 62) / k] : P(noteU, noteAt);
-  const lines = [noteOf(el), heightOpen(el.t) ? OPEN_HEIGHT : heightNote(m)].filter(Boolean);
+  const lines = [noteOf(el), (pass ? 'מעבר: ' : '') + heightNote(m)].filter(Boolean);
   // a dimension from the corner, drawn inside the room
   let dim = null;
   if (m.ref && m.cm >= 1) {

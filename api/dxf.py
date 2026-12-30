@@ -203,9 +203,9 @@ def _style(doc):
 
 
 def _height(e):
-    """'H=212 (-38)': the centre above the finished floor, and under the ceiling when given (Omer). '' without a height."""
+    """'H=212 (-38)': the centre above the finished floor, and under the ceiling when given. '' without a height."""
     if e.get("h") is None:
-        return "גובה: לתיאום" if e.get("hOpen") else ""
+        return ""
     text = "H=%d" % round(_num(e["h"], 0, 1000))
     return text + (" (-%d)" % round(_num(e["below"], 0, 1000)) if e.get("below") is not None else "")
 
@@ -297,7 +297,7 @@ def draw(doc, elements, place, k=1.0, texts=None, labels_out=None):
         pts = [p for _, ps, _ in shapes for p in ps] or [(cx - 20 * k, cy - 20 * k), (cx + 20 * k, cy + 20 * k)]
         taken.append((min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)))
         inside = tuple(e.get("inside") or ()) if tuple(e.get("inside") or ()) in INSIDE else None
-        labels.append(((cx, cy), [t for t in (_name(e, code), _height(e)) if t], attr, inside, str(e.get("room", ""))))
+        labels.append(((cx, cy), [t for t in (_name(e, code), "גובה המעבר" if code == "OM-SPR" and _height(e) else "", _height(e)) if t], attr, inside, str(e.get("room", ""))))
         for key in ("ref", "at"):  # the corners the distances are measured from: the room's inner box, roughly
             if isinstance(e.get(key), dict):
                 corners.setdefault(str(e.get("room", "")), []).append(place(e[key]))

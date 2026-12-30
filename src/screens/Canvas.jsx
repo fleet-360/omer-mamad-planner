@@ -280,7 +280,7 @@ export default function Canvas({ v }) {
                           style={sx("min-width:0;height:32px;border:1px solid #DEDCD5;padding:0 8px;font-family:'IBM Plex Mono',monospace;font-size:13px;text-align:center")} />
                       </>
                     ) : null}
-                    <div style={sx("grid-column:1 / -1;font-size:11px;color:#8C8A82;line-height:1.45")}>רק דרך קיר פנימי. הגובה והמיקום הסופי בתיאום עם יועץ הבטיחות</div>
+                    <div style={sx("grid-column:1 / -1;font-size:11px;color:#8C8A82;line-height:1.45")}>רק דרך קיר פנימי. גובה המעבר: מרכז 25 ס״מ מתחתית התקרה. המיקום הסופי בתיאום עם יועץ הבטיחות</div>
                   </div>
                 ) : null}
                 {v.selCard.omer ? (

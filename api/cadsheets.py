@@ -273,7 +273,7 @@ def add(doc, place, k, items, sheet):
         mine = [e for e in items if e.get("room") == r.get("name")]
 
         def room_side(p, x0, x1, top, bottom, mine=mine):
-            rows = [[e.get("name") or e.get("code"), e.get("code"), e.get("wall") or "—", _n(e.get("cm")), "לתיאום" if e.get("hOpen") else _n(e.get("h")), _n(e.get("below"))] for e in mine]
+            rows = [[e.get("name") or e.get("code"), e.get("code"), e.get("wall") or "—", _n(e.get("cm")), _n(e.get("h")), _n(e.get("below"))] for e in mine]
             rows += [[t, "קיים", "—", "—", "—", "—"] for t in given(r)]
             y = p.table(x0, x1, top, ["רכיב", "קוד", "קיר", "מהפינה", "גובה", "מתחת לתקרה"], rows, [3.2, 2.4, 1.3, 1.4, 1.2, 1.6], h=TXT * 0.92, title="רכיבי הממ״ד")
             for e in mine:  # how to install the Omer, in Oren's wording, and the cables

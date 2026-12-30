@@ -18,7 +18,7 @@ import * as session from '../services/session.js';
 import * as flow from './flow.js';
 
 /** Checks that wait for somebody's agreement, not faults: told calmly, in a colour of their own. */
-const TALK_RULES = ['sprinkler', 'acpass'];
+const TALK_RULES = ['sprinkler'];
 const SCREENS = ['login','signup','projects','wizard','rooms','canvas','review','export','billing','settings'];
 /** When a warning was approved and by whom: '27.12 · רונן' (an older approval kept the date alone). */
 const ackText = v => { const d = typeof v === 'string' ? v : v && v.d, by = v && typeof v === 'object' ? v.by : ''; return [d ? d.split('-').reverse().slice(0, 2).join('.') : '', by].filter(Boolean).join(' · '); };
@@ -1294,9 +1294,9 @@ export default class OmerApp extends React.Component {
       const own = P.filter(p => p.apt === a);
       const per = SC.rooms[a] ? elementProblems(SC.rooms[a], own, {ceiling:ceilingNow}) : [];
       own.forEach((p, i) => { issuesOf[p.id] = per[i] || []; });
-      // the sprinkler's place and the AC passage's height are open until they are agreed: marked on the drawing too, until approved
+      // the sprinkler's place is open until it is agreed: marked on the drawing too, until approved
       const talks = SC.rooms[a] && own.length ? check(SC.rooms[a], own, {needs:[], ceiling:ceilingNow}).filter(c => TALK_RULES.includes(c.rule) && c.level === 0 && !ackedText(c)) : [];
-      talks.forEach(c => own.filter(p => p.t === c.rule && !issuesOf[p.id].length).forEach(p => { issuesOf[p.id] = [{...c, short:c.rule === 'sprinkler' ? 'לתיאום עם יועץ הבטיחות' : 'יש לתאם לפני ההגשה'}]; }));
+      talks.forEach(c => own.filter(p => p.t === c.rule && !issuesOf[p.id].length).forEach(p => { issuesOf[p.id] = [{...c, short:'לתיאום עם יועץ הבטיחות'}]; }));
     });
     // a device too close to the floor: marked on the drawing until fixed or approved. One height for the whole room, so it is not in elementProblems
     P.filter(p => p.t === 'omer' && SC.rooms[p.apt] && (!this.ruleOpts().assumed || ceilingNow.low || S.ceil[p.apt])).forEach(p => {
@@ -1381,7 +1381,7 @@ export default class OmerApp extends React.Component {
       const m = measure(room, p, ceilingNow), n = nearestWall(room, p.x, p.y);
       return [
         ...(p.t !== 'sprinkler' && n.off <= 10 ? [['קיר', WALL_NAME[n.wall] + (() => { const w = wallStretch(room, p, S.inner[p.apt]); return !w ? '' : w.marked ? ' · פנימי (סימון האדריכל)' : w.ext ? ' · קיר חוץ' : ' · פנימי'; })()]] : []),
-        ...(p.t === 'sprinkler' ? [...gapText(p).map((g, i) => [i ? '' : 'מרחק', g]), ...[sprinklerPass(room, p)].filter(Boolean).map(q => ['מעבר', WALL_NAME[q.wall] + ' · ' + q.cm + ' ס״מ מהפינה'])] : m.cm != null ? [['מהפינה', m.cm+' ס״מ']] : []),
+        ...(p.t === 'sprinkler' ? [...gapText(p).map((g, i) => [i ? '' : 'מרחק', g]), ...[sprinklerPass(room, p, ceilingNow)].filter(Boolean).flatMap(q => [['מעבר', WALL_NAME[q.wall] + ' · ' + q.cm + ' ס״מ מהפינה'], ['גובה המעבר', q.h + ' ס״מ · ' + q.below + ' מתחת לתקרה']])] : m.cm != null ? [['מהפינה', m.cm+' ס״מ']] : []),
         ...(m.h != null ? [['גובה מרכז', m.h+' ס״מ'+(m.below ? ' · '+m.below+' מתחת ל'+(m.lowered ? 'הנמכה' : 'תקרה') : '')]] : []),
       ];
     };
@@ -1661,7 +1661,7 @@ export default class OmerApp extends React.Component {
     };
     const badgeAt = (a, text) => { const b = tagBox(a, text); return pct({x:b.x, y:b.foot}); };
     const highOf = a => S.ceil[a] || !opts.assumed ? ' · תקרה ' + (S.ceil[a] || opts.ceilingCm) + ' ס״מ' : ''; // the height the room's plan goes by
-    const tagText = a => aptName(a) + highOf(a) + (!S.placed.length && S.autoPhase !== 'result' ? '' : tagIssue(a) || (byHandNow(a) ? (countIn(a) ? doneIn(a) : '') : talkIn(a) ? ' · לתיאום: ' + rowsIn(a).filter(isTalk).map(c => c.rule === 'sprinkler' ? 'ספרינקלר' : 'מעבר מזגן').join(', ') : ' · ' + stLabel[S.apt[a]]));
+    const tagText = a => aptName(a) + highOf(a) + (!S.placed.length && S.autoPhase !== 'result' ? '' : tagIssue(a) || (byHandNow(a) ? (countIn(a) ? doneIn(a) : '') : talkIn(a) ? ' · לתיאום: ' + rowsIn(a).filter(isTalk).map(() => 'ספרינקלר').join(', ') : ' · ' + stLabel[S.apt[a]]));
     const aptBadges = S.autoPhase !== 'running' && !dragging ? KEYS.filter(a => SC.boxes && SC.boxes[a]).map(a => ({
       text:tagText(a), apt:a, go:() => this.tagClick(a, S.apt[a] === 'rejected' ? [] : tagRows(a)), on:only === a, issue:S.apt[a] !== 'rejected' && tagRows(a).length > 0,
       style:'position:absolute;'+badgeAt(a, tagText(a))+';margin-top:'+(-6*mark)+'px;transform:translateY(-100%);background:'+(tagIssue(a) ? badgeColor(a)+';color:#fff;font-weight:600' : '#fff')+';border:1px solid '+badgeColor(a)+';padding:4px 9px;font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap;pointer-events:auto;cursor:pointer'+';transform-origin:0 0'+sized,
@@ -2128,9 +2128,10 @@ export default class OmerApp extends React.Component {
         ['sprinkler', 'מעבר ספרינקלר', [
           ['מתי נדרש', 'לפי התשובה בשאלון. אפשר לשנות במסך התכנון', 'block', ''],
           ['סוג הקיר', 'קיר פנימי בלבד', 'block', SOURCE.sprinkler],
+          ['גובה המעבר', 'מרכז '+RULES.ceilingGap+' ס״מ מתחתית תקרת הבטון, כמקובל בתוכניות אדריכלים', 'auto', ''],
           ['מיקום', 'להמחשה בלבד, לתיאום עם יועץ הבטיחות', 'warn', SOURCE.sprinkler]]],
         ['acpass', 'מעבר צנרת מזגן חרושתי · לא חובה', [
-          ['גובה', 'טרם נקבע, לתיאום לפני ההגשה', 'warn', ''],
+          ['גובה', 'מרכז '+RULES.ceilingGap+' ס״מ מתחתית תקרת הבטון, המרחק המזערי', 'auto', SOURCE.height],
           ['מרחק מקיר ניצב', '25 ס״מ לפחות', 'block', SOURCE.corner]]],
         [null, 'כל הרכיבים', [
           ['רכיבי חובה', 'כניסת אוויר, שחרור אוויר ומעבר כבילה בכל ממ״ד. מיזוג לפי השיטה שנבחרה', 'block', SOURCE.missing],

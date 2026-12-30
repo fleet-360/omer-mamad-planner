@@ -17,4 +17,7 @@ assert.deepEqual([S.openings[0].a, S.openings[0].b], [380 - 89, 380 - 19]);
 const onWalls = e.walls.flatMap(w => w.els.map(x => ({ ...x, L: w.len })));
 assert.equal(onWalls.length, placed.filter(p => p.t !== 'sprinkler').length);
 for (const x of onWalls) assert.ok(x.a >= 0 && x.a <= x.L && x.h > 0 && x.h < 260, x.code);
+// a sprinkler: only its passage, on the wall chosen for it, 25 under the ceiling
+const spr = o => elevations({ ...DEMO, keys: ['A'], rooms: ROOMS, name: { A: 'א' } }, ['A'], [{ id: 's', apt: 'A', t: 'sprinkler', x: room.x0 + 120 / room.k, y: room.y0 + 150 / room.k, ...o }], t => ({ code: t, name: t }), 260)[0].walls.flatMap(w => w.els.map(x => [w.key, x.h, x.cm]));
+assert.deepEqual([spr({}), spr({ passWall: 'S', passS: 100 })], [[], [['S', 235, 100]]]);
 console.log('elev: ok');

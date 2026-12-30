@@ -23,5 +23,7 @@ assert.equal(o.note.lines[1], 'H = ‎-38 מתחתית התקרה (222)');
 assert.equal(symbol(A, at('ac8', 'S', 55), 250).shapes.filter((s) => s.kind === 'poly').length, 2);
 assert.equal(heightNote({}), '');
 assert.equal(symbol(A, { ...at('omer', 'W', 156), unit: 'תקרתית' }, 260).note.lines[0], 'התקן עומר · יחידה תקרתית'); // the indoor unit it serves
-assert.deepEqual(symbol(A, at('acpass', 'W', 156), 260).note.lines, ['מעבר מזגן 4״', 'גובה: לתיאום']);
+assert.deepEqual(symbol(A, at('acpass', 'W', 156), 260).note.lines, ['מעבר מזגן 4״', 'H = ‎-25 מתחתית התקרה (235)']);
+assert.equal(symbol(A, { ...at('sprinkler', 'S', 100), passWall: 'S' }, 260).note.lines[1], 'מעבר: H = ‎-25 מתחתית התקרה (235)');
+assert.equal(symbol(A, at('sprinkler', 'S', 100), 260).note.lines.length, 1); // no wall chosen for its passage: no height
 console.log('symbols ok');

@@ -154,6 +154,7 @@ assert.deepEqual(measure(A, { t: 'sprinkler', x: 900, y: 200 }), {});
   assert.deepEqual([p({ passWall: 'S' }).cm, p({ passWall: 'S', passS: 30 }).cm, p({ passWall: 'S', passS: A.w - 30 }).cm], [120, 30, 30]);
   assert.deepEqual([p({ passWall: 'S', passS: 30 }).inside, p({ passWall: 'S', passS: 30 }).ref], [[0, -1], toPlan(A, { wall: 'S', s: 0 })]);
   assert.ok(passWalls(A).includes('S') && !passWalls(A).includes('N'));
+  assert.deepEqual([sprinklerPass(A, { ...head, passWall: 'S' }, 270).h, sprinklerPass(A, { ...head, passWall: 'S' }, 270).below], [245, 25]);
   const out = o => elementProblems(A, [{ ...head, ...o }])[0].length;
   assert.deepEqual([out({}), out({ passWall: 'S', passS: 100 }), out({ passWall: 'N', passS: 200 })], [0, 0, 1]);
 }
@@ -293,16 +294,16 @@ console.log('rules ok');
 }
 console.log('rules: ok');
 
-// the factory AC passage: optional, instead of the Omer or beside it; no height is known, so what depends on it only warns
+// the factory AC passage: optional, instead of the Omer or beside it; 25 under the concrete ceiling in every kind of room
 {
   const all = required(), pass = at('acpass', 'W', 156), omer = at('omer', 'W', 156);
   assert.ok(!all.includes('acpass') && !propose(A).placed.some(e => e.t === 'acpass'));
   assert.deepEqual([neededIn(all, []), neededIn(all, [pass, omer])], [all, all]);
   assert.ok(!neededIn(all, [pass]).includes('omer'));
   assert.ok(!check(A, [pass]).some(c => /חסר: התקן עומר/.test(c.text)));
-  assert.equal(measure(A, pass).h, undefined);
-  assert.ok(check(A, [pass], only).some(c => c.rule === 'acpass' && c.level === 0));
+  for (const kind of ['mamad', 'mamak', 'mamam']) assert.deepEqual([heightOf('acpass', 260, { ...A, kind }), heightOf('sprinkler', 260, { ...A, kind })], [235, 235]);
+  assert.deepEqual([measure(A, pass, { cm: 270, low: 240 }).h, measure(A, pass, 270).below], [245, 25]);
   const near = check(A, [at('omer', 'W', 156), at('acpass', 'W', 130)], only).filter(c => ['between', 'body'].includes(c.rule));
-  assert.ok(near.length && near.every(c => c.level === 0));
+  assert.ok(near.length && near.every(c => c.level === -1));
   assert.deepEqual(fails([at('acpass', 'W', 10)], only), ['corner']);
 }
