@@ -2,6 +2,7 @@
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
 import { sx, tx } from '../ui/dom.jsx';
 import ElementIcon from '../ui/ElementIcon.jsx';
+import { DOCUMENTS, DOCS_CHECKED } from '../app/documents.js';
 
 const KIND = {
   block: ['חוסם', 'background:#FCEFF3;color:#A01B4B', 'אי אפשר לאשר את הממ״ד עד לתיקון'],
@@ -17,7 +18,8 @@ export default function Settings({ v }) {
     <div style={sx("flex:1;padding:28px 28px 60px;display:flex;justify-content:center")}>
       <div style={sx("width:100%;max-width:900px")}>
         <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 6px")}>תקן ובדיקות</h1>
-        <p style={sx("font-size:13.5px;color:#6B6A63;margin:0 0 16px")}>הכללים שלפיהם המערכת מציבה ובודקת כל רכיב. הם קבועים ואינם ניתנים לשינוי.</p>
+        <p style={sx("font-size:13.5px;color:#6B6A63;margin:0 0 16px")}>הכללים שלפיהם המערכת מציבה ובודקת כל רכיב. הם קבועים ואינם ניתנים לשינוי.{' '}
+          <button data-docs-go onClick={() => document.getElementById('documents').scrollIntoView({ behavior: 'smooth' })} style={sx("border:0;background:none;padding:0;font:inherit;font-weight:600;color:#4C6EF5;cursor:pointer")}>למסמכים הרשמיים</button></p>
         <div style={sx("display:flex;flex-wrap:wrap;gap:8px 20px;margin-bottom:18px")}>
           {Object.keys(KIND).map((k) => <span key={k} style={sx("display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:#4A4943")}><Chip k={k} />{KIND[k][2]}</span>)}
         </div>
@@ -37,6 +39,20 @@ export default function Settings({ v }) {
               ))}
             </section>
           ))}
+          <section id="documents" data-documents style={sx(CARD)}>
+            <h2 style={sx("font-size:15px;font-weight:600;margin:0 0 4px")}>המסמכים הרשמיים</h2>
+            <p style={sx("font-size:12.5px;line-height:1.5;color:#6B6A63;margin:0 0 8px")}>הכללים מבוססים על המהדורות האלה. נבדק מול הפרסום הרשמי ב‑{DOCS_CHECKED}. הנוסח המחייב הוא זה שמפורסם באתר הרשמי.</p>
+            {DOCUMENTS.map(([name, edition, use, url]) => (
+              <div key={name} style={sx("display:grid;grid-template-columns:minmax(0,1fr) 170px 110px;gap:14px;align-items:start;padding:10px 0;border-top:1px solid #F4F2ED")}>
+                <div>
+                  <div style={sx("font-size:13px;font-weight:600;line-height:1.5")}>{tx(name)}</div>
+                  <div style={sx("font-size:11.5px;line-height:1.5;color:#6B6A63")}>{tx(use)}</div>
+                </div>
+                <div style={sx("font-size:13px;line-height:1.5")}>{tx(edition)}</div>
+                <a href={url} target="_blank" rel="noopener noreferrer" aria-label={name + ', נפתח בלשונית חדשה'} style={sx("font-size:12.5px;font-weight:600;line-height:1.6;color:#4C6EF5;white-space:nowrap")}>{url.includes('nevo') ? 'לנוסח בנבו' : 'לאתר פיקוד העורף'}</a>
+              </div>
+            ))}
+          </section>
           <div style={sx("font-size:12.5px;color:#6B6A63")}>{tx(v.productApproval)}</div>
         </div>
         <h2 style={sx("font-size:18px;font-weight:600;margin:30px 0 12px")}>העדפות</h2>
