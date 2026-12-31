@@ -53,8 +53,56 @@ const ITEM = "display:flex;align-items:center;width:100%;min-height:38px;padding
 const ITEM_ON = ITEM + "background:#4C6EF5;color:#fff;font-weight:500";
 const ITEM_OFF = ITEM + "background:transparent;color:#A8A69C";
 
+const MOST = 6; // projects under the menu item; the rest are on the list itself
+
+/** "פרויקטים" leads to the list, always. Under it the projects themselves, the one on the screen marked by its name. */
+function ProjectsItem({ v }) {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem('omer-menu') !== 'closed'; } catch (e) { return true; } });
+  const fold = (on) => { setOpen(on); try { localStorage.setItem('omer-menu', on ? 'open' : 'closed'); } catch (e) { /* private mode */ } };
+  const inside = ['wizard', 'rooms'].includes(v.screen);
+  const all = [
+    ...(v.draft && !v.myPlans.some((p) => v.draft.ids.includes(p.id)) ? [{ id: 'draft', label: v.draft.name || v.draft.drawings || 'פרויקט חדש', tag: 'טיוטה', open: v.draft.open }] : []),
+    ...v.waiting.map((p) => ({ id: p.id, label: p.name || p.addr || 'פרויקט ללא שם', open: p.open })),
+    ...v.myPlans.map((p) => ({ id: p.id, label: p.project || p.name, file: p.name, open: p.open })),
+  ];
+  let here = all.find((x) => x.id === v.hereIs.find((id) => all.some((y) => y.id === id)));
+  if (!here && inside) all.unshift(here = { id: 'new', label: 'פרויקט חדש' }); // nothing filled in yet
+  const list = all.slice(0, MOST);
+  if (here && !list.includes(here)) list[MOST - 1] = here;
+  const on = v.screen === 'projects' || (inside && !open);
+  return (
+    <>
+      <div style={sx("display:flex;align-items:stretch")}>
+        <button data-menu-projects aria-current={v.screen === 'projects' ? 'page' : undefined} onClick={() => { fold(true); v.go('projects'); }} className={on ? '' : 'hv-9'}
+          style={sx(onDark(on ? ITEM_ON : ITEM_OFF) + ";flex:1;min-width:0" + (inside && open ? ";color:#F4F2ED" : ""))}>פרויקטים</button>
+        {all.length ? (
+          <button data-menu-fold aria-expanded={open} aria-label={open ? 'סגירת רשימת הפרויקטים' : 'פתיחת רשימת הפרויקטים'} onClick={() => fold(!open)} className="hv-9"
+            style={sx("width:34px;flex:none;border:0;background:transparent;color:#A8A69C;cursor:pointer;display:flex;align-items:center;justify-content:center")}>
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ transform: open ? 'none' : 'rotate(90deg)', transition: 'transform .15s' }}><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
+          </button>
+        ) : null}
+      </div>
+      {open && list.length ? (
+        <div data-menu-list style={sx("margin:2px 18px 6px 0;padding-right:8px;border-right:1px solid #3A3934;display:flex;flex-direction:column;gap:2px")}>
+          {list.map((p) => {
+            const now = p === here, label = p.file && p.file !== p.label && all.some((x) => x !== p && x.label === p.label) ? p.label + ' · ' + p.file : p.label;
+            return (
+              <button key={p.id} data-menu-project={p.id} aria-current={now ? (inside ? 'page' : 'true') : undefined} title={[p.label, p.file].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')}
+                onClick={now && (v.screen === 'canvas' || (v.screen === 'wizard' && !p.file)) ? undefined : p.open} className={now && inside ? '' : 'hv-9'}
+                style={sx(onDark(now && inside ? ITEM_ON : ITEM_OFF) + ";min-height:32px;padding:0 10px;font-size:13px;gap:6px" + (now && !inside ? ";color:#F4F2ED;font-weight:600" : ""))}>
+                <bdi style={sx("min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>{label}</bdi>
+                {p.tag ? <span style={sx("flex:none;font-size:11px;opacity:.75")}>{p.tag}</span> : null}
+              </button>
+            );
+          })}
+          {all.length > MOST ? <button data-menu-all onClick={() => v.go('projects')} className="hv-9" style={sx(onDark(ITEM_OFF) + ";min-height:30px;padding:0 10px;font-size:12px")}>כל הפרויקטים ({all.length})</button> : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function Sidebar({ v }) {
-  const active = ['wizard', 'rooms'].includes(v.screen) ? 'projects' : v.screen;
   return (
     <aside style={sx("width:232px;flex:none;position:sticky;top:0;height:100vh;background:#1A1A17;color:#F4F2ED;display:flex;flex-direction:column;padding:18px 12px")}>
       <div style={sx("display:flex;align-items:center;gap:10px;padding:0 6px 18px;border-bottom:1px solid #3A3934")}>
@@ -70,8 +118,8 @@ export function Sidebar({ v }) {
         {GROUPS.map(([group, items]) => (
           <Fragment key={group}>
             <div style={sx("font-size:11px;font-weight:600;color:#6B6A63;padding:16px 12px 6px;letter-spacing:.04em")}>{group}</div>
-            {items.map(([k, label]) => (
-              <button key={k} onClick={() => v.go(k)} style={sx(onDark(k === active ? ITEM_ON : ITEM_OFF))} className={k === active ? '' : 'hv-9'}>{label}</button>
+            {items.map(([k, label]) => k === 'projects' ? <ProjectsItem key={k} v={v} /> : (
+              <button key={k} onClick={() => v.go(k)} style={sx(onDark(k === v.screen ? ITEM_ON : ITEM_OFF))} className={k === v.screen ? '' : 'hv-9'}>{label}</button>
             ))}
           </Fragment>
         ))}

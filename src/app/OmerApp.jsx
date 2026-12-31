@@ -1911,11 +1911,18 @@ export default class OmerApp extends React.Component {
       isBilling:S.screen === 'billing', isSettings:S.screen === 'settings', isProjects:S.screen === 'projects',
       // System shell (sidebar, header, projects list)
       screen:S.screen, go:k => this.go(k),
+      // the project on the screen, as the side menu may list it: by its drawing, by its questionnaire, or as the draft
+      hereIs:(() => {
+        const ups = S.uploads.map(u => u.id).filter(Boolean), sentOf = id => (S.sent.find(p => p.drawingIds.includes(id)) || {}).id;
+        if(S.screen === 'wizard') return S.projectId ? [...ups.filter(id => id === SC.id), ...ups, S.projectId] : ['draft', ...ups];
+        if(S.screen === 'rooms') return [S.roomsId, sentOf(S.roomsId), 'draft'];
+        return ['canvas', 'export'].includes(S.screen) ? [SC.id] : [];
+      })(),
       // the customer's own work: a questionnaire begun, and every drawing whose rooms were approved. A new account has none
       draft:(() => {
         const d = S.projectId ? kept(draftKey('')) : {f:S.f, drawings:S.uploads}, f = d && formOnly(d.f || {}), own = f && contactOf(f);
         if(!d || !(d.drawings || []).some(u => !S.plans.some(p => p.id === u.id)) && !Object.keys(f).some(k => f[k] && !(k in own))) return null;
-        return {name:f.projName || '', addr:f.projAddr || '', drawings:(d.drawings || []).map(u => u.name).join(', '), open:() => this.newProject()};
+        return {name:f.projName || '', addr:f.projAddr || '', drawings:(d.drawings || []).map(u => u.name).join(', '), ids:(d.drawings || []).map(u => u.id), open:() => this.newProject()};
       })(),
       // sent, and no drawing of theirs was approved yet: on no other list
       waiting:S.sent.filter(p => !p.drawingIds.some(id => S.plans.some(x => x.id === id))).map(p => ({id:p.id, name:p.fields.projName || '', addr:p.fields.projAddr || '',
