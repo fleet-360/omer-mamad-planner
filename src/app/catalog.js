@@ -1,13 +1,15 @@
 // קטלוג האלמנטים, תוכנית ההצבה האוטומטית ושלבי הריצה — מתוך העיצוב.
 import { mirror, pipeOf, isVent, rulesFor, KINDS } from './rules.js';
 
+// Colours as Oren marks them on his plans: air pipes purple, cable passage green, the Omer unit blue (its pipe is red there;
+// here red means a fault and orange a point to check, so no element has them). In and out share a colour: the arrow and the note tell them apart.
 export const CAT = [
-  {t:'vent_in', num:'1', short:'V4-IN', name:'צינור אוורור כניסה 4״', code:'OM-V4-IN', color:'#2F6F4E', shape:'round', dim:'Ø110', specs:['שרוול 4״ לרוחב הקיר','מרכז 150 ס״מ לפחות ועד 250 ס״מ מהריצוף','40–100 ס״מ מקיר ניצב','על קיר אחר מצינור שחרור האוויר, 2 מ׳ לפחות ממנו']},
-  {t:'vent_out', num:'2', short:'V4-OUT', name:'צינור אוורור יציאה 4״', code:'OM-V4-OUT', color:'#0B7285', shape:'round', dim:'Ø110', specs:['שרוול 4״ לרוחב הקיר','מרכז 190 ס״מ לפחות מהריצוף','25–100 ס״מ מקיר ניצב','באלכסון לכניסת האוויר בממ״ד של 12 מ״ר ומעלה']},
+  {t:'vent_in', num:'1', short:'V4-IN', name:'צינור אוורור כניסה 4״', code:'OM-V4-IN', color:'#A02DB0', shape:'round', dim:'Ø110', specs:['שרוול 4״ לרוחב הקיר','מרכז 150 ס״מ לפחות ועד 250 ס״מ מהריצוף','40–100 ס״מ מקיר ניצב','על קיר אחר מצינור שחרור האוויר, 2 מ׳ לפחות ממנו']},
+  {t:'vent_out', num:'2', short:'V4-OUT', name:'צינור אוורור יציאה 4״', code:'OM-V4-OUT', color:'#A02DB0', shape:'round', dim:'Ø110', specs:['שרוול 4״ לרוחב הקיר','מרכז 190 ס״מ לפחות מהריצוף','25–100 ס״מ מקיר ניצב','באלכסון לכניסת האוויר בממ״ד של 12 מ״ר ומעלה']},
   {t:'omer', num:'3', short:'OMER', name:'התקן עומר מקורי', code:'OM-UNIT', color:'#2D94CF', shape:'rect', dim:'90/20 · Ø110', specs:['יחידה לשילוב מזגן בממ״ד, כ‑90 ס״מ לאורך הקיר','ציר הצינור 38 ס״מ מתחתית התקרה או ההנמכה, כמו בתוכניות אורנים','ציר הצינור 25 ס״מ לפחות מקיר ניצב','קיר פנימי; על קיר חוץ רק דגם SA-3']},
-  {t:'ac8', num:'4', short:'AC-8×2', name:'2 צינורות 8״', code:'OM-AC8-D', color:'#6741D9', shape:'round', dim:'2×Ø200', specs:['שני שרוולי 8״, נדרשים במיזוג מיני מרכזי','מעל משקוף הדלת','60 ס״מ בין מרכזי הצינורות','25 ס״מ לפחות מתחתית התקרה למרכז']},
+  {t:'ac8', num:'4', short:'AC-8×2', name:'2 צינורות 8״', code:'OM-AC8-D', color:'#8A5A2B', shape:'round', dim:'2×Ø200', specs:['שני שרוולי 8״, נדרשים במיזוג מיני מרכזי','מעל משקוף הדלת','60 ס״מ בין מרכזי הצינורות','25 ס״מ לפחות מתחתית התקרה למרכז']},
   {t:'sprinkler', num:'5', short:'SPR', name:'מעבר ספרינקלר', code:'OM-SPR', color:'#C2255C', shape:'round', dim:'Ø32', specs:['מעבר לצינור כיבוי','נדרש רק כשסומן בשאלון','גובה המעבר בקיר: מרכז 25 ס״מ מתחתית התקרה','המיקום בתוכנית להמחשה; נקבע עם יועץ הבטיחות']},
-  {t:'cable', num:'6', short:'CBL', name:'מעבר כבילה חרושתי', code:'OM-CBL', color:'#E8590C', shape:'rect', dim:'120/120', specs:['מעבר כבילה לחשמל ותקשורת','מרכז 220 ס״מ מהריצוף, 25 ס״מ לפחות מתחתית התקרה','על קיר פנימי','25 ס״מ לפחות מקיר ניצב, 40 ס״מ מרכיב אחר']},
+  {t:'cable', num:'6', short:'CBL', name:'מעבר כבילה חרושתי', code:'OM-CBL', color:'#0B7A28', shape:'rect', dim:'120/120', specs:['מעבר כבילה לחשמל ותקשורת','מרכז 220 ס״מ מהריצוף, 25 ס״מ לפחות מתחתית התקרה','על קיר פנימי','25 ס״מ לפחות מקיר ניצב, 40 ס״מ מרכיב אחר']},
   // optional: never placed by the automatic plan. No source read so far gives its height, so none is written
   {t:'acpass', num:'7', short:'AC-4', name:'מעבר צנרת מזגן חרושתי', code:'OM-AC4', color:'#0C5A8A', shape:'round', dim:'Ø110', optional:true, specs:['לא חובה: במקום התקן עומר או בנוסף אליו','חרושתי = מיוצר במפעל ומגיע מוכן ליציקה בקיר, ולא קידוח או שרוול שמכינים באתר','צינור 4״ עם אטם מודולרי חרושתי, למיזוג מפוצל','גובה: מרכז 25 ס״מ מתחתית התקרה','25 ס״מ לפחות מקיר ניצב, 40 ס״מ מרכיב אחר']}
 ];
