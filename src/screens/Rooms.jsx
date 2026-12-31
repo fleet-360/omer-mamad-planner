@@ -305,12 +305,12 @@ export default function Rooms({ v }) {
                   </div>
                 ) : null}
                 {scaleOk ? (
-                  <div data-scale-known style={sx("display:flex;align-items:center;gap:10px")}>
-                    <div style={sx("flex:1;min-width:0;font-size:12.5px;line-height:1.5")}>
+                  <div data-scale-known>
+                    <div style={sx("font-size:12.5px;line-height:1.5")}>
                       <b style={sx("font-weight:600;color:#2F6F4E")}>{'✓ ' + (usual ? 'קנה המידה 1:' + usual : 'קנה המידה תקין')}</b>
                       <div style={sx("color:#6B6A63")}>{proof === 'dims' ? found.known ? 'נבדק מול ' + found.known.dims + ' מידות שרשומות בתוכנית' : 'נבדק מול המידות שרשומות בתוכנית' : proof === 'said' ? 'לפי מה שרשום בתוכנית, ורוחב הדלתות סביר' : proof === 'doors' ? 'לפי היחידות שבקובץ, ורוחב הדלתות סביר' : 'לפי מה שאישרת'}</div>
                     </div>
-                    <button data-scale-fix aria-expanded={fixing} className="hv-5" onClick={openFix} style={sx(BTN)}>{fixing ? 'סגירה' : 'תיקון'}</button>
+                    <button data-scale-fix aria-expanded={fixing} onClick={openFix} style={sx("border:0;background:none;padding:0;margin-top:4px;color:#6B6A63;font-size:12px;text-decoration:underline;cursor:pointer;font-family:inherit")}>{fixing ? 'סגירה' : 'רשום בתוכנית קנה מידה אחר?'}</button>
                   </div>
                 ) : (
                   <>
