@@ -4,6 +4,7 @@
 import { Fragment } from 'react';
 import { sx, tx } from '../ui/dom.jsx';
 import { Field } from '../ui/Field.jsx';
+import Finding from '../ui/Finding.jsx';
 
 // Review mode: the 💬 button beside a question, and its note (auto-saved 2 s after typing stops).
 function NoteButton({ n }) {
@@ -391,8 +392,9 @@ export default function Wizard({ v }) {
                       <div style={sx("flex:1;min-width:0")}>
                         <div style={sx("font-size:13.5px;font-weight:500")}>{tx(u.name)}</div>
                         <div style={sx("font-size:11.5px;color:#8C8A82;font-family:'IBM Plex Mono',monospace")}>{tx(u.meta)}</div>
+                        {u.problem ? <div role="alert" data-upload-problem style={sx("font-size:12.5px;line-height:1.5;color:#C2255C;margin-top:4px")}>{tx(u.problem)}</div> : null}
                       </div>
-                      <div style={sx(u.statusStyle)}>{tx(u.statusText)}</div>
+                      {u.finding ? <Finding since={u.finding} hint="אפשר להמשיך לשלב הבא בינתיים" /> : <div role="status" style={sx(u.statusStyle)}>{tx(u.statusText)}</div>}
                       {u.openCanvas ? <button className="hv-1" onClick={u.openCanvas} style={sx("height:32px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>הצבת הרכיבים</button> : null}
                       {u.openRooms ? <button className="hv-1" onClick={u.openRooms} style={sx("height:32px;padding:0 14px;" + (u.openCanvas ? "background:#fff;border:1px solid #DEDCD5" : "background:#4C6EF5;color:#fff;border:0") + ";cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>בדיקת הממ״דים</button> : null}
                       <button className="hv-5" onClick={u.remove} title="הסרה" style={sx("width:28px;height:28px;background:#fff;border:1px solid #DEDCD5;cursor:pointer;font-size:14px;color:#8C8A82;flex:none")}>✕</button>

@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT / "engine"))
 sys.path.insert(0, str(ROOT / "api"))
 import dxf as D  # noqa: E402
 import rooms as R  # noqa: E402
-from sheet import PdfBackend  # noqa: E402
+from sheet import OURS, PdfBackend  # noqa: E402
 
 TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "")
 STORED = re.compile(r"drawings/[A-Za-z0-9_-]+\.(dwg|dxf|pdf)" if TOKEN else r"\d+-[0-9a-f]{12}(-[0-9a-f]{16})?\.(dwg|dxf|pdf)")
@@ -105,17 +105,19 @@ def pdf_drawing(src, page=None):
     (a picture, no lines) is refused."""
     import pdf2dwg  # noqa: PLC0415 - only PDF uploads need it
     try:
-        pdf = fitz.open(src)
+        pdf = fitz.open("pdf", src.read_bytes())  # not the file itself: on Windows an open file cannot be cleared away after a refusal
     except (fitz.FileDataError, RuntimeError):
         raise Refused("לא ניתן לקרוא את קובץ ה-PDF")
     if pdf.needs_pass:
         raise Refused("קובץ ה-PDF מוגן בסיסמה")
+    if (pdf.metadata.get("creator"), (pdf.metadata.get("title") or "")[:len(OURS[1])]) == OURS:
+        raise Refused("זה נספח שהמערכת הפיקה, ולא תוכנית קומה. יש להסיר אותו ולהעלות את תוכנית הקומה המקורית")
     counts = [len(pg.get_cdrawings()) for pg in pdf]
     best = page if isinstance(page, int) and 0 <= page < len(counts) else int(np.argmax(counts)) if counts else 0
     if not counts or counts[best] < 300:
         raise Refused("ה-PDF הוא סריקה (תמונה) ולא שרטוט וקטורי. יש להעלות DWG, DXF או PDF שהופק ישירות מתוכנת השרטוט")
     doc, info = pdf2dwg.to_dxf(str(src), page_no=best, marks=False)
-    doc.page = fitz.open("pdf", src.read_bytes())[best], info["pt_per_cm"]  # its picture is the page itself
+    doc.page = pdf[best], info["pt_per_cm"]  # its picture is the page itself
     note = f"עמוד {best + 1} מתוך {len(pdf)}" if len(pdf) > 1 else ""
     if not info["scale"].startswith("auto"):
         note = (note + " · " if note else "") + "קנה המידה לא זוהה מהמידות: הונח 1:50, יש לאשר במדידה"

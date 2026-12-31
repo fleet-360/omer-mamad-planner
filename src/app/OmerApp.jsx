@@ -421,7 +421,7 @@ export default class OmerApp extends React.Component {
     const patch = p => this.setState(s => ({uploads:s.uploads.map(u => u.key === key ? {...u, ...p} : u)}));
     this.setState(s => ({uploadError:'', uploads:[...s.uploads, {key, name, meta:size+' · מעלה…', status:'uploading', pct:0, id:null}]}));
     api.uploads.drawing(file, pct => patch({pct, meta:size+' · מעלה… '+pct+'%'}))
-      .then(r => patch({meta:[size, '1:50', r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id, found:'מזהה ממ״דים…', finding:true}) ||
+      .then(r => patch({meta:[size, '1:50', r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id, finding:Date.now()}) ||
         (this.state.uploads.some(u => u.key === key) ? this.findRooms(r.id, patch) : api.uploads.remove(r.id))) // taken off the list while it was still uploading
       .catch(e => this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key), uploadError:name+' · '+(e.message || 'ההעלאה נכשלה')})));
   }
@@ -430,8 +430,8 @@ export default class OmerApp extends React.Component {
     api.uploads.detect(id).then(r => {
       const rooms = r.rooms.filter(x => x.found), check = rooms.filter(x => x.check.length).length, scale = r.rooms.some(x => x.try_scale);
       const text = rooms.length === 1 ? 'זוהה ממ״ד אחד' : rooms.length ? 'זוהו '+rooms.length+' ממ״דים' : scale ? 'לא זוהה ממ״ד · קנה המידה כנראה שגוי' : 'לא זוהה ממ״ד';
-      patch({finding:false, detected:r, found:text+(check ? ' · לבדיקה: '+check : '')});
-    }).catch(e => patch({finding:false, found:e.message || 'הזיהוי לא הצליח'}));
+      patch({finding:0, detected:r, found:text+(check ? ' · לבדיקה: '+check : '')});
+    }).catch(e => patch({finding:0, problem:e.message || 'הזיהוי לא הצליח'}));
   }
   openRooms(id){
     store('omer-rooms', id);
@@ -1920,8 +1920,8 @@ export default class OmerApp extends React.Component {
       onDrawingDragOver:e => e.preventDefault(),
       onDrawingDrop:e => { e.preventDefault(); this.onDrawingFiles(e.dataTransfer.files); },
       roomsId:S.roomsId, roomsFound:(...a) => this.roomsFound(...a), kindFor:id => this.kindFor(id),
-      uploads:S.uploads.map(u => ({...u, openRooms:u.id && u.detected ? () => this.openRooms(u.id) : null, openCanvas:u.planned ? () => this.openCanvas(u.id) : null, statusText:u.status === 'uploading' ? 'מעלה…' : u.found || 'נקרא בהצלחה',
-        statusStyle:'font-size:12px;font-weight:500;color:'+(u.status === 'uploading' || u.finding ? acc : !u.found || (u.detected && u.detected.rooms.some(x => x.found)) ? '#2F6F4E' : '#C2255C'), remove:() => this.removeDrawing(u.key)})),
+      uploads:S.uploads.map(u => ({...u, openRooms:u.id && u.detected ? () => this.openRooms(u.id) : null, openCanvas:u.planned ? () => this.openCanvas(u.id) : null, statusText:u.status === 'uploading' ? 'מעלה…' : u.problem ? '' : u.found || 'נקרא בהצלחה',
+        statusStyle:'font-size:12px;font-weight:500;color:'+(u.status === 'uploading' ? acc : !u.found || (u.detected && u.detected.rooms.some(x => x.found)) ? '#2F6F4E' : '#C2255C'), remove:() => this.removeDrawing(u.key)})),
       uploadCount:S.uploads.length+' מתוך '+plansNeeded+' שרטוטים',
       hasUploadError:!!S.uploadError, uploadError:S.uploadError,
 

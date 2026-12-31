@@ -45,6 +45,7 @@ M = 24                        # page margin, pt
 SIDE = 340                    # the information column, pt
 SCALES = (20, 25, 50, 75, 100, 200)
 RENDER = 50                   # the drawing is rendered once at 1:50 and cut out per room
+OURS = ("התקן עומר", "תכנון מעברים בממ״ד")  # creator and title of the PDF we write; api/detect.py knows it by them when it is uploaded as a plan
 MAX_PAGES = 40
 MAX_TEXTS = 6000              # Hebrew texts written on the drawing
 ARCH = "#9C9A93"              # the architect's drawing on the sheets: one light grey, so the OMER plan reads first
@@ -504,7 +505,7 @@ def build(doc, place, k, items, sheet):
         _room_page(out, sheet, r, items, src, at, 2 + per * i, of, _overlay(mine, place, k, revs, 1 / k, box, boxes))
         if walls.get(r.get("name")):
             _elev_page(out, sheet, walls[r.get("name")], 3 + per * i, of)
-    out.set_metadata({"title": "תכנון מעברים בממ״ד · " + str((sheet.get("project") or {}).get("name") or sheet.get("file") or ""), "creator": "התקן עומר", "producer": "PyMuPDF"})
+    out.set_metadata({"title": OURS[1] + " · " + str((sheet.get("project") or {}).get("name") or sheet.get("file") or ""), "creator": OURS[0], "producer": "PyMuPDF"})
     # each label page and HTML box embeds Rubik again: one subset of each font for the whole file (~1 MB less on 5 rooms)
     try:
         out.subset_fonts()

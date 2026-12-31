@@ -115,6 +115,20 @@ def test_sheet_file_name_reads_from_the_left():
     assert x["0"] < x["8"] < x["3"] < x["p"] < x["d"] < x["f"]
 
 
+def test_our_own_sheet_is_not_a_floor_plan(tmp_path):
+    """The PDF we made, uploaded as a plan: said at once, not after a search that finds nothing."""
+    import fitz, pathlib, pytest, sys
+    sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "api"))
+    import detect, sheet
+    for title, says in ((sheet.OURS[1] + " · בדיקה", "נספח"), ("קומה 1", "סריקה")):
+        pdf = fitz.open()
+        pdf.new_page()
+        pdf.set_metadata({"creator": sheet.OURS[0], "title": title})
+        pdf.save(tmp_path / "p.pdf")
+        with pytest.raises(detect.Refused, match=says):
+            detect.pdf_drawing(tmp_path / "p.pdf")
+
+
 def test_sheet_keeps_white_fills_white():
     """The architect's plan on the PDF sheets: the white laid under every room must not print as a grey block."""
     import pathlib, sys, types

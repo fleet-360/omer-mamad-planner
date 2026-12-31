@@ -7,6 +7,7 @@ import { api } from '../services/api.js';
 import { recolor } from '../app/theme.js';
 import { sx } from '../ui/dom.jsx';
 import { WheelDiv } from '../ui/WheelDiv.jsx';
+import Finding from '../ui/Finding.jsx';
 import { KINDS } from '../app/rules.js';
 import { WALLS, WALL_NAME, TYPE_NAME, fromDetected, drawn, moveWall, setWall, setOpening, addOpening, openings, isOutside, onWall, outline, problems, rescale, wallLen } from '../app/plan.js';
 
@@ -47,7 +48,7 @@ export default function Rooms({ v }) {
   const [real, setReal] = useState('');
   const [view, setView] = useState(null);
   const [size, setSize] = useState([1, 1]);
-  const [note, setNote] = useState('טוען את התוכנית…');
+  const [note, setNote] = useState('טוען את התוכנית…'); // or, while the rooms are looked for again, when that began
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const svg = useRef(null), drag = useRef(null), timer = useRef(0), last = useRef(null), chain = useRef(Promise.resolve());
@@ -56,7 +57,7 @@ export default function Rooms({ v }) {
   // ---- load, and find the rooms again at another scale
   async function load(scale, page) {
     const mine = ++turn.current;
-    setNote(scale || page != null ? 'מזהה ממ״דים…' : 'טוען את התוכנית…'); setError('');
+    setNote(scale || page != null ? Date.now() : 'טוען את התוכנית…'); setError('');
     try {
       let row = scale || page != null ? null : await api.uploads.get(id);
       if (!row?.detected?.scale) row = { ...row, detected: await api.uploads.detect(id, scale, page), plan: null };
@@ -234,7 +235,7 @@ export default function Rooms({ v }) {
               </g>
             </svg>
           ) : null}
-          {note ? <div style={sx("position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(244,242,237,.8);font-size:15px;font-weight:500")}>{note}</div> : null}
+          {note ? <div style={sx("position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(244,242,237,.8);font-size:15px;font-weight:500")}>{typeof note === 'number' ? <Finding since={note} /> : note}</div> : null}
         </WheelDiv>
 
         <aside inert={note ? '' : undefined} style={sx("width:348px;flex:none;background:#fff;border-inline-start:1px solid #DEDCD5;overflow:auto;padding-bottom:64px")}>
