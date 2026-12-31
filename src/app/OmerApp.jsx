@@ -439,6 +439,18 @@ export default class OmerApp extends React.Component {
     });
   }
 
+  /** The details of a project already sent (id), or the questionnaire begun (''): with the drawings that were not approved yet. */
+  async removeProject(id, drawingIds){
+    const here = this.state.projectId === id;
+    if(here) { clearTimeout(this._sd); this._sd = 0; }
+    if(id) await api.projects.remove(id);
+    else for(const x of drawingIds.filter(x => x && !this.state.plans.some(p => p.id === x))) await api.uploads.remove(x).catch(e => { if(e.status !== 404) throw e; });
+    keep(draftKey(id), null);
+    if(drawingIds.includes(this.state.roomsId)) { store('omer-rooms', null); this.setState({roomsId:null, back:''}); }
+    this.setState(s => ({sent:s.sent.filter(p => p.id !== id)}));
+    if(here) this.putForm(id ? kept(draftKey('')) : null);
+  }
+
   /** Signup step 3: open the account, then charge through the payment provider. */
   async checkout(){
     const S = this.state, F = S.f;
@@ -1922,10 +1934,10 @@ export default class OmerApp extends React.Component {
       draft:(() => {
         const d = S.projectId ? kept(draftKey('')) : {f:S.f, drawings:S.uploads}, f = d && formOnly(d.f || {}), own = f && contactOf(f);
         if(!d || !(d.drawings || []).some(u => !S.plans.some(p => p.id === u.id)) && !Object.keys(f).some(k => f[k] && !(k in own))) return null;
-        return {name:f.projName || '', addr:f.projAddr || '', drawings:(d.drawings || []).map(u => u.name).join(', '), ids:(d.drawings || []).map(u => u.id), open:() => this.newProject()};
+        return {name:f.projName || '', addr:f.projAddr || '', drawings:(d.drawings || []).map(u => u.name).join(', '), ids:(d.drawings || []).map(u => u.id), open:() => this.newProject(), remove:() => this.removeProject('', (d.drawings || []).map(u => u.id))};
       })(),
       // sent, and no drawing of theirs was approved yet: on no other list
-      waiting:S.sent.filter(p => !p.drawingIds.some(id => S.plans.some(x => x.id === id))).map(p => ({id:p.id, name:p.fields.projName || '', addr:p.fields.projAddr || '',
+      waiting:S.sent.filter(p => !p.drawingIds.some(id => S.plans.some(x => x.id === id))).map(p => ({id:p.id, name:p.fields.projName || '', addr:p.fields.projAddr || '', remove:() => this.removeProject(p.id, p.drawingIds),
         open:() => { if(S.projectId !== p.id) this.putForm(p); this.setState({back:'', wizStep:uploadStep}, () => this.go('wizard')); }})),
       myPlans:S.plans.map(p => {
         const of = (S.sent.find(x => x.drawingIds.includes(p.id)) || {}).fields || {}, here = p.id === SC.id, k = S.status[p.id] || (here && allApproved ? 'ok' : 'draft');

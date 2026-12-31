@@ -99,6 +99,7 @@ export const api = {
     submit: (body) => request('/projects', { method: 'POST', body }),
     list: () => request('/projects'),
     update: (id, body) => request('/projects/' + id, { method: 'PUT', body }),
+    remove: (id) => request('/projects/' + id, { method: 'DELETE' }),
   },
   uploads: {
     drawing: uploadDrawing,

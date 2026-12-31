@@ -11,13 +11,13 @@ const MAIN = "height:44px;padding:0 22px;background:#4C6EF5;color:#fff;border:0;
 const LINK = "border:0;background:none;padding:0;color:#4C6EF5;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;text-decoration:underline;text-underline-offset:3px";
 
 /** Deleting asks once more in the same place, and says that it cannot be undone. */
-function Remove({ p }) {
+function Remove({ p, what }) {
   const [step, setStep] = useState(''), [error, setError] = useState('');
   const run = () => { setStep('busy'); p.remove().catch(e => { setStep('ask'); setError(e.message); }); };
   if (!step) return <button data-remove onClick={() => setStep('ask')} style={sx("border:0;background:none;padding:0;color:#A01B4B;font-size:13px;cursor:pointer;font-family:inherit")}>מחיקה</button>;
   return (
     <div style={sx("display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#4A4943")}>
-      <span>{error || 'השרטוט וכל התכנון עליו יימחקו לצמיתות'}</span>
+      <span>{error || what + ' יימחקו לצמיתות'}</span>
       <span style={sx("display:flex;gap:8px")}>
         <button data-remove-yes disabled={step === 'busy'} onClick={run} style={sx("height:30px;padding:0 12px;background:#A01B4B;color:#fff;border:0;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit")}>{step === 'busy' ? 'מוחק…' : 'למחוק'}</button>
         <button onClick={() => { setStep(''); setError(''); }} style={sx("height:30px;padding:0 12px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer;font-family:inherit")}>ביטול</button>
@@ -70,7 +70,7 @@ export default function Projects({ v }) {
                       <td style={sx(TD)}>{v.draft.addr || '—'}</td>
                       <td style={sx(TD + ";text-align:end")}>—</td>
                       <td style={sx(TD)}>שאלון בטיוטה</td>
-                      <td style={sx(TD)} />
+                      <td style={sx(TD)} onClick={e => e.stopPropagation()}><Remove p={v.draft} what="הטיוטה והשרטוטים שהועלו בה" /></td>
                     </tr>
                   ) : null}
                   {v.waiting.map(p => (
@@ -80,7 +80,7 @@ export default function Projects({ v }) {
                       <td style={sx(TD)}>{p.addr || '—'}</td>
                       <td style={sx(TD + ";text-align:end")}>—</td>
                       <td style={sx(TD)}>השאלון נשלח</td>
-                      <td style={sx(TD)} />
+                      <td style={sx(TD)} onClick={e => e.stopPropagation()}><Remove p={p} what="פרטי הפרויקט והשרטוטים שלו" /></td>
                     </tr>
                   ))}
                   {v.myPlans.map(p => {
@@ -100,7 +100,7 @@ export default function Projects({ v }) {
                             </select>
                           </span>
                         </td>
-                        <td style={sx(TD)} onClick={e => e.stopPropagation()}><Remove p={p} /></td>
+                        <td style={sx(TD)} onClick={e => e.stopPropagation()}><Remove p={p} what="השרטוט וכל התכנון עליו" /></td>
                       </tr>
                     );
                   })}

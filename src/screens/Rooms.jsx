@@ -12,7 +12,9 @@ import { KINDS } from '../app/rules.js';
 import { WALLS, WALL_NAME, TYPE_NAME, fromDetected, drawn, moveWall, moveSide, moveCorner, addCorner, setWall, setOpening, addOpening, openings, isOutside, onWall, outline, problems, rescale } from '../app/plan.js';
 import { sidesOf, reach, heart } from '../app/shape.js';
 
-const STATUS = { pending: ['לבדיקה', '#E8590C'], ok: ['אושר', '#2F6F4E'], no: ['נדחה', '#8C8A82'] };
+// waiting is not a fault: only a room with something to look at is orange
+const STATUS = { pending: ['ממתין לאישור', '#4C6EF5'], ok: ['אושר', '#2F6F4E'], no: ['נדחה', '#8C8A82'] };
+const toneOf = (r) => (r.status === 'pending' && r.check.length ? '#E8590C' : STATUS[r.status][1]);
 const OPENING = { door: '#E8590C', window: '#0B7285', pocket: '#6741D9' };
 const BTN = "height:32px;padding:0 12px;border:1px solid #DEDCD5;background:#fff;cursor:pointer;font-size:12.5px;font-family:inherit;white-space:nowrap";
 const MAIN = "height:34px;padding:0 14px;border:1px solid #4C6EF5;background:#4C6EF5;color:#fff;cursor:pointer;font-size:12.5px;font-weight:500;font-family:inherit;white-space:nowrap";
@@ -47,6 +49,8 @@ export default function Rooms({ v }) {
   const [draft, setDraft] = useState(null);     // [corner, corner] while drawing
   const [ends, setEnds] = useState([]);         // measured points
   const [real, setReal] = useState('');
+  const [fixing, setFixing] = useState(false);  // the sizes are wrong: the true one is being typed
+  const [known, setKnown] = useState(null);     // [name, cm as found]: what the true size typed is of; none = two points measured
   const [view, setView] = useState(null);
   const [size, setSize] = useState([1, 1]);
   const [note, setNote] = useState('טוען את התוכנית…'); // or, while the rooms are looked for again, when that began
@@ -65,7 +69,7 @@ export default function Rooms({ v }) {
       const url = await api.uploads.picture(id, row.detected.scale);
       if (mine !== turn.current) { URL.revokeObjectURL(url); return; }
       setPic((old) => { if (old) URL.revokeObjectURL(old); return url; });
-      setFound(row.detected); setView(null); setEnds([]); setReal(''); setMode('');
+      setFound(row.detected); setView(null); setEnds([]); setReal(''); setMode(''); setFixing(false); setKnown(null);
       // a room found now takes the kind the questionnaire gives this drawing; the architect can change it
       const list = row.plan ? row.plan.rooms : fromDetected(row.detected).map((r) => ({ ...r, kind: v.kindFor ? v.kindFor(id) : 'mamad' }));
       setRooms(list); setScaleOk(!!row.plan?.scaleOk); setSel(null);
@@ -178,11 +182,14 @@ export default function Rooms({ v }) {
   const room = rooms.find((r) => r.id === sel), left = rooms.filter((r) => r.status === 'pending').length, ok = rooms.filter((r) => r.status === 'ok').length;
   const why = room ? problems(room) : null;
   const ready = scaleOk && ok > 0 && !left;
-  const measured = ends.length === 2 ? dist(ends) : 0, realCm = parseFloat(real);
+  const realCm = parseFloat(real);
   const widths = rooms.filter((r) => r.by === 'auto').flatMap((r) => openings(r).filter((o) => o.type !== 'pocket').map((o) => [o.type, Math.round(o.to - o.from)]));
   const tries = found ? [...new Set(found.rooms.flatMap((r) => r.try_scale || []))].map((s) => +(s * found.scale).toPrecision(4)) : [];
   const missed = Object.entries((found ? found.rooms : []).filter((r) => !r.found).reduce((n, r) => ({ ...n, [r.why]: (n[r.why] || 0) + 1 }), {}));
   const uniq = (type) => [...new Set(widths.filter((w) => w[0] === type).map((w) => w[1]))].sort((a, b) => a - b).join(', ');
+  const sizes = [['door', 'רוחב הדלת'], ['window', 'רוחב החלון']].flatMap(([t, n]) => { const w = widths.find((x) => x[0] === t); return w ? [[n, w[1]]] : []; });
+  const measured = known ? known[1] : ends.length === 2 ? dist(ends) : 0;
+  const remarks = rooms.filter((r) => r.status === 'pending' && r.check.length);
   const accent = recolor('#4C6EF5');
   const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : (KINDS[r.kind] || 'ממ״ד') + ' ') + r.id.slice(1);
   // a PDF of several pages: the architect picks the page of the plan (the biggest one is taken first)
@@ -212,7 +219,7 @@ export default function Rooms({ v }) {
               <image href={pic} x={found.image.x} y={found.image.y} width={found.image.w} height={found.image.h} preserveAspectRatio="none" opacity={step ? 1 : 0} style={{ transition: 'opacity .15s' }} />
               <g data-marks={pic ? step : 0} style={{ opacity: pic && step === 2 ? 1 : 0, transition: 'opacity .35s' }}>
               {rooms.map((r) => {
-                const on = r.id === sel, color = STATUS[r.status][1], [hx, hy] = heart(r), mid = [r.x + hx, r.y + hy];
+                const on = r.id === sel, color = recolor(toneOf(r)), [hx, hy] = heart(r), mid = [r.x + hx, r.y + hy];
                 return (
                   <g key={r.id} data-room={r.id} onPointerDown={(e) => down(e, { kind: 'pick', id: r.id })} style={{ cursor: mode ? 'crosshair' : 'pointer' }}>
                     <polygon points={outline(r).map((p) => p.join(',')).join(' ')} fill={color} fillOpacity={r.status === 'no' ? 0.08 : 0.16} stroke={on ? accent : color} strokeWidth={(on ? 3 : 2) * cm} strokeDasharray={r.status === 'no' ? `${6 * cm} ${4 * cm}` : undefined} />
@@ -252,6 +259,12 @@ export default function Rooms({ v }) {
         <aside inert={note ? '' : undefined} style={sx("width:348px;flex:none;background:#fff;border-inline-start:1px solid #DEDCD5;overflow:auto;padding-bottom:64px")}>
           {found ? (
             <>
+              {ready || !rooms.length ? null : (
+                <div data-left style={sx("padding:14px 16px;border-bottom:1px solid #EDEBE4;background:#FBFAF8;font-size:12.5px;line-height:1.55")}>
+                  <b>{'נשאר לאשר: ' + [scaleOk ? '' : 'קנה מידה', left === 1 ? 'ממ״ד אחד' : left ? left + ' ממ״דים' : ''].filter(Boolean).join(' ו-')}</b>
+                  <div style={sx("color:#6B6A63")}>{remarks.length ? 'יש מה לבדוק ב: ' + remarks.map(name).join(', ') : tries.length || found.note ? '' : 'לא נמצאו בעיות'}</div>
+                </div>
+              )}
               <section style={sx("padding:16px;border-bottom:1px solid #EDEBE4")}>
                 <div style={sx(H)}>1. קנה מידה</div>
                 {found.note ? <div style={sx("margin:0 0 8px;padding:8px 10px;background:#FFF4E6;border-inline-start:3px solid #E8590C;font-size:12px")}>{found.note}</div> : null}
@@ -279,20 +292,31 @@ export default function Rooms({ v }) {
                   </div>
                 ) : (
                   <>
-                    <div style={sx(SMALL + ";margin:8px 0")}>האם המידות נכונות? אם לא, מודדים מרחק ידוע ורושמים את המידה האמיתית.</div>
+                    <div style={sx(SMALL + ";margin:8px 0")}>{tries.length || found.note ? 'צריך להשוות למידה שרשומה בתוכנית.' : 'לא נמצאה בעיה בקנה המידה. כדאי להשוות למידה אחת שרשומה בתוכנית.'}</div>
                     <div style={sx("display:flex;gap:8px")}>
-                      <button data-scale-ok className="hv-1" onClick={() => { setMode(''); setEnds([]); keep(rooms, true); }} style={sx(MAIN)}>המידות נכונות</button>
-                      <button data-measure className="hv-5" onClick={() => { setMode(mode === 'measure' ? '' : 'measure'); setEnds([]); }} style={sx(mode === 'measure' ? MAIN : BTN)}>מדידה על התוכנית</button>
+                      <button data-scale-ok className="hv-1" onClick={() => { setMode(''); setEnds([]); setFixing(false); keep(rooms, true); }} style={sx(fixing ? BTN : MAIN)}>המידות נכונות</button>
+                      <button data-scale-fix aria-expanded={fixing} className="hv-5" onClick={() => { setFixing(!fixing); setKnown(fixing ? null : sizes[0] || null); setMode(fixing || sizes.length ? '' : 'measure'); setEnds([]); setReal(''); }} style={sx(BTN + (fixing ? ';border-color:#4C6EF5' : ''))}>המידות לא נכונות</button>
                     </div>
-                    {measured ? (
-                      <div style={sx("margin-top:10px;padding:10px;background:#FBFAF8")}>
-                        <div style={sx(SMALL + ";margin-bottom:6px")}><span>נמדדו בס״מ:</span>{' '}<b data-measured>{Math.round(measured)}</b></div>
-                        <div style={sx("display:flex;gap:8px;align-items:center;font-size:12.5px")}>
-                          <label htmlFor="real-cm">המידה האמיתית בס״מ</label>
-                          <input id="real-cm" inputMode="decimal" dir="ltr" value={real} onChange={(e) => setReal(e.target.value)} style={sx(FIELD)} />
-                        </div>
-                        {rooms.some((r) => r.edited || r.status !== 'pending') ? <div style={sx("font-size:12px;color:#C2255C;margin-top:6px")}>זיהוי מחדש מוחק את התיקונים והאישורים שנעשו.</div> : null}
-                        <button data-again className="hv-1" disabled={!(realCm > 0)} onClick={() => again(rescale(found.scale, measured, realCm))} style={sx(MAIN + ";margin-top:8px" + (realCm > 0 ? '' : OFF))}>תיקון וזיהוי מחדש</button>
+                    {fixing ? (
+                      <div data-scale-form style={sx("margin-top:10px;padding:12px;background:#FBFAF8;font-size:12.5px")}>
+                        <div style={sx("font-weight:600;margin-bottom:6px")}>איזו מידה ידועה לך?</div>
+                        {[...sizes, null].map((x) => (
+                          <label key={x ? x[0] : 'other'} style={sx("display:flex;gap:7px;align-items:center;padding:3px 0;cursor:pointer")}>
+                            <input type="radio" name="known" data-known={x ? x[0] : 'other'} checked={x ? !!known && known[0] === x[0] : !known} onChange={() => { setKnown(x); setEnds([]); setMode(x ? '' : 'measure'); }} />
+                            <span>{x ? x[0] + ' · זוהה ' + x[1] + ' ס״מ' : 'מרחק אחר, במדידה על התוכנית'}</span>
+                          </label>
+                        ))}
+                        {!known ? <div style={sx(SMALL + ";margin-top:4px")}>{measured ? <><span>נמדדו בס״מ:</span>{' '}<b data-measured>{Math.round(measured)}</b></> : 'לוחצים על שתי נקודות בתוכנית שהמרחק ביניהן ידוע'}</div> : null}
+                        {measured ? (
+                          <form onSubmit={(e) => { e.preventDefault(); if (realCm > 0) again(rescale(found.scale, measured, realCm)); }}>
+                            <div style={sx("display:flex;gap:8px;align-items:center;margin-top:8px")}>
+                              <label htmlFor="real-cm">המידה האמיתית בס״מ</label>
+                              <input id="real-cm" inputMode="decimal" dir="ltr" value={real} onChange={(e) => setReal(e.target.value)} style={sx(FIELD)} />
+                            </div>
+                            {rooms.some((r) => r.edited || r.status !== 'pending') ? <div style={sx("font-size:12px;color:#C2255C;margin-top:6px")}>זיהוי מחדש מוחק את התיקונים והאישורים שנעשו.</div> : null}
+                            <button data-again className="hv-1" disabled={!(realCm > 0)} style={sx(MAIN + ";margin-top:8px" + (realCm > 0 ? '' : OFF))}>תיקון וזיהוי מחדש</button>
+                          </form>
+                        ) : null}
                       </div>
                     ) : null}
                   </>
@@ -303,11 +327,11 @@ export default function Rooms({ v }) {
                 <div style={sx(H)}>2. ממ״דים</div>
                 {rooms.length ? null : <div style={sx(SMALL)}>לא זוהה ממ״ד. אפשר לתקן את קנה המידה או לסמן ממ״ד ידנית.</div>}
                 {rooms.map((r) => (
-                  <button key={r.id} data-row={r.id} className="hv-4" onClick={() => focus(r)} style={sx("width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;margin-top:6px;border:1px solid " + (r.id === sel ? '#4C6EF5' : '#DEDCD5') + ";background:#fff;cursor:pointer;font-family:inherit;font-size:12.5px;text-align:start")}>
+                  <button key={r.id} data-row={r.id} className="hv-4" onClick={() => focus(r)} style={sx("width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:8px 10px;margin-top:6px;border:1px solid " + (r.id === sel ? '#4C6EF5' : '#DEDCD5') + ";background:#fff;cursor:pointer;font-family:inherit;font-size:12.5px;text-align:start")}>
                     <b>{name(r)}</b>
                     <span dir="ltr" style={sx("color:#6B6A63;flex:1;text-align:start")}>{Math.round(r.w)} × {Math.round(r.d)}</span>
-                    {r.check.length ? <span title="יש הערות מהזיהוי" style={sx("color:#E8590C;font-weight:700")}>!</span> : null}
                     <span style={sx("font-weight:500;color:" + STATUS[r.status][1])}>{STATUS[r.status][0]}</span>
+                    {r.status === 'pending' ? r.check.map((c, i) => <span key={i} data-remark style={sx("flex-basis:100%;font-size:12px;line-height:1.45;color:#B54708")}>{c}</span>) : null}
                   </button>
                 ))}
                 {missed.length ? (

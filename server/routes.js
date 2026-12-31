@@ -459,6 +459,15 @@ router.put('/projects/:id', requireUser, wrap(async (req, res) => {
   await db.update('projects', row.id, projectOf(req.body || {}));
   res.json({ id: row.id });
 }));
+/** The details go, and with them the drawings that were not approved: those are on no other list. An approved drawing is deleted by itself. */
+router.delete('/projects/:id', requireUser, wrap(async (req, res) => {
+  const mine = await db.list('projects', { userId: req.user.sub }), row = mine.find((p) => p.id === String(req.params.id));
+  if (!row) return bad(res, 'not found', 404);
+  const kept = mine.filter((p) => p !== row).flatMap((p) => p.drawingIds || []);
+  for (const u of await db.list('uploads', { userId: req.user.sub })) if ((row.drawingIds || []).includes(u.id) && !kept.includes(u.id) && !u.plan?.done) await dropUpload(u);
+  await db.remove('projects', row.id);
+  res.json({ ok: true });
+}));
 
 // ------------------------------------------------------------------ review notes
 // One note per (wizard step, question): id = "step|question". Saved by the client 2 s after typing stops.
