@@ -12,3 +12,7 @@ Thumbs.db
 # OREN engine: generated outputs are annotated client plans, never commit
 engine/out/
 __pycache__/
+
+# the browser tests: kept answers about drawings
+tests/.cache/
+tests/plans/

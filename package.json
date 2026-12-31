@@ -10,7 +10,11 @@
     "dev:api": "node --watch server/index.js",
     "build": "vite build",
     "start": "node server/index.js",
-    "preview": "npm run build && npm start"
+    "preview": "npm run build && npm start",
+    "test": "node tests/run.mjs",
+    "test:quick": "node tests/run.mjs --quick",
+    "test:full": "node tests/run.mjs --full",
+    "test:approve": "vite build && node tests/walk.mjs --approve"
   },
   "engines": {
     "node": ">=20"
