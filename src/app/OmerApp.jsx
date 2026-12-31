@@ -300,7 +300,7 @@ export default class OmerApp extends React.Component {
     this._drawings = ids.join();
     if(!projectId) { this.saveDraft(); return; }
     this.setState(s => ({sent:s.sent.map(p => p.id === projectId ? {...p, drawingIds:ids, drawingName:uploads.map(u => u.name).join(', ')} : p)}));
-    api.projects.update(projectId, {drawingIds:ids, drawingName:uploads.map(u => u.name).join(', ')}).catch(() => {}); // goes again with the next change saved
+    api.projects.update(projectId, {drawingIds:ids, drawingName:uploads.map(u => u.name).join(', ')}).catch(() => { if(this.state.projectId === projectId) { this._base = ''; this.saveDraft(); } }); // left as a change to save
   }
   savePlacement(){
     clearTimeout(this._ps); this._ps = 0;
@@ -1417,6 +1417,9 @@ export default class OmerApp extends React.Component {
       });
     };
     const plansNeeded = flow.plansNeeded(S.q, S.f), uploadStep = SECS.indexOf('upload') + 1;
+    // of a project already sent: corrections the server does not have yet, and where its summary leads when there are none
+    const unsaved = !!S.projectId && !!S.savedAt;
+    const goOn = S.back ? {label:{rooms:'חזרה לזיהוי הממ״דים', export:'חזרה לנספח'}[S.back] || 'חזרה לתכנון', go:() => { const to = S.back; this.setState({back:''}, () => this.go(to)); }} : this.afterForm(uploadStep);
     const gateOk = fields => {
       if(!fields.some(x => x.err)) return true;
       this.setState(s => ({touched:{...s.touched, ...Object.fromEntries(fields.map(x => [x.key, true]))}}));
@@ -2045,10 +2048,10 @@ export default class OmerApp extends React.Component {
       draftLabel:!S.savedAt ? '' : S.projectId ? 'יש שינויים שעוד לא נשמרו' : 'טיוטה נשמרה · '+S.savedAt,
       toast:S.toast, sendFail:S.sendError ? {why:(S.projectId ? 'השינויים לא נשמרו' : 'השאלון לא נשלח')+' · '+S.sendError, kept:S.projectId ? 'השינויים שמורים בדפדפן. אפשר להמשיך לעבוד ולשמור אחר כך' : 'הפרטים שמורים כטיוטה. אפשר להמשיך לעבוד ולשלוח אחר כך', retry:() => S.busy || this.submitProject(uploadStep), next:this.afterForm(uploadStep)} : null,
       // the details of a project that was already sent, or opened from its drawing
-      wizBack:S.back ? {label:{rooms:'חזרה לזיהוי הממ״דים', export:'חזרה לנספח'}[S.back] || 'חזרה לתכנון', go:() => { const to = S.back; this.setState({back:''}, () => this.go(to)); }} : null,
+      wizBack:S.back ? goOn : null,
       wizSwap:(S.back || S.projectId) && cur !== 'upload' ? {label:S.uploads.length ? 'החלפת שרטוט' : 'העלאת שרטוט', go:() => this.setStep(uploadStep)} : null,
       wizSent:!!S.projectId, wizProject:S.f.projName || '',
-      wizSave:S.projectId ? {label:S.busy ? 'שומר…' : 'שמירת השינויים', go:() => { if(S.busy) return; if(gapStep) goGap(gapStep); else this.submitProject(uploadStep); }} : null,
+      wizSave:unsaved ? {label:S.busy ? 'שומר…' : 'שמירת השינויים', go:() => { if(S.busy) return; if(gapStep) goGap(gapStep); else this.submitProject(uploadStep); }} : null,
       contactKept:(() => { const c = !S.projectId && kept('omer-contact'); return c && Object.keys(c).length && JSON.stringify(Object.entries(contactOf(S.f)).sort()) === JSON.stringify(Object.entries(c).sort())
         ? () => { keep('omer-contact', null); this.setState(s => ({f:Object.fromEntries(Object.entries(s.f).filter(([k]) => !/^(u|arch)[A-Z]/.test(k)))}), () => this.saveDraft()); } : null; })(),
       review:!!reviewKey, stepNote, notesError:S.notesError, exportNotes:() => this.exportNotes(),
@@ -2058,9 +2061,10 @@ export default class OmerApp extends React.Component {
       wzIntro:cur === 'intro', wzSummary:cur === 'summary',
       wizMissing:(() => { const bad = S.wizTried === cur ? gaps[cur] : [], names = bad.map(x => x.label.replace(/ \(.*\)$/, '')).join(', ');
         return !bad.length ? '' : (bad.length === 1 ? 'כדי להמשיך יש להשלים או לתקן שדה אחד: ' : 'כדי להמשיך יש להשלים או לתקן '+bad.length+' שדות: ')+names; })(),
-      wizNextLabel:S.projectId ? (cur === 'summary' ? '' : 'המשך') : cur === 'summary' ? (S.busy ? 'שולח…' : 'שלח') : S.wizFix && cur !== 'char' && !SECS.some(k => k !== cur && gaps[k].length) ? 'חזרה לסיכום' : 'המשך',
+      wizNextLabel:S.projectId ? (cur !== 'summary' ? 'המשך' : unsaved ? '' : goOn.label) : cur === 'summary' ? (S.busy ? 'שולח…' : 'שלח') : S.wizFix && cur !== 'char' && !SECS.some(k => k !== cur && gaps[k].length) ? 'חזרה לסיכום' : 'המשך',
       wizNext:() => {
         if(S.busy) return;
+        if(S.projectId && cur === 'summary'){ goOn.go(); return; }
         if(gaps[cur].length){ goGap(cur); return; }
         if(S.projectId){ this.setStep(wStep + 1); return; }
         if(cur === 'summary' && !gapStep){ this.submitProject(uploadStep); return; }
