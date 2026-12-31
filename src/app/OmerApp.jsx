@@ -19,6 +19,7 @@ import * as flow from './flow.js';
 
 /** Checks that wait for somebody's agreement, not faults: told calmly, in a colour of their own. */
 const TALK_RULES = ['sprinkler'];
+const LTR = name => '\u2068' + name + '\u2069'; // a file name inside a Hebrew line keeps its own order: 083.pdf, not pdf.083
 const SCREENS = ['login','signup','projects','wizard','rooms','canvas','review','export','billing','settings'];
 /** When a warning was approved and by whom: '27.12 · רונן' (an older approval kept the date alone). */
 const ackText = v => { const d = typeof v === 'string' ? v : v && v.d, by = v && typeof v === 'object' ? v.by : ''; return [d ? d.split('-').reverse().slice(0, 2).join('.') : '', by].filter(Boolean).join(' · '); };
@@ -549,7 +550,7 @@ export default class OmerApp extends React.Component {
   onDrawingFile(file, instead){
     if(!file) return;
     const err = validateDrawing(file);
-    if(err){ this.setState({uploadError:file.name+' · '+err}); return; }
+    if(err){ this.setState({uploadError:LTR(file.name)+' · '+err}); return; }
     if(this.state.waitRooms === 'none') this.setState({waitRooms:'wait'}); // another drawing instead of the one without rooms
     const key = this.upKey(), name = file.name, size = fmtSize(file.size);
     const patch = p => this.setState(s => ({uploads:s.uploads.map(u => u.key === key ? {...u, ...p} : u)}));
@@ -558,7 +559,7 @@ export default class OmerApp extends React.Component {
     api.uploads.drawing(file, pct => patch({pct, meta:size+' · מעלה… '+pct+'%'}))
       .then(r => patch({meta:[size, r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id, finding:Date.now()}) ||
         (this.state.uploads.some(u => u.key === key) ? (this.findRooms(r.id, patch), instead && this.removeDrawing(instead, true)) : api.uploads.remove(r.id))) // taken off the list while it was still uploading
-      .catch(e => this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key), uploadError:name+' · '+(e.message || 'ההעלאה נכשלה')})));
+      .catch(e => this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key), uploadError:LTR(name)+' · '+(e.message || 'ההעלאה נכשלה')})));
   }
   /** The rooms are looked for after the upload; the drawing stays uploaded also when none is found. */
   findRooms(id, patch){
@@ -738,11 +739,11 @@ export default class OmerApp extends React.Component {
     const u = this.state.uploads.find(x => x.key === key);
     if(planToo && u && [this.state.scene.id, this.state.roomsId].includes(u.id)) this.setState({back:'', roomsId:null}); // nothing of it to go back to
     if(planToo && u && this.state.plans.some(p => p.id === u.id)) { // replaced: what was placed on the old drawing goes with it
-      this.removePlan(u.id).catch(e => this.setState({uploadError:u.name+' · '+e.message}));
+      this.removePlan(u.id).catch(e => this.setState({uploadError:LTR(u.name)+' · '+e.message}));
       return;
     }
     this.setState(s => ({uploads:s.uploads.filter(x => x.key !== key)}));
-    if(u && u.id && !this.state.plans.some(p => p.id === u.id)) api.uploads.remove(u.id).catch(e => this.setState({uploadError:u.name+' · '+e.message}));
+    if(u && u.id && !this.state.plans.some(p => p.id === u.id)) api.uploads.remove(u.id).catch(e => this.setState({uploadError:LTR(u.name)+' · '+e.message}));
   }
 
   /** What the plan is now, so that the export screen can tell when it has changed since the last download. */
@@ -1626,7 +1627,7 @@ export default class OmerApp extends React.Component {
     const autoSteps = STEPS.map((label,i) => {
       const done = S.autoStep > i, now = S.autoStep === i;
       return {
-        label, icon:done ? '✓' : (now ? '›' : '·'),
+        label, icon:done ? '✓' : (now ? '•' : '·'),
         iconStyle:'width:18px;height:18px;display:flex;align-items:center;justify-content:center;font-size:11px;flex:none;'+(done?'background:'+acc+';color:#fff':(now?'border:1px solid '+acc+';color:'+acc:'color:#C9C6BC')),
         textStyle:'color:'+(done?'#1A1A17':(now?'#1A1A17':'#A8A69C'))+';font-weight:'+(now?'500':'400'),
         meta:done ? 'הושלם' : (now ? 'פועל' : ''),
@@ -2134,7 +2135,7 @@ export default class OmerApp extends React.Component {
       resetView:() => this.setState({zoom:1, pan:{x:0,y:0}, onlyApt:null}),
       layers:[['all','כל השכבות'],['arch','אדריכלות'],['omer','פרטי ממ״ד']].map(([k,label]) => ({
         label, style:'height:28px;padding:0 10px;border:1px solid '+(lit(k) ? acc : '#DEDCD5')+';background:'+(lit(k) ? '#F2F4FF' : '#fff')+';font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap',
-        go:() => this.setState({layer:k, onlyApt:null})
+        on:lit(k), go:() => this.setState({layer:k, onlyApt:null})
       })),
       undo:() => this.undo(), canUndo:!!(this._hist && this._hist.length),
       // the issue on show, named over the drawing: each step of "next issue" changes it, also when the view stays put
@@ -2161,6 +2162,9 @@ export default class OmerApp extends React.Component {
       statusHint:S.drag ? (S.drag.kind === 'palette' ? 'שחרר על השרטוט להצבה' : 'גרור למיקום · על הקיר: ירוק = מותר · כתום = לבדיקה · אדום = אסור, והסיבה ליד הרכיב') : '', // only while dragging; the shortcuts are behind the ? button
       keysOpen:!!S.keysOpen && !S.drag, toggleKeys:() => this.setState(s => ({keysOpen:!s.keysOpen})), closeKeys:() => this.setState({keysOpen:false}),
       hoverCard:!dragging && !!hm && hm.id !== S.sel, hv, selCard:dragging ? null : selCard,
+      // the card of an element stands at the right, and at the left when the element itself, with its label, is there
+      cardLeft:(() => { const el = this._sheet && this._sheet.current; if(!sm || !el) return false;
+        const W = el.parentElement.clientWidth, at = W/2 + S.pan.x + (sm.x - 500)*el.offsetWidth/1000*S.zoom; return at > W - 480 && at > 480; })(),
       moveHelp:(() => { const on = S.moveHelp && !only && !S.omerMsg && S.placed.length > 0 && S.autoPhase !== 'running' && !dragging && (S.tourDone || !SC.id) && !S.placed.some(p => p.manual);
         if(S.moveHelp && S.placed.some(p => p.manual)) setTimeout(() => this.state.moveHelp && (store('omer-move-help', '1'), this.setState({moveHelp:false})), 0);
         if(on && !this._mhT) this._mhT = setTimeout(() => { store('omer-move-help', '1'); this.setState({moveHelp:false}); }, 10000);
@@ -2280,7 +2284,7 @@ export default class OmerApp extends React.Component {
       dwfHelp:'צריך DWF להגשה? פותחים באוטוקאד את קובץ ה‑'+(S.dwgOk ? 'DWG' : 'DXF')+' שהופק, ובוחרים Publish (או Export ‏← DWF).',
       // each file of the current export: where it stands, how long it took, what the check found
       exportJob:S.job ? (() => {
-        const ST = {wait:['ממתין', '#A8A69C', '·'], make:['מכין את הקובץ', acc, '›'], check:['בודק את התוכן', acc, '›'], ok:['מוכן', '#2F6F4E', '✓'], fail:['נכשל', '#C2255C', '×']};
+        const ST = {wait:['ממתין', '#A8A69C', '·'], make:['מכין את הקובץ', acc, '•'], check:['בודק את התוכן', acc, '•'], ok:['מוכן', '#2F6F4E', '✓'], fail:['נכשל', '#C2255C', '×']};
         const out = Object.fromEntries((S.outFiles || []).map(f => [f.fmt, f])), secs = ms => Math.max(0, Math.round(ms/1000)) + ' שנ׳';
         const rowsOf = S.job.files.map(f => {
           const [label, color, icon] = ST[f.state], o = out[f.fmt];

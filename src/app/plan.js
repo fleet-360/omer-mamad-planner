@@ -172,5 +172,6 @@ const COMMON = [0.01, 0.1, 0.254, 0.4, 0.5, 1, 2, 2.5, 2.54, 10, 100];
 /** The new scale of the drawing, when what measures `measured` cm is really `real` cm. Close to a common one: that one. */
 export function rescale(scale, measured, real) {
   const s = (scale * real) / measured;
-  return COMMON.find((c) => Math.abs(s / c - 1) < 0.02) || +s.toPrecision(4);
+  const off = (c) => Math.abs(s / c - 1), near = COMMON.reduce((a, b) => (off(b) < off(a) ? b : a)); // the closest: 2.54 (inches) is not 2.5
+  return off(near) < 0.02 ? near : +s.toPrecision(4);
 }

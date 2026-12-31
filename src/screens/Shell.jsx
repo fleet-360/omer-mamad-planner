@@ -153,7 +153,7 @@ export function Header({ v }) {
             {i ? <span style={sx("color:#C9C6BC")}>/</span> : null}
             {i < crumbs.length - 1
               ? <button onClick={() => v.go(i === 0 ? 'projects' : s === 'rooms' ? 'wizard' : 'canvas')} style={sx("border:0;background:none;padding:0;color:#6B6A63;font-size:13.5px;cursor:pointer;font-family:inherit")}>{c}</button>
-              : <span style={sx("color:#1A1A17;font-weight:600;overflow:hidden;text-overflow:ellipsis")}>{c}</span>}
+              : <span title={c} style={sx("color:#1A1A17;font-weight:600;overflow:hidden;text-overflow:ellipsis")}>{c}</span>}
           </Fragment>
         ))}
       </div>

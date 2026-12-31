@@ -51,7 +51,7 @@ export default function Canvas({ v }) {
           <div style={sx("display:flex;gap:6px")}>
             {(v.layers || []).map((l, i0) => (
               <Fragment key={i0}>
-                <button onClick={l.go} style={sx(l.style)}>{tx(l.label)}</button>
+                <button aria-pressed={l.on} onClick={l.go} style={sx(l.style)}>{tx(l.label)}</button>
               </Fragment>
             ))}
           </div>
@@ -70,7 +70,7 @@ export default function Canvas({ v }) {
           <WheelDiv onPointerDown={v.onCanvasDown} style={sx(v.canvasWrapStyle)} onWheelNP={v.onWheel}>
             {v.issueCallout ? (
               <div key={v.issueCallout.key} data-issue-callout onPointerDown={e => e.stopPropagation()}
-                style={sx("position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:31;max-width:560px;background:#fff;border:1px solid " + (v.issueCallout.block ? "#C2255C" : v.issueCallout.talk ? "#4A5568" : "#E8590C") + ";border-right:5px solid " + (v.issueCallout.block ? "#C2255C" : v.issueCallout.talk ? "#4A5568" : "#E8590C") + ";box-shadow:0 6px 20px rgba(0,0,0,.14);padding:9px 12px;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .25s ease-out")}>
+                style={sx("position:absolute;bottom:16px;" + (v.selCard ? (v.cardLeft ? "left:314px;right:12px" : "left:12px;right:314px") + ";margin:0 auto;width:fit-content" : "left:50%;transform:translateX(-50%)") + ";z-index:31;max-width:560px;background:#fff;border:1px solid " + (v.issueCallout.block ? "#C2255C" : v.issueCallout.talk ? "#4A5568" : "#E8590C") + ";border-right:5px solid " + (v.issueCallout.block ? "#C2255C" : v.issueCallout.talk ? "#4A5568" : "#E8590C") + ";box-shadow:0 6px 20px rgba(0,0,0,.14);padding:9px 12px;display:flex;gap:10px;align-items:flex-start;animation:fadeUp .25s ease-out")}>
                 <div style={sx("flex:1;min-width:0")}>
                   <div style={sx("font-size:11px;font-weight:600;color:" + (v.issueCallout.block ? "#C2255C" : v.issueCallout.talk ? "#4A5568" : "#E8590C"))}>{[v.issueCallout.block ? 'חוסם' : v.issueCallout.talk ? 'לתיאום' : 'לבדיקה', v.issueCallout.apt, v.issueCallout.n].filter(Boolean).join(' · ')}</div>
                   <div style={sx("font-size:13.5px;font-weight:600;margin-top:2px")}>{v.issueCallout.title}</div>
@@ -219,7 +219,7 @@ export default function Canvas({ v }) {
             </div>
             {" "}
             {v.selCard ? (
-              <div data-sel-card onPointerDown={e => e.stopPropagation()} style={sx("position:absolute;z-index:35;top:12px;right:12px;width:290px;background:#fff;border:1px solid #C5CCF9;box-shadow:0 14px 36px rgba(26,26,23,.16);animation:fadeIn .16s ease both")}>
+              <div data-sel-card onPointerDown={e => e.stopPropagation()} style={sx("position:absolute;z-index:35;" + (v.cardLeft ? "top:56px;left:12px" : "top:12px;right:12px") + ";width:290px;background:#fff;border:1px solid #C5CCF9;box-shadow:0 14px 36px rgba(26,26,23,.16);animation:fadeIn .16s ease both")}>
                 <div style={sx("display:flex;align-items:center;gap:9px;padding:12px 14px;border-bottom:1px solid #EDEBE4")}>
                   <ElementIcon t={v.selCard.t} color={v.selCard.color} size={30} />
                   <div style={sx("min-width:0;flex:1")}>
@@ -586,7 +586,7 @@ export default function Canvas({ v }) {
                 {" "}
                 <div data-panel-tabs style={sx("display:flex;align-items:stretch;border-bottom:1px solid #EDEBE4;position:sticky;top:0;background:#fff;z-index:2")}>
                   {[['rooms', 'אישור ממ״דים', v.roomsTab], ['checks', 'בדיקות', v.issues.open ? String(v.issues.open) : '✓']].map(([k, label, n]) => (
-                    <button key={k} data-tab={k} onClick={() => v.setSide(k)}
+                    <button key={k} data-tab={k} aria-pressed={v.side === k} onClick={() => v.setSide(k)}
                       style={sx("flex:1;height:42px;display:flex;align-items:center;justify-content:center;gap:7px;border:0;border-bottom:2px solid " + (v.side === k ? '#4C6EF5' : 'transparent') + ";background:#fff;cursor:pointer;font-size:13px;font-family:inherit;" + (v.side === k ? 'font-weight:600;color:#1A1A17' : 'color:#6B6A63'))}>
                       {label}
                       <span style={sx("min-width:18px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;font-family:'IBM Plex Mono',monospace;"
