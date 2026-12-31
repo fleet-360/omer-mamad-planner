@@ -299,7 +299,7 @@ export default class OmerApp extends React.Component {
     if(ids.join() === (this._drawings || '')) return;
     this._drawings = ids.join();
     if(!projectId) { this.saveDraft(); return; }
-    this.setState(s => ({sent:s.sent.map(p => p.id === projectId ? {...p, drawingIds:ids} : p)}));
+    this.setState(s => ({sent:s.sent.map(p => p.id === projectId ? {...p, drawingIds:ids, drawingName:uploads.map(u => u.name).join(', ')} : p)}));
     api.projects.update(projectId, {drawingIds:ids, drawingName:uploads.map(u => u.name).join(', ')}).catch(() => {}); // goes again with the next change saved
   }
   savePlacement(){
@@ -497,6 +497,11 @@ export default class OmerApp extends React.Component {
     if(this.state.projectId) this.putForm(kept(draftKey('')));
     this.setState({back:''}, () => this.go('wizard'));
   }
+  /** Straight to the name of a project: one already sent, or the draft (null). */
+  nameProject(p){
+    if(p ? this.state.projectId !== p.id : this.state.projectId) this.putForm(p || kept(draftKey('')));
+    this.setState({back:'', wizMode:'full', wizStep:2}, () => { this.go('wizard'); this.setState({}, () => { const el = document.getElementById('f-projName'); if(el) el.focus(); }); });
+  }
   /** Where the work goes on after the questionnaire: rooms still to be approved, then the placing, else a drawing to upload. */
   afterForm(uploadStep){
     const ups = this.state.uploads, rooms = ups.find(u => u.id && !u.planned && u.detected && u.detected.rooms.some(r => r.found)), ready = ups.find(u => u.planned && u.id === this.state.scene.id) || ups.find(u => u.planned);
@@ -521,7 +526,7 @@ export default class OmerApp extends React.Component {
       store('omer-project', id);
       this._base = formText(S);
       this.toast(was ? 'השינויים נשמרו' : 'השאלון נשלח');
-      this.setState(s => ({projectId:id, sent:[{id, ...body}, ...s.sent.filter(p => p.id !== id)], wizFix:true, savedAt:'', busy:false}), () => {
+      this.setState(s => ({projectId:id, sent:[{id, at:(s.sent.find(p => p.id === id) || {at:new Date().toISOString()}).at, ...body}, ...s.sent.filter(p => p.id !== id)], wizFix:true, savedAt:'', busy:false}), () => {
         const {back} = this.state;
         S.uploads.forEach(u => this.keepProject(u.id));
         if(back) { this.setState({back:''}, () => this.go(back)); return; }
@@ -591,7 +596,7 @@ export default class OmerApp extends React.Component {
     if(this._work) delete this._work[id];
     this.setState(s => {
       const file = (s.uploads.find(u => u.id === id) || {}).name || (s.scene.id === id && s.scene.file) || 'תוכנית שהועלתה';
-      const plans = [...(ready ? [{id, name:file}] : []), ...s.plans.filter(p => p.id !== id)];
+      const plans = [...(ready ? [{id, name:file, at:new Date().toISOString()}] : []), ...s.plans.filter(p => p.id !== id)];
       store('omer-plans', JSON.stringify(plans));
       return {plans, uploads:s.uploads.map(u => u.id === id ? {...u, planned:ready} : u)};
     }, () => {
@@ -1934,14 +1939,14 @@ export default class OmerApp extends React.Component {
       draft:(() => {
         const d = S.projectId ? kept(draftKey('')) : {f:S.f, drawings:S.uploads}, f = d && formOnly(d.f || {}), own = f && contactOf(f);
         if(!d || !(d.drawings || []).some(u => !S.plans.some(p => p.id === u.id)) && !Object.keys(f).some(k => f[k] && !(k in own))) return null;
-        return {name:f.projName || '', addr:f.projAddr || '', drawings:(d.drawings || []).map(u => u.name).join(', '), ids:(d.drawings || []).map(u => u.id), open:() => this.newProject(), remove:() => this.removeProject('', (d.drawings || []).map(u => u.id))};
+        return {name:f.projName || '', addr:f.projAddr || '', drawings:(d.drawings || []).map(u => u.name).join(', '), ids:(d.drawings || []).map(u => u.id), open:() => this.newProject(), setName:() => this.nameProject(null), remove:() => this.removeProject('', (d.drawings || []).map(u => u.id))};
       })(),
       // sent, and no drawing of theirs was approved yet: on no other list
-      waiting:S.sent.filter(p => !p.drawingIds.some(id => S.plans.some(x => x.id === id))).map(p => ({id:p.id, name:p.fields.projName || '', addr:p.fields.projAddr || '', remove:() => this.removeProject(p.id, p.drawingIds),
+      waiting:S.sent.filter(p => !p.drawingIds.some(id => S.plans.some(x => x.id === id))).map(p => ({id:p.id, name:p.fields.projName || '', addr:p.fields.projAddr || '', at:p.at, drawings:p.drawingName || '', setName:() => this.nameProject(p), remove:() => this.removeProject(p.id, p.drawingIds),
         open:() => { if(S.projectId !== p.id) this.putForm(p); this.setState({back:'', wizStep:uploadStep}, () => this.go('wizard')); }})),
       myPlans:S.plans.map(p => {
-        const of = (S.sent.find(x => x.drawingIds.includes(p.id)) || {}).fields || {}, here = p.id === SC.id, k = S.status[p.id] || (here && allApproved ? 'ok' : 'draft');
-        return {...p, project:of.projName || p.project || (S.uploads.some(u => u.id === p.id) && S.f.projName) || '', addr:of.projAddr || p.addr || (S.uploads.some(u => u.id === p.id) && S.f.projAddr) || '', statusKey:k, open:() => this.openCanvas(p.id), remove:() => this.removePlan(p.id), setStatus:k2 => setStatusOf(p.id, k2)};
+        const own = S.sent.find(x => x.drawingIds.includes(p.id)), of = (own || {}).fields || {}, here = p.id === SC.id, k = S.status[p.id] || (here && allApproved ? 'ok' : 'draft');
+        return {...p, project:of.projName || p.project || (S.uploads.some(u => u.id === p.id) && S.f.projName) || '', addr:of.projAddr || p.addr || (S.uploads.some(u => u.id === p.id) && S.f.projAddr) || '', statusKey:k, setName:own ? () => this.nameProject(own) : null, open:() => this.openCanvas(p.id), remove:() => this.removePlan(p.id), setStatus:k2 => setStatusOf(p.id, k2)};
       }),
       toggleOrder:() => this.openOrder(),
       order:S.order ? (() => {
@@ -2189,7 +2194,7 @@ export default class OmerApp extends React.Component {
         const u = S.user || {}, name = [u.firstName, u.lastName].filter(Boolean).join(' ');
         return {userName:name || u.email || 'אורח', userSub:name ? (u.office || u.email || '') : u.email || u.guest ? '' : 'לא מחובר',
           userInitials:(name ? name.split(' ').map(w => w[0]).join('').slice(0, 2) : (u.email || '?')[0].toUpperCase()),
-          projectsSub:[S.plans.length === 1 ? 'שרטוט אחד' : S.plans.length ? S.plans.length+' שרטוטים' : 'אין עדיין שרטוטים', u.office].filter(Boolean).join(' · ')};
+          office:u.office || ''};
       })(),
       sheets:S.plans.length || SC.id ? [{id:'', name:SAMPLE_NAME}, ...S.plans, ...(SC.id && !S.plans.some(p => p.id === SC.id) ? [{id:SC.id, name:SC.file || 'תוכנית שהועלתה'}] : [])] : [],
       saved:SC.id ? S.saved : '', planId:SC.id || '', openPlan:id => this.openPlan(id || null), planChanged:id => this.planReady(id, false),

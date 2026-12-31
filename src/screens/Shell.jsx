@@ -3,6 +3,7 @@
 // Colors use the design palette so every theme recolors them.
 import { Fragment, useState } from 'react';
 import { sx } from '../ui/dom.jsx';
+import { titles } from '../app/title.js';
 import { THEMES, getTheme, setTheme, onDark } from '../app/theme.js';
 
 const GROUPS = [
@@ -61,12 +62,13 @@ function ProjectsItem({ v }) {
   const fold = (on) => { setOpen(on); try { localStorage.setItem('omer-menu', on ? 'open' : 'closed'); } catch (e) { /* private mode */ } };
   const inside = ['wizard', 'rooms'].includes(v.screen);
   const all = [
-    ...(v.draft && !v.myPlans.some((p) => v.draft.ids.includes(p.id)) ? [{ id: 'draft', label: v.draft.name || v.draft.drawings || 'פרויקט חדש', tag: 'טיוטה', open: v.draft.open }] : []),
-    ...v.waiting.map((p) => ({ id: p.id, label: p.name || p.addr || 'פרויקט ללא שם', open: p.open })),
-    ...v.myPlans.map((p) => ({ id: p.id, label: p.project || p.name, file: p.name, open: p.open })),
+    ...(v.draft && !v.myPlans.some((p) => v.draft.ids.includes(p.id)) ? [{ id: 'draft', name: v.draft.name, addr: v.draft.addr, file: v.draft.drawings, tag: 'טיוטה', open: v.draft.open }] : []),
+    ...v.waiting.map((p) => ({ id: p.id, name: p.name, addr: p.addr, file: p.drawings, at: p.at, open: p.open })),
+    ...v.myPlans.map((p) => ({ id: p.id, name: p.project, addr: p.addr, file: p.name, at: p.at, plan: true, open: p.open })),
   ];
   let here = all.find((x) => x.id === v.hereIs.find((id) => all.some((y) => y.id === id)));
-  if (!here && inside) all.unshift(here = { id: 'new', label: 'פרויקט חדש' }); // nothing filled in yet
+  if (!here && inside) all.unshift(here = { id: 'new' }); // nothing filled in yet
+  titles(all).forEach((t, i) => { all[i].label = t; });
   const list = all.slice(0, MOST);
   if (here && !list.includes(here)) list[MOST - 1] = here;
   const on = v.screen === 'projects' || (inside && !open);
@@ -85,12 +87,12 @@ function ProjectsItem({ v }) {
       {open && list.length ? (
         <div data-menu-list style={sx("margin:2px 18px 6px 0;padding-right:8px;border-right:1px solid #3A3934;display:flex;flex-direction:column;gap:2px")}>
           {list.map((p) => {
-            const now = p === here, label = p.file && p.file !== p.label && all.some((x) => x !== p && x.label === p.label) ? p.label + ' · ' + p.file : p.label;
+            const now = p === here;
             return (
               <button key={p.id} data-menu-project={p.id} aria-current={now ? (inside ? 'page' : 'true') : undefined} title={[p.label, p.file].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')}
-                onClick={now && (v.screen === 'canvas' || (v.screen === 'wizard' && !p.file)) ? undefined : p.open} className={now && inside ? '' : 'hv-9'}
+                onClick={now && (v.screen === 'canvas' || (v.screen === 'wizard' && !p.plan)) ? undefined : p.open} className={now && inside ? '' : 'hv-9'}
                 style={sx(onDark(now && inside ? ITEM_ON : ITEM_OFF) + ";min-height:32px;padding:0 10px;font-size:13px;gap:6px" + (now && !inside ? ";color:#F4F2ED;font-weight:600" : ""))}>
-                <bdi style={sx("min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>{label}</bdi>
+                <bdi style={sx("min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>{p.label}</bdi>
                 {p.tag ? <span style={sx("flex:none;font-size:11px;opacity:.75")}>{p.tag}</span> : null}
               </button>
             );

@@ -2,6 +2,7 @@
 // a new account starts empty, with the sample plan one click away.
 import { useState } from 'react';
 import { sx } from '../ui/dom.jsx';
+import { dayTime, titleOf } from '../app/title.js';
 import Order from './Order.jsx';
 
 const TH = "padding:10px 16px;font-size:11.5px;font-weight:600;color:#6B6A63;text-align:start;border-bottom:1px solid #DEDCD5;background:#FBFAF8";
@@ -35,7 +36,19 @@ const Empty = ({ v }) => (
   </div>
 );
 
+/** The project by name; without one, by what is known of it, in grey, and the way to give it a name. */
+function Title({ p, file }) {
+  const own = (p.name || '').trim();
+  return (
+    <div style={sx("display:flex;flex-direction:column;align-items:flex-start;gap:3px")}>
+      <button data-title style={sx(NAME + (own ? '' : ';color:#6B6A63;font-weight:500'))}><bdi>{titleOf({ ...p, file })}</bdi></button>
+      {own || !p.setName ? null : <button data-set-name onClick={(e) => { e.stopPropagation(); p.setName(); }} style={sx("border:0;background:none;padding:0;color:#4C6EF5;font-size:12px;cursor:pointer;font-family:inherit")}>+ הוספת שם</button>}
+    </div>
+  );
+}
+
 export default function Projects({ v }) {
+  const count = (v.draft ? 1 : 0) + v.waiting.length + v.myPlans.length;
   const empty = !v.draft && !v.myPlans.length && !v.waiting.length;
   return (
     <div style={sx("flex:1;padding:32px 28px 60px;display:flex;justify-content:center")}>
@@ -43,7 +56,7 @@ export default function Projects({ v }) {
         <div style={sx("display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px")}>
           <div>
             <h1 style={sx("font-size:24px;font-weight:600;margin:0 0 4px")}>פרויקטים</h1>
-            <div style={sx("font-size:13px;color:#6B6A63")}>{v.projectsSub}</div>
+            <div style={sx("font-size:13px;color:#6B6A63")}>{[count === 1 ? 'פרויקט אחד' : count + ' פרויקטים', v.office].filter(Boolean).join(' · ')}</div>
           </div>
           {empty ? null : (
             <div style={sx("display:flex;gap:10px")}>
@@ -58,16 +71,17 @@ export default function Projects({ v }) {
               <table style={sx("width:100%;border-collapse:collapse")}>
                 <thead>
                   <tr>
-                    <th style={sx(TH)}>שרטוט</th><th style={sx(TH)}>פרויקט</th><th style={sx(TH)}>כתובת</th>
+                    <th style={sx(TH)}>פרויקט</th><th style={sx(TH)}>שרטוט</th><th style={sx(TH)}>כתובת</th><th style={sx(TH)}>נוצר</th>
                     <th style={sx(TH + ";text-align:end")}>ממ״דים</th><th style={sx(TH)}>סטטוס</th><th style={sx(TH + ";width:190px")} />
                   </tr>
                 </thead>
                 <tbody>
                   {v.draft ? (
                     <tr data-draft className="hv-4" onClick={v.draft.open} style={sx("cursor:pointer")}>
-                      <td style={sx(TD)}><button style={sx(NAME)}><bdi>{v.draft.drawings || 'עוד לא אושר שרטוט'}</bdi></button></td>
-                      <td style={sx(TD)}>{v.draft.name || '—'}</td>
+                      <td style={sx(TD)}><Title p={v.draft} file={v.draft.drawings} /></td>
+                      <td style={sx(TD)}><bdi>{v.draft.drawings || 'עוד לא הועלה'}</bdi></td>
                       <td style={sx(TD)}>{v.draft.addr || '—'}</td>
+                      <td style={sx(TD)}>—</td>
                       <td style={sx(TD + ";text-align:end")}>—</td>
                       <td style={sx(TD)}>שאלון בטיוטה</td>
                       <td style={sx(TD)} onClick={e => e.stopPropagation()}><Remove p={v.draft} what="הטיוטה והשרטוטים שהועלו בה" /></td>
@@ -75,11 +89,12 @@ export default function Projects({ v }) {
                   ) : null}
                   {v.waiting.map(p => (
                     <tr key={p.id} data-waiting className="hv-4" onClick={p.open} style={sx("cursor:pointer")}>
-                      <td style={sx(TD)}><button style={sx(NAME)}>עוד לא אושר שרטוט</button></td>
-                      <td style={sx(TD)}>{p.name || '—'}</td>
+                      <td style={sx(TD)}><Title p={p} file={p.drawings} /></td>
+                      <td style={sx(TD)}><bdi>{p.drawings || 'עוד לא הועלה'}</bdi></td>
                       <td style={sx(TD)}>{p.addr || '—'}</td>
+                      <td style={sx(TD + ";white-space:nowrap")}><bdi>{dayTime(p.at) || '—'}</bdi></td>
                       <td style={sx(TD + ";text-align:end")}>—</td>
-                      <td style={sx(TD)}>השאלון נשלח</td>
+                      <td style={sx(TD)}>{p.drawings ? 'הממ״דים עוד לא אושרו' : 'חסר שרטוט'}</td>
                       <td style={sx(TD)} onClick={e => e.stopPropagation()}><Remove p={p} what="פרטי הפרויקט והשרטוטים שלו" /></td>
                     </tr>
                   ))}
@@ -87,9 +102,10 @@ export default function Projects({ v }) {
                     const color = v.statuses.find(s => s.k === p.statusKey).color;
                     return (
                       <tr key={p.id} data-plan={p.id} className="hv-4" onClick={p.open} style={sx("cursor:pointer")}>
-                        <td style={sx(TD)}><button style={sx(NAME)}><bdi>{p.name}</bdi></button></td>
-                        <td style={sx(TD)}>{p.project || '—'}</td>
+                        <td style={sx(TD)}><Title p={{ ...p, name: p.project }} file={p.name} /></td>
+                        <td style={sx(TD)}><bdi>{p.name}</bdi></td>
                         <td style={sx(TD)}>{p.addr || '—'}</td>
+                        <td style={sx(TD + ";white-space:nowrap")}><bdi>{dayTime(p.at) || '—'}</bdi></td>
                         <td style={sx(TD + ";text-align:end;font-variant-numeric:tabular-nums")}>{p.rooms ?? '—'}</td>
                         <td style={sx(TD)}>
                           <span style={sx("display:inline-flex;align-items:center;gap:6px")}>

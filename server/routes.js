@@ -368,7 +368,7 @@ router.get('/uploads', requireUser, wrap(async (req, res) => {
   for (const r of mine.sort((a, b) => String(b.plan.savedAt || '').localeCompare(String(a.plan.savedAt || '')))) {
     if (seen.has(r.originalName) || plans.length >= 20) continue;
     seen.add(r.originalName);
-    plans.push({ id: r.id, name: r.originalName, rooms: r.plan.rooms.filter((x) => x.status === 'ok').length, ...project[r.id] });
+    plans.push({ id: r.id, name: r.originalName, at: r.createdAt, rooms: r.plan.rooms.filter((x) => x.status === 'ok').length, ...project[r.id] });
   }
   res.json({ plans });
 }));
@@ -450,7 +450,8 @@ router.post('/projects', requireUser, wrap(async (req, res) => {
 /** The customer's own projects, the newest first: their details open again for correction. */
 router.get('/projects', requireUser, wrap(async (req, res) => {
   const mine = (await db.list('projects', { userId: req.user.sub })).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 50);
-  res.json({ projects: mine.map((p) => ({ id: p.id, mode: p.mode, fields: p.fields || {}, answers: p.answers || {}, contacts: p.contacts, approvedFile: p.approvedFile, drawingIds: p.drawingIds || [] })) });
+  const names = Object.fromEntries((await db.list('uploads', { userId: req.user.sub })).map((u) => [u.id, u.originalName]));
+  res.json({ projects: mine.map((p) => ({ id: p.id, at: p.createdAt, drawingName: (p.drawingIds || []).map((x) => names[x]).filter(Boolean).join(', '), mode: p.mode, fields: p.fields || {}, answers: p.answers || {}, contacts: p.contacts, approvedFile: p.approvedFile, drawingIds: p.drawingIds || [] })) });
 }));
 /** Details corrected, or drawings added and replaced, after it was sent: only what is given changes, and no mail goes out. */
 router.put('/projects/:id', requireUser, wrap(async (req, res) => {
