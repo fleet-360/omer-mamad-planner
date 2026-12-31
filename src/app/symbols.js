@@ -3,11 +3,11 @@
 // filled rectangle on the inner face, a leader to a short note with the height. api/dxf.py draws the same in the DXF.
 // Pure functions, no React. Self-check: node src/app/symbols.check.js
 import { nearest, toPlan, measure, omerBody, sprinklerPass, sleeveOf, sized, RULES } from './rules.js';
+import { axesAt } from './shape.js';
 
 const UNIT = RULES.omerUnit;  // the unit along the wall, cm, to the right of the Omer's pipe (rules.js omerBody)
 const DEPTH = 20;  // the unit off the wall, cm
 const SLEEVE = RULES.sleeve; // cm across, from catalog.js dim
-const AXES = { N: [[1, 0], [0, 1]], S: [[1, 0], [0, -1]], W: [[0, 1], [1, 0]], E: [[0, 1], [-1, 0]] }; // along, into the room
 
 /** Short names for the notes, in the words used on the plans ("צ.א 4״ שחרור אויר", "מעבר כבילה H=2.25"). */
 export const NOTE = {
@@ -31,7 +31,7 @@ export function heightNote(m) {
 export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 } = {}) {
   const k = room.k, n = nearest(room, el.x, el.y), onWall = n.off <= RULES.onWall || el.t === 'sprinkler';
   const base = el.t !== 'sprinkler' && onWall ? toPlan(room, n) : { x: el.x, y: el.y };
-  const [U, V] = AXES[n.wall], thick = (room.walls[n.wall] && room.walls[n.wall].thick) || 25;
+  const [U, V] = axesAt(room, n.wall, n.s), thick = (room.walls[n.wall] && room.walls[n.wall].thick) || 25;
   const P = (u, v) => [base.x + (U[0] * u + V[0] * v) / k, base.y + (U[1] * u + V[1] * v) / k];
   const box = (u0, u1, v0, v1) => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
   const pass = sprinklerPass(room, el, ceiling), m = pass || measure(room, el, ceiling), shapes = []; // a sprinkler's dimension is that of its passage
@@ -49,7 +49,7 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
     shapes.push({ kind: 'circle', cx: base.x, cy: base.y, r: 12 / k, dash: true });
     shapes.push({ kind: 'line', pts: [[base.x - 16 / k, base.y], [base.x + 16 / k, base.y]] }, { kind: 'line', pts: [[base.x, base.y - 16 / k], [base.x, base.y + 16 / k]] });
     if (pass) { // the sleeve in the wall, and the pipe from it to the head: square to the wall, then along it
-      const [Q, R] = AXES[pass.wall], t = (room.walls[pass.wall] && room.walls[pass.wall].thick) || 25;
+      const [Q, R] = axesAt(room, pass.wall, pass.s), t = (room.walls[pass.wall] && room.walls[pass.wall].thick) || 25;
       const at = (u, v) => [pass.at.x + (Q[0] * u + R[0] * v) / k, pass.at.y + (Q[1] * u + R[1] * v) / k];
       shapes.push({ kind: 'poly', pts: [at(-5, -t), at(5, -t), at(5, 0), at(-5, 0)], fill: 'soft' }, { kind: 'line', pts: [at(0, -t - 14), at(0, 0)], axis: true });
       shapes.push({ kind: 'line', pts: [at(0, 0), Q[0] ? [pass.at.x, base.y] : [base.x, pass.at.y], [base.x, base.y]], dash: true });
@@ -75,8 +75,8 @@ export function symbol(room, el, ceiling, { noteAt = 62, noteU = 0, dimAt = 22 }
   // a dimension from the corner, drawn inside the room
   let dim = null;
   if (m.ref && m.cm >= 1) {
-    const [U, V] = AXES[pass ? pass.wall : n.wall], off = dimAt, a = [m.ref.x + V[0] * off / k, m.ref.y + V[1] * off / k], b = [m.at.x + V[0] * off / k, m.at.y + V[1] * off / k];
-    dim = { x1: a[0], y1: a[1], x2: b[0], y2: b[1], tx: (a[0] + b[0]) / 2 + V[0] * 7 / k, ty: (a[1] + b[1]) / 2 + V[1] * 7 / k, text: String(m.cm), vertical: U[0] === 0,
+    const [U, V] = axesAt(room, (pass || n).wall, (pass || n).s), off = dimAt, a = [m.ref.x + V[0] * off / k, m.ref.y + V[1] * off / k], b = [m.at.x + V[0] * off / k, m.at.y + V[1] * off / k];
+    dim = { x1: a[0], y1: a[1], x2: b[0], y2: b[1], tx: (a[0] + b[0]) / 2 + V[0] * 7 / k, ty: (a[1] + b[1]) / 2 + V[1] * 7 / k, text: String(m.cm), vertical: Math.abs(U[0]) < 0.5,
       ext: [[m.ref.x, m.ref.y, a[0] + V[0] * 5 / k, a[1] + V[1] * 5 / k], [m.at.x, m.at.y, b[0] + V[0] * 5 / k, b[1] + V[1] * 5 / k]] };
   }
   const reach = el.t === 'ac8' ? 48 : 16;

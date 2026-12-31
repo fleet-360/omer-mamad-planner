@@ -109,19 +109,17 @@ export default function Canvas({ v }) {
             {" "}
             {step === 0 ? <div data-plan-wait role="status" style={sx("position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:500;pointer-events:none")}>טוען את התוכנית…</div> : null}
             <div data-sheet data-wait={step < 2 ? '' : undefined} ref={v.sheetRef} style={sx(v.sheetStyle)}>
-              {(v.issueRooms || []).map((z) => <div key={z.key} data-issue-room style={sx(z.style)} />)}
-              {" "}
               <svg data-plan-layer viewBox={`0 0 1000 ${v.scene.h}`} style={sx("position:absolute;inset:0;width:100%;height:100%;display:block")}>
                 {/* The plan: the sample floor (samplePlan.js), or the uploaded drawing. */}
                 {v.scene.img ? <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" data-plan-img opacity={step ? v.sheetImgOpacity : 0} style={{ transition: 'opacity .15s' }} /> : null}
                 {v.scene.img && step === 2 && v.litRooms.length ? (
                   <g data-lit-rooms>
-                    <clipPath id="lit-rooms">{v.litRooms.map((r) => <rect key={r.key} x={r.inner.x} y={r.inner.y} width={r.inner.w} height={r.inner.h} />)}</clipPath>
-                    <clipPath id="lit-walls">{v.litRooms.map((r) => <path key={r.key} clipRule="evenodd" d={`M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}z M${r.inner.x} ${r.inner.y}h${r.inner.w}v${r.inner.h}h${-r.inner.w}z`} />)}</clipPath>
-                    {v.litRooms.map((r) => <rect key={'b' + r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill="#fff" />)}
+                    <clipPath id="lit-rooms">{v.litRooms.map((r) => <path key={r.key} d={r.inner} />)}</clipPath>
+                    <clipPath id="lit-walls">{v.litRooms.map((r) => <path key={r.key} clipRule="evenodd" d={r.d + r.inner} />)}</clipPath>
+                    {v.litRooms.map((r) => <path key={'b' + r.key} d={r.d} fill="#fff" />)}
                     <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" opacity={v.litWalls} clipPath="url(#lit-walls)" />
                     <image href={v.scene.img} x="0" y="0" width="1000" height={v.scene.h} preserveAspectRatio="none" opacity={v.litInside} clipPath="url(#lit-rooms)" />
-                    {v.litRooms.map((r) => <rect key={r.key} data-lit={r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke={recolor('#4C6EF5')} strokeWidth={v.litSw} />)}
+                    {v.litRooms.map((r) => <path key={r.key} data-lit={r.key} d={r.d} fill="none" stroke={recolor('#4C6EF5')} strokeWidth={v.litSw} />)}
                   </g>
                 ) : null}
               </svg>
@@ -129,7 +127,8 @@ export default function Canvas({ v }) {
               {/* The elements, to scale, as marked on the architects' plans: sleeves across the wall, the Omer unit on its face,
                   a note with the height, and the distance from the corner. Red = breaks a rule, orange = a warning. */}
               <svg viewBox={`0 0 1000 ${v.scene.h}`} preserveAspectRatio="none" style={sx("position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:10")}>
-                {(v.roomHits || []).map((r) => <rect key={'hit' + r.key} data-room-hit={r.key} x={r.x} y={r.y} width={r.w} height={r.h} fill={recolor('#4C6EF5')} stroke={recolor('#4C6EF5')} strokeWidth={v.litSw * 1.8}><title>התמקדות בממ״ד הזה בלבד</title></rect>)}
+                {(v.roomHits || []).map((r) => <path key={'hit' + r.key} data-room-hit={r.key} d={r.d} fill={recolor('#4C6EF5')} stroke={recolor('#4C6EF5')} strokeWidth={v.litSw * 1.8}><title>התמקדות בממ״ד הזה בלבד</title></path>)}
+                {(v.issueRooms || []).map((z) => <path key={z.key} data-issue-room d={z.d} fill={z.block ? 'rgba(194,37,92,.10)' : 'rgba(232,89,12,.10)'} stroke={z.block ? '#C2255C' : '#E8590C'} strokeWidth={z.sw} style={z.style} pointerEvents="none" />)}
                 {(v.omerSpots || []).map((o, i) => (
                   <g key={'o' + i} onPointerDown={e => e.stopPropagation()} onClick={o.pick} style={{ cursor: 'pointer', pointerEvents: 'auto' }}>
                     <title>{o.title}</title>
@@ -139,7 +138,7 @@ export default function Canvas({ v }) {
                     <text x={o.label.x} y={o.label.y} dy=".35em" fontSize={o.fs} fontWeight="600" textAnchor="middle" fill="#fff" fontFamily="Rubik" pointerEvents="none">{o.label.num}</text>
                   </g>
                 ))}
-                {(v.roomFrames || []).map((r) => <rect key={'fr' + r.key} data-room-frame={r.key} x={r.x} y={r.y} width={r.w} height={r.h} pointerEvents="none"
+                {(v.roomFrames || []).map((r) => <path key={'fr' + r.key} data-room-frame={r.key} d={r.d} pointerEvents="none"
                   fill={recolor('#4C6EF5')} fillOpacity={r.on ? 0 : r.carry ? .12 : .04} stroke={recolor('#4C6EF5')} strokeWidth={v.litSw * (r.carry ? 1.5 : 1)} />)}
                 {(v.dragZones || []).map((z, i) => (
                   <line key={'z' + i} x1={z.x1} y1={z.y1} x2={z.x2} y2={z.y2} stroke={z.color} strokeOpacity=".6" strokeWidth={v.zoneSw} strokeLinecap="butt"><title>{z.why}</title></line>
@@ -196,17 +195,9 @@ export default function Canvas({ v }) {
               {v.autoRunning ? (
                 <>
                   {" "}
-                  <div style={sx("position:absolute;inset:0;pointer-events:none")}>
-                    {" "}
-                    {(v.scanZones || []).map((z, i2) => (
-                      <Fragment key={i2}>
-                        {" "}
-                        <div style={sx(z.style)} />
-                        {" "}
-                      </Fragment>
-                    ))}
-                    {" "}
-                  </div>
+                  <svg viewBox={`0 0 1000 ${v.scene.h}`} preserveAspectRatio="none" style={sx("position:absolute;inset:0;width:100%;height:100%;pointer-events:none")}>
+                    {(v.scanZones || []).map((z) => <path key={z.key} data-scan={z.key} d={z.d} fill="rgba(76,110,245,.07)" stroke={recolor('#4C6EF5')} strokeWidth={z.sw} />)}
+                  </svg>
                   {" "}
                 </>
               ) : null}

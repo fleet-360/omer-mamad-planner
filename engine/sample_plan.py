@@ -19,7 +19,7 @@ sys.path[:0] = [str(Path(__file__).parent), str(ROOT / "api")]
 import rooms as R
 from pdf2dwg import to_dxf
 
-KEEP = ("x", "y", "w", "d", "walls", "notch")
+KEEP = ("x", "y", "w", "d", "walls", "notch", "shape")
 
 
 def ends(e):

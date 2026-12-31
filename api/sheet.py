@@ -337,7 +337,8 @@ def _key_plan(page, rect, src, at, rooms, pages):
     for r in rooms:
         a, b = at(r["x0"], r["y0"]), at(r["x1"], r["y1"])
         box = fitz.Rect(tgt.x0 + min(a.x, b.x) * f, tgt.y0 + min(a.y, b.y) * f, tgt.x0 + max(a.x, b.x) * f, tgt.y0 + max(a.y, b.y) * f)
-        page.draw_rect(box, color=BLUE, fill=BLUE, fill_opacity=0.18, width=1.2)
+        line = [at(*q) for q in r["line"]]
+        page.draw_polyline([fitz.Point(tgt.x0 + q.x * f, tgt.y0 + q.y * f) for q in line], color=BLUE, fill=BLUE, fill_opacity=0.18, width=1.2, closePath=True)
         name = str(r.get("short") or r.get("name") or "")  # short: rooms side by side keep their labels apart
         shown, size = _visual(name), 8.5
         tw = _ELEV_FONTS[1].text_length(shown, fontsize=size)
@@ -400,8 +401,7 @@ def _room_page(out, sheet, room, items, src, at, n, of, overlay=None):
     if not clip.is_empty:
         sub = fitz.Rect(on(clip.tl), on(clip.br))
         page.show_pdf_page(sub, src, 0, clip=clip)
-        ra, rb = on(at(room["x0"], room["y0"])), on(at(room["x1"], room["y1"]))
-        page.draw_rect(fitz.Rect(min(ra.x, rb.x), min(ra.y, rb.y), max(ra.x, rb.x), max(ra.y, rb.y)), color=None, fill=BLUE, fill_opacity=0.06)
+        page.draw_polyline([on(at(*q)) for q in room["line"]], color=None, fill=BLUE, fill_opacity=0.06, closePath=True)
         if overlay is not None:
             page.show_pdf_page(sub, overlay, 0, clip=clip)
     page.draw_rect(target, color=(0.55, 0.54, 0.51), width=0.4)
@@ -486,7 +486,10 @@ def build(doc, place, k, items, sheet):
         (x0, y0), (x1, y1) = place({"x": r["x"], "y": r["y"]}), place({"x": r["x"] + r["w"], "y": r["y"] + r["d"]})
         # back to cm, y up, for the cut-out: the plan's units are drawing units here
         cx0, cx1, cy0, cy1 = min(x0, x1) / k, max(x0, x1) / k, max(y0, y1) / k, min(y0, y1) / k
-        rooms.append({**r, "x0": cx0, "x1": cx1, "y0": cy0, "y1": cy1, "w": cx1 - cx0, "d": cy0 - cy1})  # w, d in cm
+        line = [(cx0, cy0), (cx1, cy0), (cx1, cy1), (cx0, cy1)]
+        if isinstance(r.get("shape"), list) and 3 <= len(r["shape"]) <= 40:  # the true line of its walls, when it is no rectangle
+            line = [(p / k, q / k) for p, q in (place({"x": x, "y": y}) for x, y in r["shape"])]
+        rooms.append({**r, "x0": cx0, "x1": cx1, "y0": cy0, "y1": cy1, "w": cx1 - cx0, "d": cy0 - cy1, "line": line})  # w, d in cm
     import dxf
     hebrew, boxes = _hebrew(doc), dxf.text_boxes(doc.modelspace())
     revs = _strip(doc)

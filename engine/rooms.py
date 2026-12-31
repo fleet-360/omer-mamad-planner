@@ -4,12 +4,13 @@
 
 Walls may be filled areas (HATCH), as on plan B2, or drawn line by line as 45 degree hatching, as in most plans
 that went through a PDF. Walls and labels inside blocks count too; layers that are off or frozen do not.
-Rooms must be parallel to the axes. A room is found by its label; when no label leads
+Most walls must be parallel to the axes. A room is found by its label; when no label leads
 to one (text turned into lines, a label outside the room) the sheet is searched for the shape of a ממ״ד: thick
 walls all round, one door, one window. Those come back with "by": "shape" and have to be confirmed by a person.
 A room is either found whole or reported with the reason it was not: never a guess. If the sheet only makes
-sense at another scale, that scale is suggested, not applied: run again with --scale. A room with one corner
-cut out of it (an L) comes back as its outer rectangle plus "notch". Where the architect's own dimensions span the
+sense at another scale, that scale is suggested, not applied: run again with --scale. x, y, w and d are the outer
+rectangle; a room of another shape also has "shape", the corners of its inner faces in cm from (x, y), clockwise
+(walls.py), or "notch" when all it lacks is one square corner (an L). Where the architect's own dimensions span the
 room they are compared with what was found ("dims"). Everything is in cm; wall
 positions run from the west corner (N, S) or from the north corner (W, E), like ROOMS in src/app/catalog.js.
 """
@@ -22,6 +23,7 @@ from collections import defaultdict
 import ezdxf
 import ezdxf.path
 import numpy as np
+import walls as outer
 from ezdxf.lldxf.encoding import decode_dxf_unicode
 
 UNIT_CM = {1: 2.54, 4: 0.1, 5: 1.0, 6: 100.0}  # $INSUNITS: inch, mm, cm, m
@@ -347,22 +349,6 @@ def box(m, look, sx, sy):
     return (f, thick), ""
 
 
-def slant(look, sx, sy):
-    """The one wall around a point that stands at an angle of 2 to 20 degrees: (wall, cm it moves away per cm along it), or None."""
-    best = None
-    for w in "NSWE":
-        d = (look[w][sy, sx - 150:sx + 150] if w in "NS" else look[w][sy - 150:sy + 150, sx]).astype(float)
-        t = np.arange(len(d)) - 150
-        t, d = t[d < 600], d[d < 600]
-        if len(d) < 90:
-            continue
-        count = {b: np.bincount((d - b * t + 200).round().astype(int).clip(0)).max() for b in (i / 200 for i in range(-70, 71))}
-        b = max(count, key=count.get)
-        if abs(b) >= 0.035 and count[b] >= 90 and count[b] > 2 * count[0.0] and (best is None or count[b] > best[0]):
-            best = (count[b], w, b)
-    return best and best[1:]
-
-
 def upright(m, wall, b, sx, sy, at):
     """The plan with that wall turned straight: every row (or column) on its side of the point slides until the wall stands
     where it is at `at`. The rest of the plan does not move."""
@@ -571,6 +557,73 @@ def closed(m, f):
     return [view(m, w, f[w], *span(f, w))[:, 2].mean() for w in "NESW"]
 
 
+def reshape(r, shape):
+    """The room by the true line of its walls (corners on the plan): its outer rectangle, and what stands on each wall, follow it."""
+    lo, hi = shape.min(0), shape.max(0)
+    x, y = (int(v) for v in np.floor(lo + 0.5))
+    own, wide, deep = shape - (x, y), int(np.ceil(hi[0] - x - 0.5)), int(np.ceil(hi[1] - y - 0.5))
+    for w, v in r["walls"].items():
+        slide, old, new = (r["x"] - x, r["w"], wide) if w in "NS" else (r["y"] - y, r["d"], deep)
+        a, b = outer.reach(own, w) or (0, new)
+        a, b = max(0, round(a)), min(new, round(b))
+        fit = lambda s, t: (a if s <= 0 else min(max(s + slide, a), b), b if t >= old else min(max(t + slide, a), b))  # noqa: E731, B023
+        for name in ("ext", "holes", "behind"):
+            v[name] = [[s, t] for s, t in (fit(*q) for q in v[name]) if t - s >= 5]
+        for o in v["openings"]:
+            o["from"], o["to"] = min(max(o["from"] + slide, a), b), min(max(o["to"] + slide, a), b)
+        v["openings"] = [o for o in v["openings"] if o["to"] - o["from"] >= 20]
+    r.pop("notch", None)
+    r["dims"] = [n for n in r["dims"] if abs(r[n] - {"w": wide, "d": deep}[n]) <= 4]
+    return {**r, "x": x, "y": y, "w": wide, "d": deep, "shape": [[min(max(p, 0), wide), min(max(q, 0), deep)] for p, q in own.round(1).tolist()]}
+
+
+def follow(r, m, x0, y0):
+    """A room found as a rectangle (or an L), with the true line of its walls when that is something else."""
+    if r["wall_fill"][0] == "קו" or r.get("shape"):
+        return r
+    x, y, far = r["x"] - x0, r["y"] - y0, 160
+    left, top = max(0, x - far), max(0, y - far)
+    part = m[top:y + r["d"] + far, left:x + r["w"] + far]
+    shape = outer.trace(part, x + r["w"] // 2 - left, y + r["d"] // 2 - top, close, keep)
+    if shape is None:
+        return r
+    w, d, n = r["w"], r["d"], r.get("notch")
+    known = [(0, 0), (w, 0), (w, d), (0, d)]
+    if n:
+        at = ("NW", "NE", "SE", "SW").index(n["corner"])
+        x, y = known[at]
+        inner = abs(x - n["w"]), abs(y - n["d"])
+        sides = [(x, inner[1]), inner, (inner[0], y)]
+        known[at:at + 1] = sides if at in (0, 2) else sides[::-1]
+    known = np.array(known, float) + (r["x"] - x0 - left, r["y"] - y0 - top)
+    if not 0.7 < outer.size(shape) / outer.size(known) < 1.4 or outer.apart(shape, known) < (20 if r["wall_fill"][0] == "קווקוו" else outer.STEP - 1):
+        return r  # a rectangle after all: where the lines of a hatching are far apart, its edge is only known that well
+    r["check"] = [c for c in r["check"] if "בצורת L" not in c] + ["החדר לא מלבני: לאשר את קו הקירות"]
+    return reshape(r, shape + (left + x0, top + y0))
+
+
+def swung(room, pieces):
+    """The door of a room that came out without one: the hatching of its wall runs on through the opening, but its swing is drawn."""
+    if any(o["type"] == "door" for w in room["walls"].values() for o in w["openings"]):
+        return
+    p = np.array(room.get("shape") or [(0, 0), (room["w"], 0), (room["w"], room["d"]), (0, room["d"])], float) + (room["x"], room["y"])
+    best = None
+    for wall, a, b in outer.facing(p):
+        k, own = 0 if wall in "NS" else 1, room["x"] if wall in "NS" else room["y"]
+        lo, hi = sorted((a[k], b[k]))
+        if hi - lo < 60 or abs(a[1 - k] - b[1 - k]) > 3:
+            continue
+        hit = outer.leaf(pieces, wall, a[1 - k], lo, hi)
+        if hit and (best is None or hit[0] > best[1][0]) and all(hit[2] - own <= o["from"] or hit[1] - own >= o["to"] for o in room["walls"][wall]["openings"]):
+            best = wall, hit, own
+    if best:
+        wall, (_, a, b), own = best
+        size = room["w"] if wall in "NS" else room["d"]
+        room["walls"][wall]["openings"].append({"type": "door", "from": max(0, round(a - own)), "to": min(size, round(b - own)), "top": None})
+        room["walls"][wall]["holes"] = [h for h in room["walls"][wall]["holes"] if h[1] <= a - own or h[0] >= b - own]
+        room["check"] = [c for c in room["check"] if not c.startswith("דלתות:")] + ["הדלת זוהתה לפי סימון הפתיחה שלה: לאשר"]
+
+
 def by_label(shapes, lines, words, dims, seed):
     x0, y0, n = round(seed[0]) - REACH, round(seed[1]) - REACH, 2 * REACH
     near = {}
@@ -600,30 +653,28 @@ def by_label(shapes, lines, words, dims, seed):
                     r = describe(k, m, every, found, words, dims, x0, y0)
                     if not r["check"] and min(closed(m, found[0])) > 0.4:
                         return {"by": "label", **r}
-        for k, m in layers.items():  # or one of its walls stands at an angle
-            lean = slant(looks[k], REACH, REACH)
-            at = REACH
-            for turn in range(2 if lean else 0):  # the second time from the narrow end: no place is offered beyond the wall
-                wall, b = lean
-                flat = upright(m, wall, b, REACH, REACH, at)
-                found, _ = box(flat, rays(flat, MIN_WALL), REACH, REACH)
-                if not found:
-                    break
-                lo, hi = span(found[0], wall)
-                at = lo if b > 0 else hi
-            if lean and found:
-                r = describe(k, flat, upright(every, wall, b, REACH, REACH, at), found, words, dims, x0, y0)
-                if min(closed(flat, found[0])) > 0.4:
-                    r["walls"][wall]["slant"] = True
-                    r["check"].append(f"קיר {wall} אלכסוני: המידות לפי הצד הצר של החדר")
-                    return {"by": "label", **r}
+        for k, m in layers.items():  # or some of its walls stand at an angle: read each one as if it were turned straight
+            shape = outer.trace(m, REACH, REACH, close, keep)
+            leans = {} if shape is None else outer.lean(shape)
+            if not leans or max(map(abs, leans.values())) > 1 or outer.size(shape) > 400_000:
+                continue
+            flat, whole = m, every
+            for wall, b in leans.items():
+                lo, hi = outer.reach(shape, wall)
+                at = round(lo if b > 0 else hi)
+                flat, whole = (upright(v, wall, b, REACH, REACH, at) for v in (flat, whole))
+            found, _ = box(flat, rays(flat, MIN_WALL), REACH, REACH)
+            if found and min(closed(flat, found[0])) > 0.4:
+                r = describe(k, flat, whole, found, words, dims, x0, y0)
+                r["check"] += [f"קיר {w} אלכסוני: לאשר את קו הקיר" for w in leans]
+                return {"by": "label", **reshape(r, shape + (x0, y0))}
         return {"found": False, "why": why}
     # the wall core and its cladding are often two layers: take the one that gives a whole ממ״ד, then the cleanest
-    seen = [(cover, describe(k, m, every, found, words, dims, x0, y0)) for cover, k, m, found in fits]
-    best = max(seen, key=lambda s: (not s[1]["check"], s[0]))[1]
+    seen = [(cover, describe(k, m, every, found, words, dims, x0, y0), m) for cover, k, m, found in fits]
+    _, best, m = max(seen, key=lambda s: (not s[1]["check"], s[0]))
     if best.get("notch"):
         best["check"].append("חדר בצורת L: לאשר את הפינה החסרה")
-    return {"by": "label", **best}
+    return {"by": "label", **follow(best, m, x0, y0)}
 
 
 def drawn(lines, x0, y0, n, least=0):
@@ -754,7 +805,7 @@ def by_shape(shapes, lines, words, dims):
     for key, m, found in sorted(spots, key=lambda s: s[0][0] == "קווקוו"):  # fills first: cleaner edges
         r = {"label": None, "by": "shape", **describe(key, m, every, found, words, dims, x0, y0)}
         if not [n for n in r["check"] if n.startswith(("דלתות", "רוחב דלת"))] and not any(same(o, r) for o in out):
-            out.append(r)
+            out.append(follow(r, m, x0, y0))
     return out
 
 
@@ -825,6 +876,11 @@ def rooms(doc, scale=1.0, suggest=True, parts=None):
     if not any(r["found"] for r in out) or any(e.dxf.layer == "PLAN-READ" for e in parts["TEXT"]):
         out += [r for r in by_shape(shapes, lines, words, dims) if not any(same(o, r) for o in out)]
     found = [r for r in out if r["found"]]
+    bare = [r for r in found if not any(o["type"] == "door" for w in r["walls"].values() for o in w["openings"])]
+    if suggest and bare:
+        pieces = outer.strokes(parts, u)
+        for r in bare:
+            swung(r, pieces)
     for r in found:
         for wall, w in r["walls"].items():
             w["beyond"] = beyond(r, wall, words, found)

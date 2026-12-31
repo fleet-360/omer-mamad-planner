@@ -26,12 +26,14 @@ function room(r) {
       }),
     }];
   }));
-  const n = r.notch;
+  const n = r.notch, shape = list(r.shape, 40, ([x, y]) => [num(x, 0, w), num(y, 0, d)]);
+  if (r.shape && shape.length < 3) throw new Error('shape');
   return {
     id: String(r.id).slice(0, 20), by: r.by === 'manual' ? 'manual' : 'auto', edited: !!r.edited, status: r.status,
     kind: ['mamad', 'wet', 'mamak', 'mamak_wet', 'mamam', 'mamam_wet'].includes(r.kind) ? r.kind : 'mamad',
     x: num(r.x, -1e7, 1e7), y: num(r.y, -1e7, 1e7), w, d, walls,
     ...(n ? { notch: { corner: ['NW', 'NE', 'SW', 'SE'].includes(n.corner) ? n.corner : 'NW', w: num(n.w, 0, w), d: num(n.d, 0, d), ...(n.cut ? { cut: true } : {}) } } : {}),
+    ...(shape.length ? { shape } : {}),
     check: list(r.check, 20, (t) => String(t).slice(0, 200)),
   };
 }

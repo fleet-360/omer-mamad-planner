@@ -5,6 +5,7 @@ import SAMPLE from './samplePlan.js';
 import { nearest as nearestWall, measure, omerNote, sprinklerPass, CABLE_NOTE, ACPASS_NOTE, KINDS as KIND_NAME } from './rules.js';
 import { symbol, noteOf } from './symbols.js';
 import { WALL_NAME } from './plan.js';
+import { cornersOf, areaOf, heart, inside, outerOf } from './shape.js';
 
 /** A plan that cannot be worked on yet (loading, or its rooms are not approved). */
 export const blank = (id, file = '') => ({ id, file, img: '', h: 640, m: 1, keys: [], rooms: {}, boxes: {}, marks: [], name: {}, short: {}, size: {} });
@@ -20,8 +21,8 @@ export function fromPlan(id, file, image, plan, img) {
     id, file, img, x0: image.x, y0: image.y, k, h: image.h / k, m: DEMO_K / k, keys: ok.map((r) => r.id), boxes: by(box), name: by(name),
     short: by((r) => (r.by === 'manual' ? '+' : '') + r.id.slice(1)), size: by((r) => Math.round(r.w) + '/' + Math.round(r.d)),
     // concrete face to concrete face: a little more than the net area, so the rule for 12 m² applies slightly early
-    rooms: by((r) => ({ x0: box(r).x, y0: box(r).y, k, w: r.w, d: r.d, area: (r.w * r.d - (r.notch ? r.notch.w * r.notch.d / (r.notch.cut ? 2 : 1) : 0)) / 1e4, kind: r.kind || 'mamad', walls: r.walls, ...(r.notch ? { notch: r.notch } : {}) })),
-    marks: ok.map((r) => ({ t: 'sprinkler', apt: r.id, ...middle(r, box(r)) })), // illustration only, as in the demo
+    rooms: by((r) => ({ x0: box(r).x, y0: box(r).y, k, w: r.w, d: r.d, area: areaOf(cornersOf(r)) / 1e4, kind: r.kind || 'mamad', walls: r.walls, ...(r.notch ? { notch: r.notch } : {}), ...(r.shape ? { shape: r.shape } : {}) })),
+    marks: ok.map((r) => ({ t: 'sprinkler', apt: r.id, ...middle(r, box(r), k) })), // illustration only, as in the demo
   };
 }
 /** The sample plan: worked on like an uploaded one, but it has no id, so nothing of it is saved on the server. */
@@ -58,12 +59,18 @@ export function wallStretch(room, at, inner) {
   const marked = !!(inner || []).find((m) => m.wall === n.wall && m.a === hit[0] && m.b === hit[1]);
   return { wall: n.wall, s: n.s, a: hit[0], b: hit[1], ext: !marked, marked };
 }
-/** The middle of the room, or of its wider part when a corner is missing. */
-function middle(r, b) {
-  const n = r.notch;
-  if (!n) return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-  const cut = (n.d / r.d) * b.h, top = n.corner[0] === 'N';
-  return { x: b.x + b.w / 2, y: top ? b.y + (cut + b.h) / 2 : b.y + (b.h - cut) / 2 };
+const line = (room, p) => 'M' + p.map(([x, y]) => (room.x0 + x / room.k).toFixed(2) + ' ' + (room.y0 + y / room.k).toFixed(2)).join('L') + 'Z';
+/** The room's inner faces as SVG path data, in the sheet's units. */
+export const roomPath = (room) => line(room, cornersOf(room));
+/** The same with its walls. 38 cm covers an outer wall whose thickness is not known. */
+export const wallsPath = (room) => line(room, outerOf(room, (w) => (room.walls && room.walls[w] && room.walls[w].thick) || 38));
+/** Is a point of the sheet inside the room's own walls? */
+export const inRoom = (room, x, y) => inside(cornersOf(room), (x - room.x0) * room.k, (y - room.y0) * room.k);
+
+/** The middle of the room, or of its widest part when it is not a rectangle. */
+function middle(r, b, k) {
+  const [x, y] = heart(r);
+  return { x: b.x + x / k, y: b.y + y / k };
 }
 
 /**
@@ -93,7 +100,8 @@ export function sheetRooms(scene, keys) {
   const cm = (x, y) => ({ x: scene.x0 + x * scene.k, y: scene.y0 + y * scene.k });
   return keys.filter((a) => scene.rooms[a]).map((a) => {
     const r = scene.rooms[a], p = cm(r.x0, r.y0), q = cm(r.x0 + r.w / r.k, r.y0 + r.d / r.k);
-    return { id: a, name: scene.name[a], short: scene.short[a], x: p.x, y: p.y, w: q.x - p.x, d: q.y - p.y, size: scene.size[a] || Math.round(r.w) + '/' + Math.round(r.d) };
+    return { id: a, name: scene.name[a], short: scene.short[a], x: p.x, y: p.y, w: q.x - p.x, d: q.y - p.y, size: scene.size[a] || Math.round(r.w) + '/' + Math.round(r.d),
+      ...(r.shape || r.notch ? { shape: cornersOf(r).map(([u, v]) => { const c = cm(r.x0 + u / r.k, r.y0 + v / r.k); return [Math.round(c.x * 10) / 10, Math.round(c.y * 10) / 10]; }) } : {}) };
   });
 }
 

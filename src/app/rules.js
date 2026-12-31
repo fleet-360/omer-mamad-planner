@@ -8,6 +8,7 @@
 // W and E from the north corner. Heights are to the element's centre, from the finished floor.
 // The architect's own dimensions on plan B2 are taken from the concrete face, not from the plaster.
 
+import { stretches, stretchAt, sideAt, depthAt, pointAt } from './shape.js';
 export const RULES = {
   corner: { vent_in: [40, 100], vent_out: [25, 100], cable: [25, Infinity], ac8: [25, Infinity], omer: [25, Infinity], acpass: [25, Infinity] },
   minHeight: { vent_in: 150, vent_out: 190 },
@@ -103,23 +104,11 @@ const PASS = {
 };
 
 const wallLen = (room, wall) => (wall === 'N' || wall === 'S' ? room.w : room.d);
-// An L-shaped room (room.notch = the missing corner: {corner: 'NW'…, w, d}) has two walls facing the same side.
-// Each part: from a to b along the wall, `deep` cm inside the bounding rectangle. An end is `real` when a wall
-// stands there across it; at the tip of the missing corner the wall just ends.
-// notch.cut = the corner is cut at an angle, and walls[w].slant = that whole wall stands at one: nothing is offered there.
-function parts(room, wall) {
-  const len = wallLen(room, wall), n = room.notch;
-  if (!n || !n.corner.includes(wall)) return [{ a: 0, b: len, deep: 0, real: [true, true] }];
-  const flat = wall === 'N' || wall === 'S', along = flat ? n.w : n.d, deep = flat ? n.d : n.w;
-  return n.corner.includes(flat ? 'W' : 'N')
-    ? [{ a: 0, b: along, deep, real: [true, false] }, { a: along, b: len, deep: 0, real: [true, true] }]
-    : [{ a: 0, b: len - along, deep: 0, real: [true, true] }, { a: len - along, b: len, deep, real: [false, true] }];
-}
-const partAt = (room, wall, s) => { const p = parts(room, wall); return p.find(x => s < x.b) || p[p.length - 1]; };
-const point = (room, { wall, s }) => {
-  const { deep } = partAt(room, wall, s);
-  return wall === 'N' ? [s, deep] : wall === 'S' ? [s, room.d - deep] : wall === 'W' ? [deep, s] : [room.w - deep, s];
-};
+// The walls follow the room's true line (shape.js): a wall may have several stretches, each from a to b along it.
+// An end is `real` when a wall stands there across it. Nothing is offered on a stretch at an angle.
+const parts = stretches, partAt = stretchAt;
+const point = (room, { wall, s }) => pointAt(room, wall, s);
+const deepAt = (room, wall, s) => depthAt(room, sideAt(room, wall, s), s);
 const isExt = (room, wall, s) => (room.walls[wall].ext || []).some(([a, b]) => s >= a && s <= b);
 const extShare = (room, wall) => (room.walls[wall].ext || []).reduce((n, [a, b]) => n + b - a, 0) / wallLen(room, wall);
 const r = Math.round;
@@ -130,7 +119,8 @@ export function mirror(room, over) {
   const h = w => ({ ...w, ext: (w.ext || []).map(flip), openings: (w.openings || []).map(o => { const [from, to] = flip([o.from, o.to]); return { ...o, from, to }; }),
     leaf: w.leaf && flip(w.leaf), behind: w.behind && w.behind.map(flip) });
   const n = room.notch, notch = n && { ...n, corner: n.corner[0] + (n.corner[1] === 'W' ? 'E' : 'W') };
-  return { ...room, ...(n ? { notch } : {}), ...over, walls: { N: h(room.walls.N), S: h(room.walls.S), W: room.walls.E, E: room.walls.W } };
+  const shape = room.shape && room.shape.map(([x, y]) => [room.w - x, y]).reverse(); // still clockwise
+  return { ...room, ...(n ? { notch } : {}), ...(shape ? { shape } : {}), ...over, walls: { N: h(room.walls.N), S: h(room.walls.S), W: room.walls.E, E: room.walls.W } };
 }
 
 // ---- plan coordinates (the 1000x640 viewBox) <-> wall positions
@@ -141,10 +131,11 @@ export function toPlan(room, pos) {
 /** The wall nearest to a point of the plan: {wall, s, off (cm)}. */
 export function nearest(room, x, y) {
   const px = (x - room.x0) * room.k, py = (y - room.y0) * room.k;
-  return WALLS.flatMap(wall => parts(room, wall).map(p => [wall, p])).map(([wall, p]) => {
-    const end = p.b < wallLen(room, wall) ? p.b - 0.01 : p.b; // still on this part, not on the next one
-    const s = Math.max(p.a, Math.min(end, wall === 'N' || wall === 'S' ? px : py));
-    const [wx, wy] = point(room, { wall, s });
+  return WALLS.flatMap(wall => parts(room, wall).flatMap(p => p.sides.map(q => [wall, p, q]))).map(([wall, p, q]) => {
+    const end = p.b < wallLen(room, wall) && q.to === p.b ? q.to - 0.01 : q.to; // still on this part, not on the next one
+    const dx = q.b[0] - q.a[0], dy = q.b[1] - q.a[1], t = Math.max(0, Math.min(1, ((px - q.a[0]) * dx + (py - q.a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    const s = Math.max(q.from, Math.min(end, wall === 'N' || wall === 'S' ? q.a[0] + t * dx : q.a[1] + t * dy));
+    const [wx, wy] = pointAt(room, wall, s, 0, q);
     return { wall, s, off: Math.hypot(px - wx, py - wy) };
   }).sort((a, b) => a.off - b.off)[0];
 }
@@ -175,6 +166,17 @@ export function heightOf(t, ceiling, room, drop) {
   if (t === 'omer') return (low || cm) - (drop || K.omerDrop);
   return Math.min(K.preferred[t] ?? Infinity, cm - K.ceilingGap);
 }
+/** The corner a distance along a wall is taken from, and how long the wall's own face is for each cm along it. */
+function corner(room, { wall, s }) {
+  const p = partAt(room, wall, s), ends = [[p.real[0], p.a], [p.real[1], p.b]].filter(e => e[0]).map(e => e[1]);
+  const side = sideAt(room, wall, s), { len, from, to } = side;
+  return { s0: (ends.length ? ends : [p.a, p.b]).sort((a, b) => Math.abs(a - s) - Math.abs(b - s))[0], side, along: p.slant && to > from ? len / (to - from) : 1 };
+}
+/** The place on the element's own wall that is `cm` from the corner measure() gives, on the side the element is on. */
+export function placeAt(room, el, cm) {
+  const n = nearest(room, el.x, el.y), { s0, along } = corner(room, n);
+  return toPlan(room, { wall: n.wall, s: s0 + (n.s >= s0 ? 1 : -1) * Math.max(0, cm) / along });
+}
 /**
  * What the drawing says about one placed element: its height, and its distance along the concrete face from the
  * nearest corner where a wall stands. el = {t, x, y} in plan coordinates.
@@ -188,10 +190,9 @@ export function measure(room, el, ceiling = DEFAULT_CEILING) {
   const out = { h: r(h), ...(UNDER_CEILING.includes(el.t) ? { below: r(cm - h) } : el.t === 'omer' ? { below: r((low || cm) - h), ...(low ? { lowered: true } : {}) } : {}) };
   const n = nearest(room, el.x, el.y);
   if (n.off > RULES.onWall) return out;
-  const p = partAt(room, n.wall, n.s), ends = [[p.real[0], p.a], [p.real[1], p.b]].filter(e => e[0]).map(e => e[1]);
-  const s0 = (ends.length ? ends : [p.a, p.b]).sort((a, b) => Math.abs(a - n.s) - Math.abs(b - n.s))[0];
-  const inside = { N: [0, 1], S: [0, -1], W: [1, 0], E: [-1, 0] }[n.wall];
-  return { ...out, cm: r(Math.abs(n.s - s0)), ref: toPlan(room, { wall: n.wall, s: s0 }), at: toPlan(room, n), inside };
+  const { s0, side, along } = corner(room, n); // a wall at an angle is measured along its own face
+  const inside = { N: [0, 1], S: [0, -1], W: [1, 0], E: [-1, 0] }[n.wall], [rx, ry] = pointAt(room, n.wall, s0, 0, side); // on the element's own face, also past a small step
+  return { ...out, cm: r(Math.abs(n.s - s0) * along), ref: { x: room.x0 + rx / room.k, y: room.y0 + ry / room.k }, at: toPlan(room, n), inside };
 }
 
 /**
@@ -203,8 +204,8 @@ export function wallGaps(room, el) {
   const px = (el.x - room.x0) * room.k, py = (el.y - room.y0) * room.k;
   return [['W', 'E'], ['N', 'S']].map(pair => pair.map(wall => {
     const s = pair[0] === 'W' ? py : px, [wx, wy] = point(room, { wall, s }), gap = { W: px - wx, E: wx - px, N: py - wy, S: wy - py }[wall];
-    const angled = room.walls[wall].slant || (room.notch && room.notch.cut && partAt(room, wall, s).deep);
-    return { wall, cm: r(gap), at: toPlan(room, { wall, s }), ok: !angled && gap > -1 };
+    const p = partAt(room, wall, s);
+    return { wall, cm: r(gap), at: toPlan(room, { wall, s }), ok: !p.slant && s >= p.a && s <= p.b && gap > -1 };
   }).filter(g => g.ok).sort((a, b) => a.cm - b.cm)[0]).filter(Boolean).map(({ wall, cm, at }) => ({ wall, cm: Math.max(0, cm), at }));
 }
 
@@ -221,7 +222,7 @@ export function sprinklerPass(room, el, ceiling = DEFAULT_CEILING) {
   return cm != null ? { wall, s, cm, h: r(h), below: r(below), ref, at: toPlan(room, { wall, s }), inside, ext: isExt(room, wall, s) } : null;
 }
 /** The walls a sprinkler's pipe may pass: those with an inner stretch. */
-export const passWalls = room => WALLS.filter(w => room.walls[w] && !room.walls[w].slant && extShare(room, w) < 0.95);
+export const passWalls = room => WALLS.filter(w => room.walls[w] && parts(room, w).some(p => !p.slant) && extShare(room, w) < 0.95);
 /** A sprinkler, or its passage, on an outside wall. */
 const sprinklerOut = (room, e) => { const w = nearest(room, e.x, e.y), p = sprinklerPass(room, e); return (p && p.ext) || (w.off <= RULES.onWall && isExt(room, w.wall, w.s)); };
 
@@ -325,7 +326,7 @@ function problems(room, el, others, ceiling) {
   const out = [], part = partAt(room, el.wall, el.s), w = room.walls[el.wall], h = heightOf(el.t, ceiling, room, el.drop), name = nameIn(room, el.t), K = rulesFor(room);
   const add = (rule, level, text) => out.push({ rule, level, text });
 
-  if (w.slant || (part.deep && room.notch.cut)) add('corner', 0, `${name}: על קיר אלכסוני, המרחקים לא נבדקו`);
+  if (part.slant) add('corner', 0, `${name}: על קיר אלכסוני, המרחקים לא נבדקו`);
   if (h < (K.minHeight[el.t] || 0)) add('height', -1, `${name}: גובה ${r(h)} ס״מ, נדרש לפחות ${K.minHeight[el.t]}`);
   if (el.t === 'vent_in' && h > K.ventInMaxHeight) add('height', -1, `${name}: גובה ${r(h)} ס״מ, מותר עד ${K.ventInMaxHeight}`);
 
@@ -351,7 +352,7 @@ function problems(room, el, others, ceiling) {
 
   for (const o of others) {
     if (o.wall !== el.wall) continue;
-    const dh = Math.hypot(h - heightOf(o.t, ceiling, room, o.drop), part.deep - partAt(room, o.wall, o.s).deep);
+    const dh = Math.hypot(h - heightOf(o.t, ceiling, room, o.drop), deepAt(room, el.wall, el.s) - deepAt(room, o.wall, o.s));
     const d = Math.min(...pipes(el).flatMap(a => pipes(o).map(b => Math.hypot(a - b, dh))));
     if (d < K.between - 0.5) add('between', -1, `${name}: ${r(d)} ס״מ מ${/^\d/.test(nameIn(room, o.t)) ? '-' : ''}${nameIn(room, o.t)}, נדרש לפחות ${K.between}`);
     // a sleeve behind the Omer unit: the unit covers its opening in the room (whichever of the two is checked)
@@ -480,17 +481,17 @@ export function elementProblems(room, els, { ceiling = DEFAULT_CEILING } = {}) {
  */
 export function wallZones(room, others, t, { ceiling = DEFAULT_CEILING, step = 5 } = {}) {
   const out = [];
-  for (const wall of WALLS) for (const p of parts(room, wall)) {
+  for (const wall of WALLS) for (const { from, to } of parts(room, wall).flatMap(x => x.sides)) {
     let cur = null;
     const close = () => { if (cur) { const a = toPlan(room, { wall, s: cur.a }), b = toPlan(room, { wall, s: cur.b }); out.push({ ...cur, x1: a.x, y1: a.y, x2: b.x, y2: b.y }); } };
-    for (let s = p.a; s <= p.b + 1e-6; s += step) {
-      const at = toPlan(room, { wall, s: Math.min(s, p.b - 0.01) });
+    for (let s = from; s <= to + 1e-6; s += step) {
+      const at = toPlan(room, { wall, s: Math.min(s, to - 0.01) });
       const own = elementProblems(room, [...others, { t, x: at.x, y: at.y }], { ceiling }).pop() || [];
       const bad = own.find(i => i.level < 0), warn = own.find(i => i.level === 0);
       const hit = bad || warn, level = bad ? -1 : warn ? 0 : 1, why = hit ? `${hit.title} · ${(hit.text.match(/, ((?:נדרש|מותר)[^,]*)$/) || [])[1] || hit.text}` : 'מותר', rule = hit ? hit.rule : '';
-      if (cur && cur.level === level && cur.rule === rule) { cur.b = Math.min(s, p.b); continue; }
+      if (cur && cur.level === level && cur.rule === rule) { cur.b = Math.min(s, to); continue; }
       close();
-      cur = { wall, a: Math.max(p.a, s - step / 2), b: Math.min(s, p.b), level, rule, why };
+      cur = { wall, a: Math.max(from, s - step / 2), b: Math.min(s, to), level, rule, why };
     }
     close();
   }

@@ -410,8 +410,37 @@ def test_wall_at_an_angle():
         msp.add_hatch(dxfattribs={"layer": "WALLS"}).paths.add_polyline_path([(x, -y) for x, y in ring], is_closed=True)
     msp.add_text('ממ"ד', height=15).set_placement((150, -180))
     (r,) = [r for r in rooms.rooms(doc) if r["found"]]
-    assert abs(r["w"] - 262) <= 3 and abs(r["d"] - 380) <= 2 and any("אלכסוני" in c for c in r["check"]), r
-    assert r["x"] >= 36, "the room starts where its narrow end does: nothing is offered beyond the wall"
+    assert abs(r["x"]) <= 1 and abs(r["w"] - 300) <= 1 and abs(r["d"] - 380) <= 1 and any("אלכסוני" in c for c in r["check"]), r
+    for (x, y), (p, q) in zip(r["shape"], [(0, 0), (300, 0), (300, 380), (38, 380)], strict=True):
+        assert abs(x - p) <= 1.5 and abs(y - q) <= 1.5, r["shape"]
+    (window,) = r["walls"]["W"]["openings"]
+    assert abs(window["from"] - 160) <= 2 and abs(window["to"] - 240) <= 2
+
+
+def test_a_step_in_a_wall():
+    """A wall that is thicker along part of the room: the line goes round it, and an L keeps its own notch."""
+    import rooms
+    walls = [*PLAIN, (270, 290, 300, 380)]
+    (r,) = [r for r in rooms.rooms(cad_plan(walls, 'ממ"ד', (150, 180))) if r["found"]]
+    assert [[round(v) for v in p] for p in r["shape"]] == [[0, 0], [300, 0], [300, 290], [270, 290], [270, 380], [0, 380]], r
+    (r,) = [r for r in rooms.rooms(cad_plan(PLAIN, 'ממ"ד', (150, 180))) if r["found"]]
+    assert "shape" not in r
+
+
+def test_a_door_with_the_hatching_through_it():
+    """The wall runs on through the opening; the door is known by its swing, drawn in dashes."""
+    import math
+    import rooms
+    walls = [(-20, 0, 0, 380) if v[0] == -20 and v[2] == 0 else v for v in PLAIN if v != (-20, 300, 0, 380)]
+    doc = cad_plan(walls, 'ממ"ד', (150, 180))
+    (r,) = [r for r in rooms.rooms(doc) if r["found"]]
+    assert not [o for o in r["walls"]["W"]["openings"]]
+    for a in range(0, 90, 9):  # hinge at y 220, open into the room, 80 wide
+        p, q = ((80 * math.cos(math.radians(v)), -(220 + 80 * math.sin(math.radians(v)))) for v in (a, a + 5))
+        doc.modelspace().add_line(p, q)
+    (r,) = [r for r in rooms.rooms(doc) if r["found"]]
+    (door,) = r["walls"]["W"]["openings"]
+    assert door["type"] == "door" and abs(door["from"] - 220) <= 4 and abs(door["to"] - 300) <= 4, door
 
 
 def test_what_stands_behind_a_wall():

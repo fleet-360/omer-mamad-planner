@@ -1,6 +1,6 @@
 // node src/app/plan.check.js
 import assert from 'node:assert/strict';
-import { fromDetected, drawn, moveWall, setOpening, addOpening, openings, onWall, outline, problems, rescale, isOutside } from './plan.js';
+import { fromDetected, drawn, moveWall, moveCorner, addCorner, setOpening, addOpening, openings, onWall, outline, problems, rescale, isOutside } from './plan.js';
 import { cleanPlan } from '../../server/services/plan.js';
 
 const W = (o = {}) => ({ thick: 20, ext: [], openings: [], holes: [], behind: [], ...o });
@@ -35,14 +35,32 @@ const L = { ...room, notch: { corner: 'SW', w: 80, d: 120 } };
 assert.deepEqual(outline(L), [[1000, 500], [1300, 500], [1300, 900], [1080, 900], [1080, 780], [1000, 780]]);
 assert.deepEqual(onWall(L, 'W', 300), [1080, 800]);
 const wider = moveWall(L, 'W', 20);
-assert.deepEqual([wider.notch.w, outline(wider)[3][0]], [100, 1080]); // the inner edge did not move
-assert.equal(moveWall(L, 'W', -80).notch, undefined);
+assert.deepEqual(outline(wider), [[980, 500], [1300, 500], [1300, 900], [1080, 900], [1080, 780], [980, 780]]); // the inner edge did not move
+const full = moveWall(L, 'W', -80);
+assert.deepEqual([full.notch, full.shape, full.x, full.w], [undefined, undefined, 1080, 220]); // the missing corner is used up: a rectangle
 assert.deepEqual(outline({ ...L, notch: { ...L.notch, cut: true } }), [[1000, 500], [1300, 500], [1300, 900], [1080, 900], [1000, 780]]);
 assert.equal(moveWall(L, 'E', -400).w, 130);
 for (const corner of ['NW', 'NE', 'SE']) {
   const p = outline({ ...L, notch: { ...L.notch, corner } });
   p.forEach((a, i) => { const b = p[(i + 1) % 6]; assert.ok((a[0] === b[0]) !== (a[1] === b[1]), corner); }); // only straight corners
 }
+// a wall at an angle: the room follows it, and so does what is on the walls
+const lean = { ...room, x: 1000, w: 320, d: 400, shape: [[0, 0], [320, 0], [320, 400], [60, 400]], walls: { ...room.walls, S: W({ ext: [[60, 320]] }) } };
+assert.deepEqual(onWall(lean, 'W', 200), [1030, 700]);
+const down = moveWall(lean, 'S', 40); // the slanted wall goes on along its own line
+assert.deepEqual([outline(down)[3], down.walls.S.ext], [[1066, 940], [[66, 320]]]);
+const inward = moveWall(lean, 'W', -10);
+assert.deepEqual([inward.x, inward.w, outline(inward)[0], outline(inward)[3], inward.walls.S.ext], [1010, 310, [1010, 500], [1070, 900], [[60, 310]]]);
+assert.equal(problems(setOpening(lean, { wall: 'W', i: 0 }, { wall: 'S', from: 10, to: 90 })).stop[0], 'פתח חורג מהקיר'); // that wall begins at 60
+// a corner is dragged, added and taken away
+const pulled = moveCorner(room, 3, 1050, 900);
+assert.deepEqual([outline(pulled)[3], pulled.w], [[1050, 900], 300]);
+assert.equal(moveCorner(pulled, 3, 1003, 898).shape, undefined); // close to straight: straight
+const five = addCorner(room, 1150, 890);
+assert.deepEqual([outline(five).length, outline(five)[3]], [5, [1150, 900]]);
+assert.equal(outline(moveCorner(five, 3, 1150, 850)).length, 5);
+assert.equal(moveCorner(five, 3, 1160, 901).shape, undefined); // back on the wall's line: gone
+assert.equal(moveCorner(room, 3, 1400, 400), room); // the walls would cross
 // by hand
 assert.equal(drawn({ x: 0, y: 0 }, { x: 50, y: 400 }, 'm1'), null);
 assert.deepEqual(problems(drawn({ x: 400, y: 380 }, { x: 0, y: 0 }, 'm1')).stop, ['חסרה דלת']);
@@ -57,4 +75,6 @@ assert.equal(send({ scale: 0.5 }), null); // approved on another scale: not this
 assert.equal(send({ rooms: [{ ...room, status: 'no' }] }).done, false);
 for (const bad of [{ rooms: 'x' }, { rooms: [{ ...room, w: 'a' }] }, { rooms: [{ ...room, status: 'zz' }] }, { rooms: [{ ...room, walls: {} }] }]) assert.equal(send(bad), null);
 assert.equal(send({ rooms: [{ ...L, status: 'ok', evil: 1 }] }).rooms[0].evil, undefined);
+assert.deepEqual(send({ rooms: [{ ...lean, status: 'ok' }] }).rooms[0].shape, lean.shape);
+for (const shape of [[[0, 0], [1, 1]], [[0, 0], [900, 0], [0, 9]], 'x']) assert.equal(send({ rooms: [{ ...lean, status: 'ok', shape }] }), null);
 console.log('plan ok');

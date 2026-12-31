@@ -9,7 +9,8 @@ import { sx } from '../ui/dom.jsx';
 import { WheelDiv } from '../ui/WheelDiv.jsx';
 import Finding from '../ui/Finding.jsx';
 import { KINDS } from '../app/rules.js';
-import { WALLS, WALL_NAME, TYPE_NAME, fromDetected, drawn, moveWall, setWall, setOpening, addOpening, openings, isOutside, onWall, outline, problems, rescale, wallLen } from '../app/plan.js';
+import { WALLS, WALL_NAME, TYPE_NAME, fromDetected, drawn, moveWall, moveSide, moveCorner, addCorner, setWall, setOpening, addOpening, openings, isOutside, onWall, outline, problems, rescale } from '../app/plan.js';
+import { sidesOf, reach, heart } from '../app/shape.js';
 
 const STATUS = { pending: ['לבדיקה', '#E8590C'], ok: ['אושר', '#2F6F4E'], no: ['נדחה', '#8C8A82'] };
 const OPENING = { door: '#E8590C', window: '#0B7285', pocket: '#6741D9' };
@@ -42,7 +43,7 @@ export default function Rooms({ v }) {
   const [rooms, setRooms] = useState([]);
   const [scaleOk, setScaleOk] = useState(false);
   const [sel, setSel] = useState(null);
-  const [mode, setMode] = useState('');         // '' | 'draw' (a room) | 'measure' (two points)
+  const [mode, setMode] = useState('');         // '' | 'draw' (a room) | 'corner' (one more corner) | 'measure' (two points)
   const [draft, setDraft] = useState(null);     // [corner, corner] while drawing
   const [ends, setEnds] = useState([]);         // measured points
   const [real, setReal] = useState('');
@@ -131,6 +132,7 @@ export default function Rooms({ v }) {
     e.stopPropagation();
     const p = at(e);
     if (mode === 'measure') { setEnds((v0) => (v0.length === 2 ? [p] : [...v0, p])); return; }
+    if (mode === 'corner') { const r = rooms.find((x) => x.id === sel); if (r) change(addCorner(r, p.x, p.y)); setMode(''); return; }
     e.currentTarget.ownerSVGElement ? svg.current.setPointerCapture(e.pointerId) : e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = mode === 'draw' ? { kind: 'draw', from: p } : { ...(what || { kind: 'pan' }), from: p, box, sx: e.clientX, sy: e.clientY };
     if (mode === 'draw') setDraft([p, p]);
@@ -141,10 +143,16 @@ export default function Rooms({ v }) {
     if (d.kind === 'pan' || d.kind === 'pick') { setView({ ...d.box, x: d.box.x - (e.clientX - d.sx) * cm, y: d.box.y - (e.clientY - d.sy) * cm }); return; }
     const p = at(e);
     if (d.kind === 'draw') { setDraft([d.from, p]); return; }
+    if (d.kind === 'corner') {
+      if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
+      d.moved = true;
+      change(moveCorner(d.room, d.i, p.x, p.y));
+      return;
+    }
     const by = { N: d.from.y - p.y, S: p.y - d.from.y, W: d.from.x - p.x, E: p.x - d.from.x }[d.wall];
     if (!d.moved && Math.abs(by) < 3 * cm) return; // a click on the handle is not a move
     d.moved = true;
-    change(moveWall(d.room, d.wall, Math.round(by)));
+    change(moveSide(d.room, d.i, Math.round(by)));
   }
   function up(e) {
     const d = drag.current;
@@ -189,7 +197,7 @@ export default function Rooms({ v }) {
         <button className="hv-5" disabled={!found} onClick={() => setView(null)} style={sx(BTN)}>התאם למסך</button>
         <button className="hv-5" disabled={!found} onClick={() => { setMode(mode === 'draw' ? '' : 'draw'); setEnds([]); }} style={sx(mode === 'draw' ? MAIN : BTN)}>סימון ממ״ד ידני</button>
         <div style={sx(SMALL + ";flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>
-          {mode === 'draw' ? 'גוררים על התוכנית מפינה פנימית אחת של הממ״ד לפינה שמולה' : mode === 'measure' ? 'לוחצים על שתי נקודות שהמרחק ביניהן ידוע' : ''}
+          {mode === 'draw' ? 'גוררים על התוכנית מפינה פנימית אחת של הממ״ד לפינה שמולה' : mode === 'corner' ? 'לוחצים על הקיר במקום שבו הוא נשבר, ואז גוררים את הפינה החדשה למקומה' : mode === 'measure' ? 'לוחצים על שתי נקודות שהמרחק ביניהן ידוע' : room && room.status !== 'no' ? 'גוררים קיר או פינה כדי להתאים את הסימון לקירות' : ''}
         </div>
         <span data-saved style={sx(SMALL)}>{saved}</span>
         <button className="hv-5" onClick={() => v.go('wizard')} style={sx(BTN)}>חזרה להעלאה</button>
@@ -204,7 +212,7 @@ export default function Rooms({ v }) {
               <image href={pic} x={found.image.x} y={found.image.y} width={found.image.w} height={found.image.h} preserveAspectRatio="none" opacity={step ? 1 : 0} style={{ transition: 'opacity .15s' }} />
               <g data-marks={pic ? step : 0} style={{ opacity: pic && step === 2 ? 1 : 0, transition: 'opacity .35s' }}>
               {rooms.map((r) => {
-                const on = r.id === sel, color = STATUS[r.status][1], mid = [r.x + r.w / 2, r.y + r.d / 2];
+                const on = r.id === sel, color = STATUS[r.status][1], [hx, hy] = heart(r), mid = [r.x + hx, r.y + hy];
                 return (
                   <g key={r.id} data-room={r.id} onPointerDown={(e) => down(e, { kind: 'pick', id: r.id })} style={{ cursor: mode ? 'crosshair' : 'pointer' }}>
                     <polygon points={outline(r).map((p) => p.join(',')).join(' ')} fill={color} fillOpacity={r.status === 'no' ? 0.08 : 0.16} stroke={on ? accent : color} strokeWidth={(on ? 3 : 2) * cm} strokeDasharray={r.status === 'no' ? `${6 * cm} ${4 * cm}` : undefined} />
@@ -223,12 +231,15 @@ export default function Rooms({ v }) {
                   </g>
                 );
               })}
-              {room && !mode && room.status !== 'no' ? WALLS.map((w) => {
-                const flat = w === 'N' || w === 'S', cx = w === 'W' ? room.x : w === 'E' ? room.x + room.w : room.x + room.w / 2, cy = w === 'N' ? room.y : w === 'S' ? room.y + room.d : room.y + room.d / 2;
-                const long = 26 * cm, thin = 9 * cm, a = flat ? long : thin, b = flat ? thin : long;
-                return <rect key={w} data-wall={w} x={cx - a / 2} y={cy - b / 2} width={a} height={b} rx={thin / 3} fill="#fff" stroke={accent} strokeWidth={2 * cm} style={{ cursor: flat ? 'ns-resize' : 'ew-resize' }}
-                  onPointerDown={(e) => down(e, { kind: 'wall', wall: w, room })} />;
+              {room && !mode && room.status !== 'no' ? sidesOf(room).filter((s) => s.len > 40 * cm || s.len > 60).map((s) => {
+                const flat = s.wall === 'N' || s.wall === 'S', cx = room.x + (s.a[0] + s.b[0]) / 2, cy = room.y + (s.a[1] + s.b[1]) / 2;
+                const long = 26 * cm, thin = 9 * cm, a = flat ? long : thin, b = flat ? thin : long, turn = (Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]) * 180) / Math.PI - { N: 0, E: 90, S: 180, W: -90 }[s.wall];
+                return <rect key={s.i} data-wall={s.wall} x={cx - a / 2} y={cy - b / 2} width={a} height={b} rx={thin / 3} transform={`rotate(${turn} ${cx} ${cy})`} fill="#fff" stroke={accent} strokeWidth={2 * cm} style={{ cursor: flat ? 'ns-resize' : 'ew-resize' }}
+                  onPointerDown={(e) => down(e, { kind: 'wall', wall: s.wall, i: s.i, room })}><title>גרירת הקיר</title></rect>;
               }) : null}
+              {room && !mode && room.status !== 'no' ? outline(room).map(([x, y], i) => (
+                <circle key={'c' + i} data-corner={i} cx={x} cy={y} r={6 * cm} fill="#fff" stroke={accent} strokeWidth={2 * cm} style={{ cursor: 'move' }} onPointerDown={(e) => down(e, { kind: 'corner', i, room })}><title>גרירת הפינה</title></circle>
+              )) : null}
               {draft ? <rect x={Math.min(draft[0].x, draft[1].x)} y={Math.min(draft[0].y, draft[1].y)} width={Math.abs(draft[0].x - draft[1].x)} height={Math.abs(draft[0].y - draft[1].y)} fill={accent} fillOpacity=".15" stroke={accent} strokeWidth={2 * cm} /> : null}
               {ends.length === 2 ? <line x1={ends[0].x} y1={ends[0].y} x2={ends[1].x} y2={ends[1].y} stroke="#C2255C" strokeWidth={2 * cm} /> : null}
               {ends.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={5 * cm} fill="#C2255C" />)}
@@ -318,6 +329,7 @@ export default function Rooms({ v }) {
                         <span>רוחב</span><Num label="רוחב" value={room.w} onCommit={(n) => change(moveWall(room, 'E', n - room.w))} />
                         <span>אורך</span><Num label="אורך" value={room.d} onCommit={(n) => change(moveWall(room, 'S', n - room.d))} />
                       </div>
+                      <button data-add-corner className="hv-5" onClick={() => { setMode(mode === 'corner' ? '' : 'corner'); setEnds([]); }} title="לחדר שאינו מלבני: פינה נוספת על אחד הקירות" style={sx((mode === 'corner' ? MAIN : BTN) + ";margin-bottom:12px")}>הוספת פינה</button>
                       <div style={sx("font-size:12px;font-weight:600;margin-bottom:6px")}>סוג המרחב <span style={sx("font-weight:400;color:#8C8A82")}>{v.kindFor ? '· לפי השאלון: ' + KINDS[v.kindFor(id)] : ''}</span></div>
                       <div data-kind style={sx("display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px")}>
                         {Object.entries(KINDS).map(([k, n]) => (
@@ -331,7 +343,7 @@ export default function Rooms({ v }) {
                       <div style={sx("display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px")}>
                         {WALLS.map((w) => (
                           <label key={w} style={sx("display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer")}>
-                            <input type="checkbox" checked={isOutside(room, w)} onChange={(e) => change(setWall(room, w, { ext: e.target.checked ? [[0, wallLen(room, w)]] : [] }))} />
+                            <input type="checkbox" checked={isOutside(room, w)} onChange={(e) => change(setWall(room, w, { ext: e.target.checked ? [reach(room, w).map(Math.round)] : [] }))} />
                             <span>{WALL_NAME[w]}</span>
                           </label>
                         ))}

@@ -1,5 +1,6 @@
 // Rooms that are the same room: typical floors repeat one ממ״ד, often mirrored. One planned room can be copied to its
 // twins, each element at the same place along the same wall (mirrored where the room is).
+import { cornersOf } from './shape.js';
 import { nearest, toPlan, omerBody, proposeOmer, elementProblems } from './rules.js';
 
 const TOL = 10; // cm: two plan readings of the same room differ by a few cm
@@ -25,8 +26,12 @@ function shape(room, view) {
       openings: (w.openings || []).map(o => [o.type, ...span([o.from, o.to])]).sort((x, y) => x[1] - y[1]),
     };
   }
-  const n = room.notch, corner = n && (V.wall[n.corner[0]] + V.wall[n.corner[1]]);
-  return { w: room.w, d: room.d, kind: room.kind || '', notch: n ? [corner, n.w, n.d] : null, walls };
+  // the line of the walls through the same view, clockwise again and from its top left corner
+  let p = cornersOf(room).map(([x, y]) => [V.flip.N ? room.w - x : x, V.flip.E ? room.d - y : y]);
+  if (!V.flip.N !== !V.flip.E) p.reverse();
+  const first = p.reduce((n, q, i) => (q[0] + q[1] < p[n][0] + p[n][1] - 1 ? i : n), 0);
+  p = [...p.slice(first), ...p.slice(0, first)];
+  return { w: room.w, d: room.d, kind: room.kind || '', line: p, walls };
 }
 /** The same, number by number within TOL, word by word exactly. */
 function same(a, b) {
