@@ -48,6 +48,9 @@ export default function Layout({ v }) {
         <Header v={v} />
         {screens}
       </div>
+      <div role="status" style={sx("position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:90;pointer-events:none")}>
+        {v.toast ? <div data-toast style={sx("background:#2F6F4E;color:#fff;padding:10px 20px;font-size:14px;font-weight:500;box-shadow:0 8px 24px rgba(26,26,23,.2)")}>✓ {v.toast}</div> : null}
+      </div>
       <DemoDock v={v} />
     </div>
   );

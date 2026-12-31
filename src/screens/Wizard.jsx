@@ -346,23 +346,6 @@ export default function Wizard({ v }) {
               </>
             ) : null}
             {" "}
-            {v.wzSent ? (
-              <>
-                {" "}
-                <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:40px 26px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px")}>
-                  <div style={sx("width:44px;height:44px;border-radius:50%;background:#2F6F4E;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px")}>
-                    ✓
-                  </div>
-                  <div style={sx("font-size:19px;font-weight:600")}>השאלון נשלח</div>
-                  <div style={sx("font-size:13px;color:#6B6A63")}>הפרויקט נפתח והשרטוט מוכן להצבה</div>
-                  <button className="hv-1" onClick={v.goCanvas} style={sx("margin-top:10px;height:42px;padding:0 26px;background:#4C6EF5;color:#fff;border:0;font-size:13.5px;font-weight:500;cursor:pointer")}>
-                    פתח את השרטוט
-                  </button>
-                </div>
-                {" "}
-              </>
-            ) : null}
-            {" "}
             {v.wzUpload ? (
               <>
                 {" "}
@@ -417,6 +400,16 @@ export default function Wizard({ v }) {
                     {tx(v.wizNextLabel)}
                   </button>
                 </div>
+                {v.sendFail ? (
+                  <div role="alert" data-send-fail style={sx("margin-top:16px;border:1px solid #C2255C;background:#FFF5F8;padding:14px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap")}>
+                    <div style={sx("flex:1;min-width:240px")}>
+                      <div style={sx("font-size:14px;font-weight:600;color:#C2255C")}>השאלון לא נשלח{" · "}{tx(v.sendFail.why)}</div>
+                      <div style={sx("font-size:12.5px;color:#4A4943;margin-top:2px")}>הפרטים שמורים כטיוטה. אפשר להמשיך לעבוד ולשלוח אחר כך</div>
+                    </div>
+                    <button className="hv-5" onClick={v.sendFail.next.go} style={sx("height:38px;padding:0 16px;background:#fff;border:1px solid #DEDCD5;font-size:13px;cursor:pointer")}>{tx(v.sendFail.next.label)}</button>
+                    <button className="hv-1" onClick={v.sendFail.retry} style={sx("height:38px;padding:0 16px;background:#4C6EF5;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>לנסות שוב</button>
+                  </div>
+                ) : null}
                 {v.wizMissing ? <div role="alert" data-missing style={sx("margin-top:10px;text-align:end;font-size:13px;font-weight:500;color:#C2255C")}>{tx(v.wizMissing)}</div> : null}
                 {" "}
               </>

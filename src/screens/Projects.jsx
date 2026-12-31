@@ -30,7 +30,7 @@ const Empty = ({ v }) => (
   <div data-empty style={sx("background:#fff;border:1px solid #DEDCD5;padding:64px 24px;display:flex;flex-direction:column;align-items:center;text-align:center")}>
     <h2 style={sx("font-size:20px;font-weight:600;margin:0 0 8px")}>אין עדיין פרויקטים</h2>
     <p style={sx("font-size:14px;color:#55544D;line-height:1.6;margin:0 0 24px;max-width:460px")}>ממלאים שאלון קצר, מעלים את השרטוט, ומקבלים תכנון ובדיקה של רכיבי הממ״ד.</p>
-    <button className="hv-1" onClick={() => v.go('wizard')} style={sx(MAIN)}>+ פרויקט חדש</button>
+    <button className="hv-1" onClick={v.newProject} style={sx(MAIN)}>+ פרויקט חדש</button>
     <button data-try-sample onClick={v.trySample} style={sx(LINK + ";margin-top:20px")}>לנסות על תוכנית לדוגמה</button>
   </div>
 );
@@ -48,7 +48,7 @@ export default function Projects({ v }) {
           {empty ? null : (
             <div style={sx("display:flex;gap:10px")}>
               {v.myPlans.length ? <button data-order-open aria-expanded={!!v.order} onClick={v.toggleOrder} style={sx("height:44px;padding:0 18px;background:#fff;color:#1A1A17;border:1px solid #DEDCD5;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit")}>סיכום הזמנה</button> : null}
-              <button className="hv-1" onClick={() => v.go('wizard')} style={sx(MAIN)}>+ פרויקט חדש</button>
+              <button className="hv-1" onClick={v.newProject} style={sx(MAIN)}>+ פרויקט חדש</button>
             </div>
           )}
         </div>

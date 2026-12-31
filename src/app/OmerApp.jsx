@@ -84,7 +84,7 @@ export default class OmerApp extends React.Component {
     loginEmail:'', loginPass:'', loginKeep:true, loginError:'',
     projects:(() => { try { return JSON.parse(localStorage.getItem('omer-projects') || '{}'); } catch(e) { return {}; } })(), askProject:false, order:null, // each plan's project details; asked for at export when missing
     uploads:[], uploadError:'', user:session.user(), billing:null,
-    orderId:'', verify:null, resetting:false, busy:false, sendError:'', invoices:null,
+    orderId:'', verify:null, resetting:false, busy:false, sendError:'', toast:'', invoices:null,
     roomsId:stored('omer-rooms'),
     notes:{}, noteOpen:{}, noteState:{}, notesError:''
   };
@@ -199,7 +199,7 @@ export default class OmerApp extends React.Component {
   setF(k,v){ this.setState(s => ({f:{...s.f, [k]:v}}), () => k in formOnly({[k]:1}) && this.saveDraft()); }
   touch(k){ this.setState(s => ({touched:{...s.touched, [k]:true}})); }
   pickQ(k,v){ this.setState(s => ({q:{...s.q, [k]:v, ...(k === 'hvac' ? {hvacSet:true} : {})}}), () => this.saveDraft()); }
-  setStep(n){ this.setState({wizStep:n, submitted:false}, () => this.saveDraft()); }
+  setStep(n){ this.setState({wizStep:n, submitted:false, sendError:''}, () => this.saveDraft()); }
   removeContact(i){
     this.setState(s => {
       const f = {...s.f}, T = ['Name','Phone','Email'];
@@ -397,15 +397,30 @@ export default class OmerApp extends React.Component {
     else this.setState({screen:'signup', suStep:3, paid:false, payError:'התשלום בוטל או נכשל — אפשר לנסות שוב'});
   }
 
-  async submitProject(){
+  /** After a questionnaire was sent, a new project starts clean; only who the customer is stays. One not sent yet is gone on with. */
+  newProject(){
+    if(this.state.submitted) this.setState(s => ({f:Object.fromEntries(Object.entries(s.f).filter(([k]) => /^(u|arch)[A-Z]/.test(k))), q:{}, ecN:1, uploads:[], touched:{}, wizTried:'', wizFix:false, wizStep:1, submitted:false, approvedFile:false, savedAt:''}));
+    this.go('wizard');
+  }
+  /** Where the work goes on after the questionnaire: rooms still to be approved, then the placing, else a drawing to upload. */
+  afterForm(uploadStep){
+    const ups = this.state.uploads, rooms = ups.find(u => u.id && !u.planned && u.detected && u.detected.rooms.some(r => r.found)), ready = ups.find(u => u.planned);
+    const to = rooms ? ['לבדיקת הממ״דים', () => this.openRooms(rooms.id)] : ready ? ['להצבת הרכיבים', () => this.openCanvas(ready.id)] : ['להעלאת השרטוט', () => {}];
+    return {label:'להמשיך '+to[0], go:() => this.setState({wizStep:uploadStep}, to[1])}; // back in the questionnaire, the drawings are what is left to do
+  }
+  async submitProject(uploadStep){
     const S = this.state;
     this.setState({busy:true, sendError:''});
     try {
       await api.projects.submit({mode:S.wizMode, fields:formOnly(S.f), answers:{...S.q, ptype:flow.ptype(S.q), builds:flow.builds(S.q)}, contacts:S.ecN, approvedFile:S.approvedFile, drawingId:(S.uploads.find(u => u.id) || {}).id || null, drawingIds:S.uploads.map(u => u.id).filter(Boolean), drawingName:S.uploads.map(u => u.name).join(', ')});
-      this.setState({submitted:true, busy:false});
+      clearTimeout(this._sd); // a draft about to be saved would come back after it was sent
+      clearTimeout(this._toast);
+      this.setState({submitted:true, busy:false, toast:'השאלון נשלח'}, () => this.afterForm(uploadStep).go());
+      this._toast = setTimeout(() => this.setState({toast:''}), 6000);
       try { localStorage.removeItem('omer-draft-v1'); } catch(e) {}
     } catch(e) {
-      this.setState({busy:false, sendError:'השליחה נכשלה · '+(e.message || 'נסה שוב')});
+      this.saveDraft();
+      this.setState({busy:false, sendError:e.status ? e.message : 'אין חיבור לשרת'});
     }
   }
 
@@ -1270,7 +1285,7 @@ export default class OmerApp extends React.Component {
         if(e){ e.focus({preventScroll:true}); e.scrollIntoView({block:'center', behavior:'smooth'}); }
       });
     };
-    const plansNeeded = flow.plansNeeded(S.q, S.f);
+    const plansNeeded = flow.plansNeeded(S.q, S.f), uploadStep = SECS.indexOf('upload') + 1;
     const gateOk = fields => {
       if(!fields.some(x => x.err)) return true;
       this.setState(s => ({touched:{...s.touched, ...Object.fromEntries(fields.map(x => [x.key, true]))}}));
@@ -1820,8 +1835,7 @@ export default class OmerApp extends React.Component {
         })()},
       brandA:S.vBrand === 'a', brandB:S.vBrand === 'b',
       goSignup:e => { if(e) e.preventDefault(); this.go('signup'); },
-      goWizard:() => this.go('wizard'), start:() => { try { localStorage.setItem('omer-started', '1'); } catch(e) {} this.go('wizard'); },
-      goCanvas:() => this.go('canvas'),
+      goWizard:() => this.go('wizard'), newProject:() => this.newProject(), start:() => { try { localStorage.setItem('omer-started', '1'); } catch(e) {} this.go('wizard'); },
 
       // signup
       signupSteps:[['פרטי המשתמש','שם, דוא״ל, סיסמה'],['פעילות ומשרד','סיווג ותחום עיסוק'],['תשלום','סליקה מאובטחת']].map(([label,hint],i) => ({
@@ -1884,19 +1898,20 @@ export default class OmerApp extends React.Component {
       quickStyle:'flex:1;height:34px;border:0;cursor:pointer;font-size:12px;font-family:inherit;'+(S.wizMode === 'quick' ? 'background:'+acc+';color:#fff' : 'background:#fff;color:#6B6A63'),
       wizNum:String(wStep), wizTotal:String(SECS.length), wizTitle:secName(cur),
       progressStyle:'height:100%;background:'+acc+';transition:width .25s;width:'+(S.submitted ? 100 : Math.round((wStep - 1) / SECS.length * 100))+'%',
-      draftLabel:S.sendError || (S.savedAt ? 'טיוטה נשמרה · '+S.savedAt : ''),
+      draftLabel:S.savedAt ? 'טיוטה נשמרה · '+S.savedAt : '',
+      toast:S.toast, sendFail:cur === 'summary' && S.sendError ? {why:S.sendError, retry:() => S.busy || this.submitProject(uploadStep), next:this.afterForm(uploadStep)} : null,
       review:!!reviewKey, stepNote, notesError:S.notesError, exportNotes:() => this.exportNotes(),
       notesCount:Object.values(S.notes).filter(x => String(x).trim()).length,
       wzProj:cur === 'proj', wzExec:cur === 'exec', wzSup:cur === 'sup', wzChar:cur === 'char', wzBlocks:!!curBlocks, secBlocks:curBlocks || [], wzUpload:cur === 'upload',
       uploadNeed:'נדרש שרטוט לכל טיפוס קומה / בית: '+plansNeeded+' שרטוטים',
-      wzSummary:cur === 'summary' && !S.submitted, wzSent:cur === 'summary' && S.submitted, showWizNav:!S.submitted,
+      wzSummary:cur === 'summary', showWizNav:!S.submitted,
       wizMissing:(() => { const bad = S.wizTried === cur ? gaps[cur] : [], names = bad.map(x => x.label.replace(/ \(.*\)$/, '')).join(', ');
         return !bad.length ? '' : (bad.length === 1 ? 'כדי להמשיך יש להשלים או לתקן שדה אחד: ' : 'כדי להמשיך יש להשלים או לתקן '+bad.length+' שדות: ')+names; })(),
       wizNextLabel:cur === 'summary' ? (S.busy ? 'שולח…' : 'שלח') : S.wizFix && cur !== 'char' && !SECS.some(k => k !== cur && gaps[k].length) ? 'חזרה לסיכום' : 'המשך',
       wizNext:() => {
         if(S.busy) return;
         if(gaps[cur].length){ goGap(cur); return; }
-        if(cur === 'summary' && !gapStep){ this.submitProject(); return; }
+        if(cur === 'summary' && !gapStep){ this.submitProject(uploadStep); return; }
         if(cur === 'summary') this.setState({wizFix:true});
         if(cur === 'summary' || S.wizFix && cur !== 'char'){ // "אפיון" may add steps: from there on, one by one
           if(gapStep) goGap(gapStep); else this.setStep(SECS.length);
