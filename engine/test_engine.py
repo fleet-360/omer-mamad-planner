@@ -608,6 +608,17 @@ def test_plan_picture_matches_the_rooms():
     assert see(r["x"] + 150, r["y"] - 15) == (0, 0, 0) and see(r["x"] - 10, r["y"] + 260) == (255, 255, 255)
 
 
+def test_dimension_lines_that_stop_short_of_their_marks():
+    """The same gap at every line: 1:50, not the 1:51.6 most lines seem to say one by one."""
+    from engine import agreed
+    said = [140] * 10 + [100] * 6 + [80] * 8 + [160, 160, 300, 300, 60]
+    k = 72 / 2.54 / 50
+    assert agreed([(n * k - 2.55, n) for n in said]) == (k, 29)
+    assert agreed([(n * k, n) for n in said]) == (k, 29)
+    assert abs(agreed([(n * k / 1.1, n) for n in said])[0] - k / 1.1) < 1e-3  # a sheet printed smaller stays what it is
+    assert agreed([(20 * k, 20)] * 30) == (0, 0) and agreed([]) == (0, 0)
+
+
 def test_the_scale_a_sheet_names():
     from pdf2dwg import written_scale
     said = lambda *w: written_scale([(0, 0, 1, 1, x) for x in w])  # noqa: E731

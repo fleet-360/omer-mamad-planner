@@ -67,6 +67,36 @@ def _merge(segs, gap=1.5):
     return np.array(rows) if rows else np.zeros((0, 4))
 
 
+USUAL = [72 / 2.54 / n for n in (10, 20, 25, 50, 75, 100, 200, 250, 500)]  # pt per cm of a sheet at 1:n
+
+
+def agreed(votes):
+    """The scale most dimensions agree on, from (length of the line in pt, number written) -> (pt per cm, how many), or (0, 0).
+    Some programs stop the line short of its end marks, by the same few tenths of a millimetre whatever its length: a gap
+    is taken only when it makes clearly more dimensions agree, or a 1:50 sheet would be read as 1:51.6."""
+    if not votes:
+        return 0, 0
+    long, said = np.array(votes, float).T
+    best = {}
+    for gap in np.arange(0, 41) / 10:  # pt
+        v = (long + gap) / said
+        k, _ = Counter(np.round(v, 3).tolist()).most_common(1)[0]
+        near = abs(v / k - 1) < 0.004 if k else v < 0
+        # one number repeated all over the sheet ("20" next to equal lines) is not a scale: different dimensions must agree
+        if near.sum() >= 8 and len(set(said[near])) >= (3 if gap else 2):
+            best[gap] = near.sum(), float(np.median(v[near]))
+    if not best:
+        return 0, 0
+    gap = max(best, key=lambda g: (best[g][0], -g))
+    if 0.0 in best and best[gap][0] < 1.3 * best[0.0][0]:
+        gap = 0.0
+    n, k = best[gap]
+    usual = next((u for u in USUAL if abs(k / u - 1) < 0.006), None)
+    if not usual and n < (20 if gap else 12):
+        return 0, 0  # an odd scale (a sheet printed smaller) out of a few lines: chance
+    return usual or k, int(n)
+
+
 def calibrate(page, segs, near=None, radius=900, words=None):
     """pt per real cm, voted from dimension texts: a number sits just above a horizontal line
     whose length is number*k. Votes are taken near `near` first (sheets can mix 1:50 and 1:100).
@@ -84,12 +114,10 @@ def calibrate(page, segs, near=None, radius=900, words=None):
         m = (np.abs((hz[:, 0] + hz[:, 2]) / 2 - cx) < h) & (below > 0) & (below < 2.5 * h) & (hz[:, 2] - hz[:, 0] > h)
         if m.any():
             s = hz[m][np.argmin(hz[m, 1])]
-            votes.append((round((s[2] - s[0]) / int(w), 3), int(w)))
-    if votes:
-        k, n = Counter(v for v, _ in votes).most_common(1)[0]
-        # one number repeated all over the sheet ("20" next to equal lines) is not a scale: two different dimensions must agree
-        if n >= 8 and len({w for v, w in votes if abs(v / k - 1) < 0.015}) > 1:
-            return k, f"auto ({n} cotes)"
+            votes.append((s[2] - s[0], int(w)))
+    k, n = agreed(votes)
+    if k:
+        return k, f"auto ({n} cotes)"
     if near is not None:
         return calibrate(page, segs, words=words)
     # ponytail: text-less plans (AutoCAD SHX fonts) fall back to a true-size 1:50 plot;

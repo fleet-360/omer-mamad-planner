@@ -417,7 +417,7 @@ router.post('/uploads/:id/dxf', requireUser, wrap(async (req, res) => {
   // a DXF/DWG gets print sheets from the same sheet data (api/cadsheets.py); only = the OMER layers alone, for an XREF
   // the office's layer prefix (settings): checked here too, Python takes nothing else
   const layers = typeof req.body?.layers === 'string' && /^[A-Za-z0-9_-]{1,16}$/.test(req.body.layers) ? { layers: req.body.layers } : {};
-  const out = await exportDxf(row.storedAs, row.detected.scale, { items: elements, format: pdf ? 'pdf' : 'dxf', sheet, ...(only ? { only: 'omer' } : {}), ...layers }, row.detected.page);
+  const out = await exportDxf(row.storedAs, row.detected.scale, { items: elements, wide: row.detected.image?.w, format: pdf ? 'pdf' : 'dxf', sheet, ...(only ? { only: 'omer' } : {}), ...layers }, row.detected.page);
   if (req.body?.format === 'dwg') {
     return res.set({ 'Content-Type': 'application/acad', 'Content-Disposition': 'attachment; filename="OMER-PLAN.dwg"' }).send(await dxfToDwg(out));
   }

@@ -82,9 +82,10 @@ def converter():
     return tool
 
 
-def open_drawing(name, tmp, page=None):
+def open_drawing(name, tmp, page=None, wide=None):
     """The stored drawing as an ezdxf document: a DWG through dwg2dxf, a DXF as it is, a vector PDF redrawn in cm
     (engine/pdf2dwg.py; its scale is read from the dimension texts, and the architect approves it).
+    wide = how many cm the sheet of a PDF measured when its rooms were found: it is opened at that scale again.
     -> (doc, note, page, pages): page and pages only for a PDF"""
     kind = name.rsplit(".", 1)[-1].lower()
     src = tmp / f"plan.{kind}"
@@ -97,10 +98,10 @@ def open_drawing(name, tmp, page=None):
         except (ezdxf.DXFError, OSError, ValueError, UnicodeError):
             raise Refused("לא ניתן לקרוא את קובץ ה-DXF")
         return doc, "", None, None
-    return pdf_drawing(src, page)
+    return pdf_drawing(src, page, wide)
 
 
-def pdf_drawing(src, page=None):
+def pdf_drawing(src, page=None, wide=None):
     """A vector PDF -> (doc in cm, note, page, pages). The page the architect chose, or else the biggest one; a scan
     (a picture, no lines) is refused."""
     import pdf2dwg  # noqa: PLC0415 - only PDF uploads need it
@@ -116,7 +117,7 @@ def pdf_drawing(src, page=None):
     best = page if isinstance(page, int) and 0 <= page < len(counts) else int(np.argmax(counts)) if counts else 0
     if not counts or counts[best] < 300:
         raise Refused("ה-PDF הוא סריקה (תמונה) ולא שרטוט וקטורי. יש להעלות DWG, DXF או PDF שהופק ישירות מתוכנת השרטוט")
-    doc, info = pdf2dwg.to_dxf(str(src), page_no=best, marks=False)
+    doc, info = pdf2dwg.to_dxf(str(src), page_no=best, marks=False, k=pdf[best].rect.width / wide if wide else None)
     doc.page = pdf[best], info["pt_per_cm"]  # its picture is the page itself
     note = f"עמוד {best + 1} מתוך {len(pdf)}" if len(pdf) > 1 else ""
     said = re.match(r"auto \((\d+)", info["scale"])
@@ -328,7 +329,7 @@ def export(name, scale, elements, page=None):
     D.check(elements)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        doc = open_drawing(name, tmp, page)[0]
+        doc = open_drawing(name, tmp, page, D._num(body["wide"], 1, 1e6) / scale if body.get("wide") else None)[0]
     u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
     place = lambda e: (D._num(e.get("x"), -1e7, 1e7) / u, -D._num(e.get("y"), -1e7, 1e7) / u)  # noqa: E731
     before = {e.dxf.handle for e in doc.modelspace()}

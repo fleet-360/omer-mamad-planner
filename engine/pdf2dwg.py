@@ -126,8 +126,8 @@ def written_scale(words):
     return found.pop() if len(found) == 1 and found <= {50, 100, 200} else None
 
 
-def to_dxf(pdf, page_no=0, clip=None, marks=True):
-    """The plan as an ezdxf document in cm. `clip` (PDF pt) keeps only that part of the sheet;
+def to_dxf(pdf, page_no=0, clip=None, marks=True, k=None):
+    """The plan as an ezdxf document in cm, at k pt per cm when that is known already. `clip` (PDF pt) keeps only that part of the sheet;
     marks=False leaves Oren's annotations out (a clean background for new placements)."""
     page = fitz.open(pdf)[page_no]
     clip = fitz.Rect(clip) if clip else page.rect
@@ -139,7 +139,7 @@ def to_dxf(pdf, page_no=0, clip=None, marks=True):
         a, b = segs[:, :2] @ [[turn.a, turn.b], [turn.c, turn.d]], segs[:, 2:] @ [[turn.a, turn.b], [turn.c, turn.d]]
         segs = np.hstack([np.minimum(a, b), np.maximum(a, b)]) + [turn.e, turn.f] * 2
     words = [(*(fitz.Rect(w[:4]) * turn), w[4]) for w in page.get_text("words")] + [(*r, t) for t, r in shx]
-    k, how = calibrate(page, segs, words=words)  # PDF pt per real cm
+    k, how = (k, "given") if k else calibrate(page, segs, words=words)  # PDF pt per real cm
 
     def P(p):  # PDF y points down, CAD y points up
         q = fitz.Point(p) * turn
