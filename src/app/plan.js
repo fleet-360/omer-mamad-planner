@@ -133,6 +133,22 @@ export function problems(room) {
   return { stop, warn };
 }
 
+/**
+ * What was found on the plan for the architect to look at: { text, look, wall | opening }. look = nothing is wrong, the program read it in a
+ * less certain way and says what to compare; wall / opening = where it is on the drawing. Any other finding is told as it is.
+ */
+export function remarks(room) {
+  const door = openings(room).find((o) => o.type === 'door');
+  return room.check.map((c) => {
+    const wall = WALLS.find((w) => c.startsWith(WALL_NAME[w] + ' אלכסוני'));
+    if (wall) return { look: true, wall, text: `ה${WALL_NAME[wall].replace(' ', ' ה')} מצויר באלכסון. כדאי לראות שהקו המסומן עובר בדיוק על הקיר.` };
+    if (c.startsWith('הדלת זוהתה')) return door ? { look: true, opening: door, text: `הדלת ב${WALL_NAME[door.wall].replace(' ', ' ה')} (${Math.round(door.to - door.from)} ס״מ) זוהתה לפי קשת הפתיחה שלה, כי הקיר מצויר רצוף גם במקום הפתח. כדאי לראות שהמקום והרוחב נכונים.` } : null;
+    if (/^(חדר בצורת L|פינה חתוכה|החדר לא מלבני)/.test(c)) return { look: true, text: 'החדר לא מלבני. כדאי לראות שהקו המסומן עובר על כל הקירות, גם בפינות.' };
+    if (c.startsWith('הקירות מצוירים בלי מילוי')) return { look: true, text: 'הקירות מצוירים בקווים בלבד, בלי מילוי, ולכן הזיהוי פחות ודאי. כדאי לראות שהמידות, הדלת והחלון נכונים.' };
+    return { look: false, text: c };
+  }).filter((r, i, all) => r && all.findIndex((x) => x && x.text === r.text) === i);
+}
+
 const PAPER = [20, 25, 50, 75, 100, 200];
 /** 1:N of a sheet as an architect says it, when it is one of the usual scales (a little off is the reading), else 0. */
 export const paperScale = (n) => PAPER.find((p) => Math.abs(n / p - 1) < 0.01) || 0;

@@ -1,6 +1,6 @@
 // node src/app/plan.check.js
 import assert from 'node:assert/strict';
-import { fromDetected, drawn, moveWall, moveCorner, addCorner, setOpening, addOpening, openings, onWall, outline, problems, rescale, scaleKnown, paperScale, isOutside } from './plan.js';
+import { fromDetected, drawn, moveWall, moveCorner, addCorner, setOpening, addOpening, openings, onWall, outline, problems, remarks, rescale, scaleKnown, paperScale, isOutside } from './plan.js';
 import { cleanPlan } from '../../server/services/plan.js';
 
 const W = (o = {}) => ({ thick: 20, ext: [], openings: [], holes: [], behind: [], ...o });
@@ -9,6 +9,10 @@ const [room] = fromDetected({ rooms: [{ found: false, why: 'x' }, { found: true,
 assert.equal(room.status, 'pending');
 assert.equal(room.check[0], 'קיר שמאלי דק מהצפוי (12 ס״מ)');
 assert.deepEqual(problems(room), { stop: [], warn: [] });
+// what was read in a less certain way says where to look; a real finding stays as it is
+const said = remarks({ ...room, check: ['קיר שמאלי אלכסוני: לאשר את קו הקיר', 'הדלת זוהתה לפי סימון הפתיחה שלה: לאשר', 'חדר בצורת L: לאשר את הפינה החסרה', 'החדר לא מלבני: לאשר את קו הקירות', ...room.check] });
+assert.deepEqual(said.map((r) => [r.look, r.wall || (r.opening && r.opening.wall)]), [[true, 'W'], [true, 'W'], [true, undefined], [false, undefined]]);
+assert(said[0].text.startsWith('הקיר השמאלי מצויר') && said[1].text.startsWith('הדלת בקיר השמאלי (80 ס״מ)'));
 // a wall moves; the openings of the other walls stay where they are on the plan
 const at = (r, wall) => onWall(r, wall, r.walls[wall].openings[0].from);
 for (const [wall, by] of [['N', 30], ['N', -40], ['S', 25]]) {

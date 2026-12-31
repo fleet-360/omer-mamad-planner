@@ -9,7 +9,7 @@ import { sx } from '../ui/dom.jsx';
 import { WheelDiv } from '../ui/WheelDiv.jsx';
 import Finding from '../ui/Finding.jsx';
 import { KINDS } from '../app/rules.js';
-import { WALLS, WALL_NAME, TYPE_NAME, fromDetected, drawn, moveWall, moveSide, moveCorner, addCorner, setWall, setOpening, addOpening, openings, isOutside, onWall, outline, problems, rescale, scaleKnown, paperScale } from '../app/plan.js';
+import { WALLS, WALL_NAME, TYPE_NAME, fromDetected, drawn, moveWall, moveSide, moveCorner, addCorner, setWall, setOpening, addOpening, openings, isOutside, onWall, outline, problems, remarks, rescale, scaleKnown, paperScale } from '../app/plan.js';
 import { sidesOf, reach, heart } from '../app/shape.js';
 
 // waiting is not a fault: only a room with something to look at is orange
@@ -51,6 +51,7 @@ export default function Rooms({ v }) {
   const [real, setReal] = useState('');
   const [fixing, setFixing] = useState(false);  // the sizes are wrong: the true one is being typed
   const [known, setKnown] = useState(null);     // [name, as found, unit]: what the true number typed is of; none = two points measured
+  const [spot, setSpot] = useState(null);       // the remark shown on the drawing: { wall | opening }
   const [view, setView] = useState(null);
   const [size, setSize] = useState([1, 1]);
   const [note, setNote] = useState('טוען את התוכנית…'); // or, while the rooms are looked for again, when that began
@@ -129,7 +130,7 @@ export default function Rooms({ v }) {
   const at = (e) => { const r = svg.current.getBoundingClientRect(); return { x: box.x + (e.clientX - r.left) * cm, y: box.y + (e.clientY - r.top) * cm }; };
   const zoomAt = (p, f) => { const w = Math.min(found.image.w * 6, Math.max(100, box.w * f)), k = w / box.w; setView({ w, x: p.x - (p.x - box.x) * k, y: p.y - (p.y - box.y) * k }); };
   const middle = () => ({ x: box.x + box.w / 2, y: box.y + (box.w * HH) / W / 2 });
-  const focus = (r) => { setSel(r.id); setView(fit({ x: r.x, y: r.y, w: r.w, h: r.d }, 180)); };
+  const focus = (r) => { setSel(r.id); setSpot(null); setView(fit({ x: r.x, y: r.y, w: r.w, h: r.d }, 180)); };
 
   function down(e, what) {
     if (e.button !== 0) return;
@@ -191,7 +192,15 @@ export default function Rooms({ v }) {
     ...rooms.filter((r) => r.by !== 'manual').flatMap((r) => openings(r).filter((o) => o.type !== 'pocket').map((o) => [(o.type === 'door' ? 'רוחב הדלת' : 'רוחב החלון') + ' ב' + name(r), Math.round(o.to - o.from), 'ס״מ'])).slice(0, 4)];
   const proof = found && scaleKnown(found);
   const measured = known ? known[1] : ends.length === 2 ? dist(ends) : 0;
-  const remarks = rooms.filter((r) => r.status === 'pending' && r.check.length);
+  const toLook = rooms.filter((r) => r.status === 'pending' && r.check.length);
+  const told = room && room.status === 'pending' ? remarks(room) : [], looks = told.filter((r) => r.look);
+  const spotEnds = !room || !spot ? [] : spot.wall ? sidesOf(room).filter((s) => s.wall === spot.wall).map((s) => [s.a, s.b].map(([x, y]) => [room.x + x, room.y + y]))
+    : openings(room).filter((o) => o.wall === spot.opening.wall && o.i === spot.opening.i).map((o) => [o.from, o.to].map((n) => onWall(room, o.wall, n, 0, (o.from + o.to) / 2)));
+  const show = (r) => {
+    setSpot(r);
+    const p = r.wall ? outline(room) : [onWall(room, r.opening.wall, r.opening.from), onWall(room, r.opening.wall, r.opening.to)], xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+    setView(fit({ x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }, r.wall ? 60 : 110));
+  };
   const accent = recolor('#4C6EF5');
   const openFix = () => { setFixing(!fixing); setKnown(null); setMode(''); setEnds([]); setReal(''); };
   // a PDF of several pages: the architect picks the page of the plan (the biggest one is taken first)
@@ -249,6 +258,7 @@ export default function Rooms({ v }) {
               {room && !mode && room.status !== 'no' ? outline(room).map(([x, y], i) => (
                 <circle key={'c' + i} data-corner={i} cx={x} cy={y} r={6 * cm} fill="#fff" stroke={accent} strokeWidth={2 * cm} style={{ cursor: 'move' }} onPointerDown={(e) => down(e, { kind: 'corner', i, room })}><title>גרירת הפינה</title></circle>
               )) : null}
+              {spotEnds.map(([a, b], i) => <line key={'spot' + i} data-spot x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="#E8590C" strokeWidth={8 * cm} strokeLinecap="round" pointerEvents="none" style={{ animation: 'issueBlink .45s ease-in-out 6 alternate' }} />)}
               {draft ? <rect x={Math.min(draft[0].x, draft[1].x)} y={Math.min(draft[0].y, draft[1].y)} width={Math.abs(draft[0].x - draft[1].x)} height={Math.abs(draft[0].y - draft[1].y)} fill={accent} fillOpacity=".15" stroke={accent} strokeWidth={2 * cm} /> : null}
               {ends.length === 2 ? <line x1={ends[0].x} y1={ends[0].y} x2={ends[1].x} y2={ends[1].y} stroke="#C2255C" strokeWidth={2 * cm} /> : null}
               {ends.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={5 * cm} fill="#C2255C" />)}
@@ -264,7 +274,7 @@ export default function Rooms({ v }) {
               {ready || !rooms.length ? null : (
                 <div data-left style={sx("padding:14px 16px;border-bottom:1px solid #EDEBE4;background:#FBFAF8;font-size:12.5px;line-height:1.55")}>
                   <b>{'נשאר לאשר: ' + [scaleOk ? '' : 'קנה מידה', left === 1 ? 'ממ״ד אחד' : left ? left + ' ממ״דים' : ''].filter(Boolean).join(' ו-')}</b>
-                  <div style={sx("color:#6B6A63")}>{remarks.length ? 'יש מה לבדוק ב: ' + remarks.map(name).join(', ') : tries.length || !scaleOk ? '' : 'לא נמצאו בעיות'}</div>
+                  <div style={sx("color:#6B6A63")}>{toLook.length ? 'כדאי להשוות לשרטוט: ' + toLook.map(name).join(', ') : tries.length || !scaleOk ? '' : 'לא נמצאו בעיות'}</div>
                 </div>
               )}
               <section style={sx("padding:16px;border-bottom:1px solid #EDEBE4")}>
@@ -325,13 +335,15 @@ export default function Rooms({ v }) {
 
               <section style={sx("padding:16px;border-bottom:1px solid #EDEBE4")}>
                 <div style={sx(H)}>2. ממ״דים</div>
+                {left ? <div data-why style={sx(SMALL + ";line-height:1.5")}>הרכיבים מוצבים לפי המרחק מהקירות, מהדלת ומהחלון. לכן צריך לראות שהסימון יושב עליהם, ולאשר כל ממ״ד.</div> : null}
                 {rooms.length ? null : <div style={sx(SMALL)}>לא זוהה ממ״ד. אפשר לתקן את קנה המידה או לסמן ממ״ד ידנית.</div>}
                 {rooms.map((r) => (
                   <button key={r.id} data-row={r.id} className="hv-4" onClick={() => focus(r)} style={sx("width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:8px 10px;margin-top:6px;border:1px solid " + (r.id === sel ? '#4C6EF5' : '#DEDCD5') + ";background:#fff;cursor:pointer;font-family:inherit;font-size:12.5px;text-align:start")}>
                     <b>{name(r)}</b>
                     <span dir="ltr" style={sx("color:#6B6A63;flex:1;text-align:start")}>{Math.round(r.w)} × {Math.round(r.d)}</span>
                     <span style={sx("font-weight:500;color:" + STATUS[r.status][1])}>{STATUS[r.status][0]}</span>
-                    {r.status === 'pending' ? r.check.map((c, i) => <span key={i} data-remark style={sx("flex-basis:100%;font-size:12px;line-height:1.45;color:#B54708")}>{c}</span>) : null}
+                    {r.status === 'pending' && r.id !== sel ? [...remarks(r).filter((c) => !c.look), ...(remarks(r).some((c) => c.look) ? [{ look: true, text: remarks(r).filter((c) => c.look).length === 1 ? 'פרט אחד להשוות לשרטוט' : remarks(r).filter((c) => c.look).length + ' פרטים להשוות לשרטוט' }] : [])]
+                      .map((c) => <span key={c.text} data-remark style={sx("flex-basis:100%;font-size:12px;line-height:1.45;color:" + (c.look ? '#6B6A63' : '#B54708'))}>{c.text}</span>) : null}
                   </button>
                 ))}
                 {missed.length ? (
@@ -345,8 +357,31 @@ export default function Rooms({ v }) {
               {room ? (
                 <section data-edit style={sx("padding:16px")}>
                   <div style={sx(H)}><span>{name(room)}</span></div>
-                  {room.check.map((c, i) => <div key={i} style={sx("font-size:12px;color:#B54708;margin-bottom:4px")}>{c}</div>)}
+                  {told.filter((c) => !c.look).map((c) => <div key={c.text} style={sx("font-size:12px;color:#B54708;margin-bottom:4px")}>{c.text}</div>)}
+                  {looks.length ? (
+                    <div data-looks style={sx("background:#FBFAF8;border:1px solid #EDEBE4;padding:10px 12px;margin-bottom:10px;font-size:12.5px;line-height:1.5")}>
+                      <b>{looks.length === 1 ? 'פרט אחד להשוות לשרטוט' : looks.length + ' פרטים להשוות לשרטוט'}</b>
+                      {looks.map((c) => (
+                        <div key={c.text} style={sx("margin-top:8px")}>
+                          <div>{c.text}</div>
+                          {c.wall || c.opening ? <button data-show={c.wall ? 'wall' : 'opening'} className="hv-5" onClick={() => show(c)} style={sx(BTN + ";height:28px;margin-top:4px")}>הצגה בשרטוט</button> : null}
+                        </div>
+                      ))}
+                      <div style={sx("color:#6B6A63;margin-top:8px")}>אם משהו לא יושב במקום, גוררים את הקיר בשרטוט או מתקנים את המספרים למטה.</div>
+                    </div>
+                  ) : null}
                   {[...why.stop, ...why.warn].map((c) => <div key={c} style={sx("font-size:12px;color:#C2255C;margin-bottom:4px")}>{c}</div>)}
+                  {room.status === 'pending' ? (
+                    <>
+                      <div style={sx("display:flex;gap:8px")}>
+                        <button data-ok className="hv-1" disabled={!scaleOk || why.stop.length > 0} onClick={() => decide(room, 'ok')} style={sx(MAIN + (!scaleOk || why.stop.length ? OFF : ''))}>אישור הממ״ד</button>
+                        {room.by === 'manual'
+                          ? <button className="hv-10" onClick={() => { setSel(null); keep(rooms.filter((r) => r.id !== room.id)); }} style={sx(BTN)}>מחיקת הסימון</button>
+                          : <button data-no className="hv-10" onClick={() => decide(room, 'no')} style={sx(BTN)}>זה לא ממ״ד</button>}
+                      </div>
+                      {scaleOk ? null : <div style={sx(SMALL + ";margin-top:8px")}>לפני אישור ממ״ד צריך לאשר את קנה המידה.</div>}
+                    </>
+                  ) : <button className="hv-5" onClick={() => decide(room, 'pending')} style={sx(BTN)}>החזרה לבדיקה</button>}
                   {room.status === 'no' ? null : (
                     <>
                       <div style={sx("display:flex;gap:14px;align-items:center;font-size:12.5px;margin:8px 0 12px")}>
@@ -391,17 +426,6 @@ export default function Rooms({ v }) {
                       </div>
                     </>
                   )}
-                  {room.status === 'pending' ? (
-                    <>
-                      <div style={sx("display:flex;gap:8px")}>
-                        <button data-ok className="hv-1" disabled={!scaleOk || why.stop.length > 0} onClick={() => decide(room, 'ok')} style={sx(MAIN + (!scaleOk || why.stop.length ? OFF : ''))}>אישור הממ״ד</button>
-                        {room.by === 'manual'
-                          ? <button className="hv-10" onClick={() => { setSel(null); keep(rooms.filter((r) => r.id !== room.id)); }} style={sx(BTN)}>מחיקת הסימון</button>
-                          : <button data-no className="hv-10" onClick={() => decide(room, 'no')} style={sx(BTN)}>זה לא ממ״ד</button>}
-                      </div>
-                      {scaleOk ? null : <div style={sx(SMALL + ";margin-top:8px")}>לפני אישור ממ״ד צריך לאשר את קנה המידה.</div>}
-                    </>
-                  ) : <button className="hv-5" onClick={() => decide(room, 'pending')} style={sx(BTN)}>החזרה לבדיקה</button>}
                 </section>
               ) : rooms.length ? <div style={sx(SMALL + ";padding:16px")}>בוחרים ממ״ד ברשימה או על התוכנית.</div> : null}
             </>
