@@ -383,6 +383,12 @@ export default function Wizard({ v }) {
             {" "}
             {v.wzUpload ? (
               <>
+                {v.waitRooms ? (
+                  <div role="status" data-wait-rooms={v.waitRooms} style={sx("margin-bottom:16px;padding:14px 16px;font-size:14px;line-height:1.55;" + (v.waitRooms === 'wait' ? "border:1px solid #C9D2FB;background:#F7F8FF" : "border:1px solid #F0C08A;background:#FFFBF5"))}>
+                    {v.waitRooms === 'wait' ? <><b>השאלון נשלח.</b> מחפש ממ״דים בשרטוט, ונעבור לבדיקה כשיימצאו</>
+                      : <><b>השאלון נשלח, אבל לא זוהה ממ״ד בשרטוט.</b> אפשר לסמן אותו ידנית ב״בדיקת הממ״דים״, או להחליף שרטוט</>}
+                  </div>
+                ) : null}
                 {" "}
                 <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px")}>
                   {" "}
@@ -412,7 +418,7 @@ export default function Wizard({ v }) {
                         <div style={sx("font-size:11.5px;color:#8C8A82;font-family:'IBM Plex Mono',monospace")}>{tx(u.meta)}</div>
                         {u.problem ? <div role="alert" data-upload-problem style={sx("font-size:12.5px;line-height:1.5;color:#C2255C;margin-top:4px")}>{tx(u.problem)}</div> : null}
                       </div>
-                      {u.finding ? <Finding since={u.finding} hint="אפשר להמשיך לשלב הבא בינתיים" /> : <div role="status" style={sx(u.statusStyle)}>{tx(u.statusText)}</div>}
+                      {u.finding ? <Finding since={u.finding} hint={v.waitRooms ? '' : 'אפשר להמשיך לשלב הבא בינתיים'} /> : <div role="status" style={sx(u.statusStyle)}>{tx(u.statusText)}</div>}
                       {u.openCanvas ? <button className="hv-1" onClick={u.openCanvas} style={sx("height:32px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>הצבת הרכיבים</button> : null}
                       {u.openRooms ? <button className="hv-1" onClick={u.openRooms} style={sx("height:32px;padding:0 14px;" + (u.openCanvas ? "background:#fff;border:1px solid #DEDCD5" : "background:#4C6EF5;color:#fff;border:0") + ";cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>בדיקת הממ״דים</button> : null}
                       {u.replace ? <Replace u={u} /> : null}

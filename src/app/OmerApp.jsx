@@ -55,6 +55,8 @@ const OPEN = ['login','signup']; // the only screens without signing in
 /** The questionnaire alone: the sign-up form shares the form state, and a password or a card number is never kept or sent with it. */
 const formOnly = f => Object.fromEntries(Object.entries(f).filter(([k]) => !/^(su[A-Z]|card)/.test(k)));
 
+/** A drawing is still on its way up, or its rooms are still looked for. */
+const looking = uploads => uploads.some(u => u.status === 'uploading' || u.finding);
 /** What the customer wrote, to tell whether anything changed. */
 const formText = ({f, q, ecN, approvedFile}) => JSON.stringify([Object.entries(formOnly(f)).filter(([, v]) => v).sort(), Object.entries({...q, ptype:flow.ptype(q), builds:flow.builds(q)}).sort(), ecN || 1, !!approvedFile]);
 const foundText = (detected, n) => {
@@ -80,7 +82,7 @@ export default class OmerApp extends React.Component {
     suStep:1, suBuild:['מגורים'], suPType:'חדש', suField:'אדריכל', classOpen:false, pay:'card', plan:2, paid:false,
     f:{}, touched:{}, wizTried:'', wizFix:false, ecN:1,
     q:Q0,
-    approvedFile:false, projectId:'', sent:[], back:'', savedAt:'', // projectId = the form on hand is of a project already sent (sent = all of those); back = the screen its details were opened from
+    approvedFile:false, projectId:'', sent:[], back:'', waitRooms:'', savedAt:'', // projectId = the form on hand is of a project already sent (sent = all of those); back = the screen its details were opened from; waitRooms = sent while the rooms are still looked for: 'wait', then 'none' if there are none
     wizMode:'full', wizStep:1,
     placed:[], blocked:{}, ceil:{}, has:{}, pipe:{}, reviewAt:null, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null, sel:null, selMsg:'', moveHelp:!stored('omer-move-help'),
     acks:JSON.parse(stored('omer-acks') || '{}'), fixMsg:{},
@@ -173,7 +175,7 @@ export default class OmerApp extends React.Component {
     this._drawings = drawings.map(x => x.id).join();
     const uploads = drawings.map(x => ({key:this.upKey(), name:x.name || (this.state.plans.find(q => q.id === x.id) || {}).name || 'שרטוט', meta:'', status:'ok', pct:100, id:x.id}));
     this.setState(s => ({...now, f:{...Object.fromEntries(Object.entries(s.f).filter(([k]) => !(k in formOnly({[k]:1})))), ...now.f}, uploads, uploadError:'', projectId:id,
-      wizStep:id ? 1 : d && d.wizStep || 1, wizFix:!!id, touched:{}, wizTried:'', sendError:'', back:'', savedAt:d && d.savedAt || ''}));
+      wizStep:id ? 1 : d && d.wizStep || 1, wizFix:!!id, touched:{}, wizTried:'', sendError:'', back:'', waitRooms:'', savedAt:d && d.savedAt || ''}));
     store('omer-project', id || null);
     uploads.forEach(u => this.restoreUpload(u));
   }
@@ -260,7 +262,7 @@ export default class OmerApp extends React.Component {
   setF(k,v){ this.setState(s => ({f:{...s.f, [k]:v}}), () => k in formOnly({[k]:1}) && this.saveDraft()); }
   touch(k){ this.setState(s => ({touched:{...s.touched, [k]:true}})); }
   pickQ(k,v){ this.setState(s => ({q:{...s.q, [k]:v, ...(k === 'hvac' ? {hvacSet:true} : {})}}), () => this.saveDraft()); }
-  setStep(n){ this.setState({wizStep:n, sendError:''}, () => this.saveDraft()); }
+  setStep(n){ this.setState({wizStep:n, sendError:'', waitRooms:''}, () => this.saveDraft()); }
   removeContact(i){
     this.setState(s => {
       const f = {...s.f}, T = ['Name','Phone','Email'];
@@ -286,6 +288,11 @@ export default class OmerApp extends React.Component {
   drawingsChanged(before){
     const {uploads, projectId} = this.state;
     if(uploads === before) return;
+    if(this.state.waitRooms === 'wait') { // the questionnaire was sent meanwhile: on to the rooms as soon as there are any
+      const next = this.afterForm(this.state.wizStep);
+      if(!next.stay) next.go();
+      else if(!looking(uploads)) this.setState({waitRooms:uploads.some(u => u.detected) ? 'none' : ''});
+    }
     const ids = uploads.map(u => u.id).filter(Boolean);
     if(ids.join() === (this._drawings || '')) return;
     this._drawings = ids.join();
@@ -348,7 +355,7 @@ export default class OmerApp extends React.Component {
     // without signing in only the sign-in screens open; the one asked for opens after it
     if(!OPEN.includes(screen) && !session.token()) { this._next = screen; screen = 'login'; }
     if(this._fresh && !OPEN.includes(screen)) { location.hash = '#/'+screen; location.reload(); return; } // another customer worked in this page before
-    this.setState({screen, hover:null, order:null}); // the order is counted again each time it is opened
+    this.setState(s => ({screen, hover:null, order:null, waitRooms:screen === 'wizard' ? s.waitRooms : ''})); // the order is counted again each time it is opened
     this.formFor(screen, plan);
     // each screen is a step of its own, so that the browser's back button returns to the one before it
     if(location.hash !== '#/'+screen) history[location.hash ? 'pushState' : 'replaceState'](null, '', '#/'+screen);
@@ -480,7 +487,7 @@ export default class OmerApp extends React.Component {
   afterForm(uploadStep){
     const ups = this.state.uploads, rooms = ups.find(u => u.id && !u.planned && u.detected && u.detected.rooms.some(r => r.found)), ready = ups.find(u => u.planned && u.id === this.state.scene.id) || ups.find(u => u.planned);
     const to = rooms ? ['לבדיקת הממ״דים', () => this.openRooms(rooms.id)] : ready ? ['להצבת הרכיבים', () => this.openCanvas(ready.id)] : ['להעלאת השרטוט', () => {}];
-    return {label:'להמשיך '+to[0], go:() => this.setState({wizStep:uploadStep}, to[1])}; // back in the questionnaire, the drawings are what is left to do
+    return {label:'להמשיך '+to[0], stay:!rooms && !ready, go:() => this.setState({wizStep:uploadStep}, to[1])}; // back in the questionnaire, the drawings are what is left to do
   }
   toast(text){
     clearTimeout(this._toast);
@@ -503,7 +510,10 @@ export default class OmerApp extends React.Component {
       this.setState(s => ({projectId:id, sent:[{id, ...body}, ...s.sent.filter(p => p.id !== id)], wizFix:true, savedAt:'', busy:false}), () => {
         const {back} = this.state;
         S.uploads.forEach(u => this.keepProject(u.id));
-        if(back) this.setState({back:''}, () => this.go(back)); else this.afterForm(uploadStep).go();
+        if(back) { this.setState({back:''}, () => this.go(back)); return; }
+        const next = this.afterForm(uploadStep);
+        if(next.stay && looking(this.state.uploads)) this.setState({waitRooms:'wait'});
+        next.go();
       });
     } catch(e) {
       this.saveDraft();
@@ -521,6 +531,7 @@ export default class OmerApp extends React.Component {
     if(!file) return;
     const err = validateDrawing(file);
     if(err){ this.setState({uploadError:file.name+' · '+err}); return; }
+    if(this.state.waitRooms === 'none') this.setState({waitRooms:'wait'}); // another drawing instead of the one without rooms
     const key = this.upKey(), name = file.name, size = fmtSize(file.size);
     const patch = p => this.setState(s => ({uploads:s.uploads.map(u => u.key === key ? {...u, ...p} : u)}));
     const row = {key, name, meta:size+' · מעלה…', status:'uploading', pct:0, id:null};
@@ -2012,7 +2023,7 @@ export default class OmerApp extends React.Component {
       review:!!reviewKey, stepNote, notesError:S.notesError, exportNotes:() => this.exportNotes(),
       notesCount:Object.values(S.notes).filter(x => String(x).trim()).length,
       wzProj:cur === 'proj', wzExec:cur === 'exec', wzSup:cur === 'sup', wzChar:cur === 'char', wzBlocks:!!curBlocks, secBlocks:curBlocks || [], wzUpload:cur === 'upload',
-      uploadNeed:'נדרש שרטוט לכל טיפוס קומה / בית: '+plansNeeded+' שרטוטים',
+      uploadNeed:'נדרש שרטוט לכל טיפוס קומה / בית: '+(plansNeeded === 1 ? 'שרטוט אחד' : plansNeeded+' שרטוטים'), waitRooms:S.waitRooms,
       wzIntro:cur === 'intro', wzSummary:cur === 'summary',
       wizMissing:(() => { const bad = S.wizTried === cur ? gaps[cur] : [], names = bad.map(x => x.label.replace(/ \(.*\)$/, '')).join(', ');
         return !bad.length ? '' : (bad.length === 1 ? 'כדי להמשיך יש להשלים או לתקן שדה אחד: ' : 'כדי להמשיך יש להשלים או לתקן '+bad.length+' שדות: ')+names; })(),
@@ -2048,7 +2059,7 @@ export default class OmerApp extends React.Component {
       uploads:S.uploads.map(u => ({...u, openRooms:u.id && u.detected ? () => this.openRooms(u.id) : null, openCanvas:u.planned ? () => this.openCanvas(u.id) : null, statusText:u.status === 'uploading' ? 'מעלה…' : u.problem ? '' : u.found || 'נקרא בהצלחה',
         replace:u.id ? file => this.onDrawingFile(file, u.key) : null,
         statusStyle:'font-size:12px;font-weight:500;color:'+(u.status === 'uploading' ? acc : !u.found || (u.detected && u.detected.rooms.some(x => x.found)) ? '#2F6F4E' : '#C2255C'), remove:() => this.removeDrawing(u.key)})),
-      uploadCount:S.uploads.length+' מתוך '+plansNeeded+' שרטוטים',
+      uploadCount:'שרטוטים שהועלו: '+S.uploads.length+' מתוך '+plansNeeded,
       hasUploadError:!!S.uploadError, uploadError:S.uploadError,
 
       // canvas
