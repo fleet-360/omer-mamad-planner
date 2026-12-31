@@ -91,8 +91,8 @@ function ProjectsItem({ v }) {
             return (
               <button key={p.id} data-menu-project={p.id} aria-current={now ? (inside ? 'page' : 'true') : undefined} title={[p.label, p.file].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')}
                 onClick={now && (v.screen === 'canvas' || (v.screen === 'wizard' && !p.plan)) ? undefined : p.open} className={now && inside ? '' : 'hv-9'}
-                style={sx(onDark(now && inside ? ITEM_ON : ITEM_OFF) + ";min-height:32px;padding:0 10px;font-size:13px;gap:6px" + (now && !inside ? ";color:#F4F2ED;font-weight:600" : ""))}>
-                <bdi style={sx("min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>{p.label}</bdi>
+                style={sx(onDark(now && inside ? ITEM_ON : ITEM_OFF) + ";min-height:32px;padding:5px 10px;font-size:13px;gap:6px" + (now && !inside ? ";color:#F4F2ED;font-weight:600" : ""))}>
+                <bdi style={sx("min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;text-align:right;line-height:1.35")}>{p.label}</bdi>
                 {p.tag ? <span style={sx("flex:none;font-size:11px;opacity:.75")}>{p.tag}</span> : null}
               </button>
             );
