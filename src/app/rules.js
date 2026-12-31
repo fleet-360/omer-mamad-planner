@@ -197,12 +197,18 @@ export function measure(room, el, ceiling = DEFAULT_CEILING) {
 
 /**
  * Where a sprinkler stands in its room: from its centre straight to the nearer wall on each side, from the concrete face.
- * -> [{wall, cm, at}], across the room first; at = the point on the wall, in plan coordinates. A wall at an angle is left
- * out. On the screen only: the place is an illustration until the safety consultant sets it, so no file carries these.
+ * -> [{wall, cm, at}], across the room first; at = the point on the wall, in plan coordinates. To a wall at an
+ * angle the shortest way is square to it, so its line leans too. On the screen only: the place is an illustration until the safety consultant sets it, so no file carries these.
  */
 export function wallGaps(room, el) {
   const px = (el.x - room.x0) * room.k, py = (el.y - room.y0) * room.k;
   return [['W', 'E'], ['N', 'S']].map(pair => pair.map(wall => {
+    // a wall at an angle: the foot of the square line from the sprinkler, when it falls on the wall
+    const lean = parts(room, wall).filter(q => q.slant).flatMap(q => q.sides).filter(q => Math.min(Math.abs(q.b[0] - q.a[0]), Math.abs(q.b[1] - q.a[1])) > 1).map(({ a, b, len }) => {
+      const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], t = (px - a[0]) * u[0] + (py - a[1]) * u[1], gap = (py - a[1]) * u[0] - (px - a[0]) * u[1];
+      return { wall, cm: r(gap), at: { x: room.x0 + (a[0] + t * u[0]) / room.k, y: room.y0 + (a[1] + t * u[1]) / room.k }, ok: t >= 0 && t <= len && gap > -1 };
+    }).filter(g => g.ok).sort((a, b) => a.cm - b.cm)[0];
+    if (lean) return lean;
     const s = pair[0] === 'W' ? py : px, [wx, wy] = point(room, { wall, s }), gap = { W: px - wx, E: wx - px, N: py - wy, S: wy - py }[wall];
     const p = partAt(room, wall, s);
     return { wall, cm: r(gap), at: toPlan(room, { wall, s }), ok: !p.slant && s >= p.a && s <= p.b && gap > -1 };

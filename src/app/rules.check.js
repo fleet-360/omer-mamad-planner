@@ -158,7 +158,7 @@ assert.deepEqual(measure(A, { t: 'sprinkler', x: 900, y: 200 }), {});
   const out = o => elementProblems(A, [{ ...head, ...o }])[0].length;
   assert.deepEqual([out({}), out({ passWall: 'S', passS: 100 }), out({ passWall: 'N', passS: 200 })], [0, 0, 1]);
 }
-// a sprinkler: straight to the nearer wall on each side; in an L-shaped room to the face that stands there; never to a wall at an angle
+// a sprinkler: straight to the nearer wall on each side; in an L-shaped room to the face that stands there; to a wall at an angle, square to it (never when only told that it leans)
 {
   const spr = (room, x, y) => wallGaps(room, { t: 'sprinkler', x: room.x0 + x / room.k, y: room.y0 + y / room.k }).map(g => [g.wall, g.cm]);
   assert.deepEqual(spr(A, 50, 70), [['W', 50], ['N', 70]]);

@@ -42,7 +42,12 @@ assert.deepEqual([fixed.length, placed.length, blocked.length], [1, 3, 0]);
 assert.ok(placed.every((p) => p.wall !== 'W'));
 assert.ok(elementProblems(room, [...fixed, ...placed], { ceiling: 270 }).every((p) => p.every((x) => x.level === 0)));
 assert.ok(wallZones(room, fixed, 'cable').filter((z) => z.wall === 'W').every((z) => z.level < 1));
-assert.deepEqual(wallGaps(room, { x: 160, y: 200 }).map((g) => g.wall), ['E', 'N']);
+{ // a sprinkler is measured to the slanted wall itself: the shortest way, square to it
+  const spot = { x: 100, y: 200 }, g = wallGaps(room, spot)[0], { a, b, len } = sidesOf(room).find((q) => q.wall === 'W' && q.slant), px = (spot.x - room.x0) * room.k, py = (spot.y - room.y0) * room.k;
+  assert.equal(g.wall, 'W');
+  near([g.cm], [Math.abs((b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0])) / len], 0.51);
+  near([((g.at.x - spot.x) * (b[0] - a[0]) + (g.at.y - spot.y) * (b[1] - a[1])) / len], [0], 1e-6);
+}
 // the same room in a mirror
 const twin = mirror(room);
 near(twin.shape.flat(), [260, 400, 10, 400, 10, 350, 0, 350, 0, 0, 320, 0]);
