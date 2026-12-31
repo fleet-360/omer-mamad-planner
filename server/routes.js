@@ -13,7 +13,7 @@ import { sendEmail, notifyOffice } from './services/email/index.js';
 import zlib from 'node:zlib';
 import { dxfToDwg, dwgToDxf, dwgAvailable } from './services/dwg.js';
 import { useBlob, startUpload, blobUploadToken, readStored, removeDrawing, saveLocal, inspectDrawing, kindOf, isLocalName, ownsStored } from './services/drawings.js';
-import { detectRooms, exportDxf, readPicture, removePicture } from './services/detect.js';
+import { detectRooms, paperOf, exportDxf, readPicture, removePicture } from './services/detect.js';
 import { cleanPlan } from './services/plan.js';
 import { cleanPlacement } from './services/placement.js';
 
@@ -375,6 +375,11 @@ router.get('/uploads', requireUser, wrap(async (req, res) => {
 router.get('/uploads/:id', requireUser, wrap(async (req, res) => {
   const row = await ownUpload(req);
   if (!row) return bad(res, 'not found', 404);
+  const d = row.detected;
+  if (d?.pages && !d.known && d.paper === undefined) { // found before its scale was kept: read once from the file
+    d.paper = await paperOf(row.storedAs, d);
+    await db.update('uploads', row.id, { detected: d });
+  }
   res.json({ id: row.id, name: row.originalName, detected: row.detected || null, plan: row.plan || null, placement: row.placement || null });
 }));
 router.delete('/uploads/:id', requireUser, wrap(async (req, res) => {

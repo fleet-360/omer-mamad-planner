@@ -363,6 +363,15 @@ def export(name, scale, elements, page=None):
     return packed
 
 
+def paper_of(name, page, wide):
+    """The 1:N of a PDF sheet found before this was kept: wide = the cm its picture covers. -> bytes"""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "plan.pdf"
+        load(name, src)
+        pdf = fitz.open("pdf", src.read_bytes())
+    return json.dumps({"paper": round(D._num(wide, 1, 1e6) / (pdf[page or 0].rect.width / 72 * 2.54), 1)}).encode()
+
+
 def answer(run, failed="הזיהוי לא הצליח"):
     """-> (http status, body)"""
     try:
@@ -383,6 +392,9 @@ def signed(b):
 
 def work(b):
     if b.get("elements"):
+        wide = json.loads(b["elements"]).get("paper") if b["elements"].startswith('{"paper"') else None
+        if wide:
+            return answer(lambda: paper_of(b["path"], page_of(b), wide))
         return answer(lambda: export(b["path"], float(b.get("scale", 1)), json.loads(b["elements"]), page_of(b)), "ההפקה נכשלה")
     return answer(lambda: detect(b["path"], float(b.get("scale", 1)), page_of(b)))
 

@@ -66,6 +66,11 @@ export async function detectRooms(stored, scale = 1, page) {
   return { ...found, picture: await savePicture(stored, Buffer.from(png, 'base64')) };
 }
 
+/** The 1:N of a PDF whose rooms were found before it was kept (0 = could not be read). */
+export async function paperOf(stored, { scale, page, image }) {
+  try { return JSON.parse((await run(stored, scale, JSON.stringify({ paper: image.w }), page ?? undefined)).toString('utf8')).paper || 0; } catch { return 0; }
+}
+
 const pictureName = (stored) => stored.replace(/\.(dwg|dxf|pdf)$/, '.png');
 
 async function savePicture(stored, png) {

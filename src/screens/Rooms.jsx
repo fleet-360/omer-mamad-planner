@@ -195,9 +195,10 @@ export default function Rooms({ v }) {
   const tries = found ? [...new Set(found.rooms.flatMap((r) => r.try_scale || []))].map((s) => +(s * found.scale).toPrecision(4)) : [];
   const missed = Object.entries((found ? found.rooms : []).filter((r) => !r.found).reduce((n, r) => ({ ...n, [r.why]: (n[r.why] || 0) + 1 }), {}));
   const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : (KINDS[r.kind] || 'ממ״ד') + ' ') + r.id.slice(1);
-  const paper = found?.known ? found.known.paper * found.scale : 0, usual = paperScale(paper), said = found?.known?.said; // 1:N of the sheet, and the one written on it
+  const paper = found?.known ? found.known.paper * found.scale : found?.paper || 0, usual = paperScale(paper), said = found?.known?.said; // 1:N of the sheet, and the one written on it
   const sizes = [...(paper ? [['קנה המידה שרשום בתוכנית', usual || +paper.toPrecision(3), '1:']] : []),
     ...rooms.filter((r) => r.by !== 'manual').flatMap((r) => openings(r).filter((o) => o.type !== 'pocket').map((o) => [(o.type === 'door' ? 'רוחב הדלת' : 'רוחב החלון') + ' ב' + name(r), Math.round(o.to - o.from), 'ס״מ'])).slice(0, 4)];
+  const sheet = usual || Math.round(paper), sample = sizes.find((x) => x[0].startsWith('רוחב הדלת')) || sizes.find((x) => x[2] !== '1:'); // what the sheet is at; a DWG has no scale of its own, so one measure tells
   const proof = found && scaleKnown(found);
   const measured = known ? known[1] : ends.length === 2 ? dist(ends) : 0;
   const toLook = rooms.filter((r) => r.status === 'pending' && r.check.length);
@@ -311,10 +312,11 @@ export default function Rooms({ v }) {
                 {scaleOk ? (
                   <div data-scale-known>
                     <div style={sx("font-size:12.5px;line-height:1.5")}>
-                      <b style={sx("font-weight:600;color:#2F6F4E")}>{'✓ ' + (usual ? 'קנה המידה 1:' + usual : 'קנה המידה תקין')}</b>
+                      <b style={sx("font-weight:600;color:#2F6F4E")}>{'✓ ' + (sheet ? 'קנה המידה 1:' + sheet : 'המידות תקינות')}</b>
                       <div style={sx("color:#6B6A63")}>{proof === 'dims' ? found.known ? 'נבדק מול ' + found.known.dims + ' מידות שרשומות בתוכנית' : 'נבדק מול המידות שרשומות בתוכנית' : proof === 'said' ? 'לפי מה שרשום בתוכנית, ורוחב הדלתות סביר' : proof === 'doors' ? 'לפי היחידות שבקובץ, ורוחב הדלתות סביר' : 'לפי מה שאישרת'}</div>
+                      {!sheet && sample ? <div data-sample style={sx("color:#6B6A63")}>{'לדוגמה, ' + sample[0] + ': ' + sample[1] + ' ' + sample[2]}</div> : null}
                     </div>
-                    <button data-scale-fix aria-expanded={fixing} onClick={openFix} style={sx("border:0;background:none;padding:0;margin-top:4px;color:#6B6A63;font-size:12px;text-decoration:underline;cursor:pointer;font-family:inherit")}>{fixing ? 'סגירה' : 'רשום בתוכנית קנה מידה אחר?'}</button>
+                    <button data-scale-fix aria-expanded={fixing} onClick={openFix} style={sx("border:0;background:none;padding:0;margin-top:4px;color:#6B6A63;font-size:12px;text-decoration:underline;cursor:pointer;font-family:inherit")}>{fixing ? 'סגירה' : sheet ? 'בתוכנית רשום קנה מידה אחר, לא 1:' + sheet + '?' : 'בתוכנית רשומה מידה אחרת?'}</button>
                   </div>
                 ) : (
                   <>
