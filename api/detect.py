@@ -119,8 +119,10 @@ def pdf_drawing(src, page=None):
     doc, info = pdf2dwg.to_dxf(str(src), page_no=best, marks=False)
     doc.page = pdf[best], info["pt_per_cm"]  # its picture is the page itself
     note = f"עמוד {best + 1} מתוך {len(pdf)}" if len(pdf) > 1 else ""
-    if not info["scale"].startswith("auto"):
-        note = (note + " · " if note else "") + "קנה המידה לא זוהה מהמידות: הונח 1:50, יש לאשר במדידה"
+    said = re.match(r"auto \((\d+)", info["scale"])
+    # how the scale is known: from so many dimensions written on the plan, or not at all (0); paper = the 1:N this sheet
+    # is at, said = the one it names (a sheet printed smaller still names the old one)
+    doc.known = {"dims": int(said[1]) if said else 0, "paper": round(72 / 2.54 / info["pt_per_cm"], 1), "said": info["said"]}
     return doc, note, best, len(pdf)
 
 
@@ -299,13 +301,18 @@ def detect(name, scale=1.0, page=None):
         tmp = Path(tmp)
         doc, note, page, pages = open_drawing(name, tmp, page)
     t.append(time.time())
+    parts, found = R.flatten(doc), []
+    known = getattr(doc, "known", None)
+    if scale == 1 and known and not known["dims"] and known["said"] not in (None, round(known["paper"])):
+        at = known["said"] / known["paper"]  # no dimensions to go by, and the sheet names another scale than the usual one
+        found = R.rooms(doc, at, False, parts)
+        scale, found = (at, found) if any(r["found"] for r in found) else (scale, [])
+    found = found or R.rooms(doc, scale, parts=parts)
     u = R.UNIT_CM.get(doc.header.get("$INSUNITS", 5), 1.0) * scale
-    parts = R.flatten(doc)
-    found = R.rooms(doc, scale, parts=parts)
     t.append(time.time())
     png, image = picture(doc, parts, u, [r for r in found if r["found"]])
     t.append(time.time())
-    return {"scale": scale, "rooms": found, "image": image, "note": note, "page": page, "pages": pages, "png": base64.b64encode(png).decode(),
+    return {"scale": scale, "known": known, "rooms": found, "image": image, "note": note, "page": page, "pages": pages, "png": base64.b64encode(png).decode(),
             "seconds": dict(zip(("convert", "rooms", "picture"), np.diff(t).round(1).tolist()))}
 
 

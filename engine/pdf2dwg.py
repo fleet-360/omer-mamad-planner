@@ -118,6 +118,14 @@ def texts(page):
                            "shown": "".join(at.get((round(c["origin"][0], 1), round(c["origin"][1], 1)), c["c"]) for c in cs).rstrip()}
 
 
+def written_scale(words):
+    """The scale the sheet names, 1:50 -> 50, or None when it names none or several. Hebrew sheets also store it reversed (05:1)."""
+    said = " ".join(w[-1] for w in words)
+    found = set(re.findall(r"\b1\s*:\s*(\d{2,4})\b", said)) | set(re.findall(r"\b(\d{2,4})\s*:\s*1\b", said))
+    found = {int(n[::-1] if n[0] == "0" else n) for n in found}
+    return found.pop() if len(found) == 1 and found <= {50, 100, 200} else None
+
+
 def to_dxf(pdf, page_no=0, clip=None, marks=True):
     """The plan as an ezdxf document in cm. `clip` (PDF pt) keeps only that part of the sheet;
     marks=False leaves Oren's annotations out (a clean background for new placements)."""
@@ -255,7 +263,7 @@ def to_dxf(pdf, page_no=0, clip=None, marks=True):
                 n = fitz.Point(-u.y, u.x) * 0.35
                 msp.add_solid([P(tip), P(tip - u + n), P(tip - u - n)], dxfattribs=attr)
 
-    return doc, {"pt_per_cm": float(k), "scale": how, "oren_marks": n_marks}
+    return doc, {"pt_per_cm": float(k), "scale": how, "said": written_scale(words), "oren_marks": n_marks}
 
 
 def convert(pdf, out_dir, oda=ODA, page_no=0, clip=None, marks=True, dxf_only=False):

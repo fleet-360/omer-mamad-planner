@@ -9,7 +9,7 @@ import { sx } from '../ui/dom.jsx';
 import { WheelDiv } from '../ui/WheelDiv.jsx';
 import Finding from '../ui/Finding.jsx';
 import { KINDS } from '../app/rules.js';
-import { WALLS, WALL_NAME, TYPE_NAME, fromDetected, drawn, moveWall, moveSide, moveCorner, addCorner, setWall, setOpening, addOpening, openings, isOutside, onWall, outline, problems, rescale } from '../app/plan.js';
+import { WALLS, WALL_NAME, TYPE_NAME, fromDetected, drawn, moveWall, moveSide, moveCorner, addCorner, setWall, setOpening, addOpening, openings, isOutside, onWall, outline, problems, rescale, scaleKnown, paperScale } from '../app/plan.js';
 import { sidesOf, reach, heart } from '../app/shape.js';
 
 // waiting is not a fault: only a room with something to look at is orange
@@ -50,7 +50,7 @@ export default function Rooms({ v }) {
   const [ends, setEnds] = useState([]);         // measured points
   const [real, setReal] = useState('');
   const [fixing, setFixing] = useState(false);  // the sizes are wrong: the true one is being typed
-  const [known, setKnown] = useState(null);     // [name, cm as found]: what the true size typed is of; none = two points measured
+  const [known, setKnown] = useState(null);     // [name, as found, unit]: what the true number typed is of; none = two points measured
   const [view, setView] = useState(null);
   const [size, setSize] = useState([1, 1]);
   const [note, setNote] = useState('טוען את התוכנית…'); // or, while the rooms are looked for again, when that began
@@ -60,7 +60,7 @@ export default function Rooms({ v }) {
   const turn = useRef(0);                       // the newest load: an older one that ends late must not undo what was approved since
 
   // ---- load, and find the rooms again at another scale
-  async function load(scale, page) {
+  async function load(scale, page, typed) { // typed = the scale comes from a true size the architect gave: nothing more to ask
     const mine = ++turn.current;
     setNote(scale || page != null ? Date.now() : 'טוען את התוכנית…'); setError('');
     try {
@@ -72,7 +72,7 @@ export default function Rooms({ v }) {
       setFound(row.detected); setView(null); setEnds([]); setReal(''); setMode(''); setFixing(false); setKnown(null);
       // a room found now takes the kind the questionnaire gives this drawing; the architect can change it
       const list = row.plan ? row.plan.rooms : fromDetected(row.detected).map((r) => ({ ...r, kind: v.kindFor ? v.kindFor(id) : 'mamad' }));
-      setRooms(list); setScaleOk(!!row.plan?.scaleOk); setSel(null);
+      setRooms(list); setScaleOk(!!(row.plan?.scaleOk || typed || scaleKnown(row.detected))); setSel(null);
       setSaved(row.plan ? 'נשמר' : '');
       v.roomsFound(id, row.detected, row.plan);
     } catch (e) { if (mine === turn.current) setError(e.message); }
@@ -183,18 +183,20 @@ export default function Rooms({ v }) {
   const why = room ? problems(room) : null;
   const ready = scaleOk && ok > 0 && !left;
   const realCm = parseFloat(real);
-  const widths = rooms.filter((r) => r.by === 'auto').flatMap((r) => openings(r).filter((o) => o.type !== 'pocket').map((o) => [o.type, Math.round(o.to - o.from)]));
   const tries = found ? [...new Set(found.rooms.flatMap((r) => r.try_scale || []))].map((s) => +(s * found.scale).toPrecision(4)) : [];
   const missed = Object.entries((found ? found.rooms : []).filter((r) => !r.found).reduce((n, r) => ({ ...n, [r.why]: (n[r.why] || 0) + 1 }), {}));
-  const uniq = (type) => [...new Set(widths.filter((w) => w[0] === type).map((w) => w[1]))].sort((a, b) => a - b).join(', ');
-  const sizes = [['door', 'רוחב הדלת'], ['window', 'רוחב החלון']].flatMap(([t, n]) => { const w = widths.find((x) => x[0] === t); return w ? [[n, w[1]]] : []; });
+  const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : (KINDS[r.kind] || 'ממ״ד') + ' ') + r.id.slice(1);
+  const paper = found?.known ? found.known.paper * found.scale : 0, usual = paperScale(paper), said = found?.known?.said; // 1:N of the sheet, and the one written on it
+  const sizes = [...(paper ? [['קנה המידה שרשום בתוכנית', usual || +paper.toPrecision(3), '1:']] : []),
+    ...rooms.filter((r) => r.by !== 'manual').flatMap((r) => openings(r).filter((o) => o.type !== 'pocket').map((o) => [(o.type === 'door' ? 'רוחב הדלת' : 'רוחב החלון') + ' ב' + name(r), Math.round(o.to - o.from), 'ס״מ'])).slice(0, 4)];
+  const proof = found && scaleKnown(found);
   const measured = known ? known[1] : ends.length === 2 ? dist(ends) : 0;
   const remarks = rooms.filter((r) => r.status === 'pending' && r.check.length);
   const accent = recolor('#4C6EF5');
-  const name = (r) => (r.by === 'manual' ? 'סימון ידני ' : (KINDS[r.kind] || 'ממ״ד') + ' ') + r.id.slice(1);
+  const openFix = () => { setFixing(!fixing); setKnown(null); setMode(''); setEnds([]); setReal(''); };
   // a PDF of several pages: the architect picks the page of the plan (the biggest one is taken first)
   const toPage = (p) => { clearTimeout(timer.current); last.current = null; chain.current.then(() => load(found.scale, p)); };
-  const again = (s) => { if (!(s >= 0.01 && s <= 100)) { setError('קנה המידה לא תקין'); return; } clearTimeout(timer.current); last.current = null; chain.current.then(() => load(s)); };
+  const again = (s, typed) => { if (!(s >= 0.01 && s <= 100)) { setError('קנה המידה לא תקין'); return; } clearTimeout(timer.current); last.current = null; chain.current.then(() => load(s, undefined, typed)); };
 
   return (
     <div style={sx("height:calc(100vh - 52px);display:flex;flex-direction:column;overflow:hidden")}>
@@ -262,7 +264,7 @@ export default function Rooms({ v }) {
               {ready || !rooms.length ? null : (
                 <div data-left style={sx("padding:14px 16px;border-bottom:1px solid #EDEBE4;background:#FBFAF8;font-size:12.5px;line-height:1.55")}>
                   <b>{'נשאר לאשר: ' + [scaleOk ? '' : 'קנה מידה', left === 1 ? 'ממ״ד אחד' : left ? left + ' ממ״דים' : ''].filter(Boolean).join(' ו-')}</b>
-                  <div style={sx("color:#6B6A63")}>{remarks.length ? 'יש מה לבדוק ב: ' + remarks.map(name).join(', ') : tries.length || found.note ? '' : 'לא נמצאו בעיות'}</div>
+                  <div style={sx("color:#6B6A63")}>{remarks.length ? 'יש מה לבדוק ב: ' + remarks.map(name).join(', ') : tries.length || !scaleOk ? '' : 'לא נמצאו בעיות'}</div>
                 </div>
               )}
               <section style={sx("padding:16px;border-bottom:1px solid #EDEBE4")}>
@@ -277,8 +279,6 @@ export default function Rooms({ v }) {
                     ))}
                   </div>
                 ) : null}
-                {uniq('door') ? <div style={sx(SMALL)}><span>רוחב הדלתות בס״מ:</span>{' '}<b dir="ltr">{uniq('door')}</b></div> : null}
-                {uniq('window') ? <div style={sx(SMALL)}><span>רוחב החלונות בס״מ:</span>{' '}<b dir="ltr">{uniq('window')}</b></div> : null}
                 {tries.length ? (
                   <div style={sx("margin-top:8px;padding:8px 10px;background:#FFF9F2;font-size:12px")}>
                     <div style={sx("margin-bottom:6px")}>קנה המידה כנראה שגוי. אפשר לנסות תיקון:</div>
@@ -286,41 +286,41 @@ export default function Rooms({ v }) {
                   </div>
                 ) : null}
                 {scaleOk ? (
-                  <div style={sx("display:flex;align-items:center;gap:10px;margin-top:10px")}>
-                    <span style={sx("font-size:12.5px;font-weight:500;color:#2F6F4E")}>קנה המידה אושר</span>
-                    <button className="hv-5" onClick={() => keep(rooms, false)} style={sx(BTN)}>שינוי</button>
+                  <div data-scale-known style={sx("display:flex;align-items:center;gap:10px")}>
+                    <div style={sx("flex:1;min-width:0;font-size:12.5px;line-height:1.5")}>
+                      <b style={sx("font-weight:600;color:#2F6F4E")}>{'✓ ' + (usual ? 'קנה המידה 1:' + usual : 'קנה המידה תקין')}</b>
+                      <div style={sx("color:#6B6A63")}>{proof === 'dims' ? found.known ? 'נבדק מול ' + found.known.dims + ' מידות שרשומות בתוכנית' : 'נבדק מול המידות שרשומות בתוכנית' : proof === 'said' ? 'לפי מה שרשום בתוכנית, ורוחב הדלתות סביר' : proof === 'doors' ? 'לפי היחידות שבקובץ, ורוחב הדלתות סביר' : 'לפי מה שאישרת'}</div>
+                    </div>
+                    <button data-scale-fix aria-expanded={fixing} className="hv-5" onClick={openFix} style={sx(BTN)}>{fixing ? 'סגירה' : 'תיקון'}</button>
                   </div>
                 ) : (
                   <>
-                    <div style={sx(SMALL + ";margin:8px 0")}>{tries.length || found.note ? 'צריך להשוות למידה שרשומה בתוכנית.' : 'לא נמצאה בעיה בקנה המידה. כדאי להשוות למידה אחת שרשומה בתוכנית.'}</div>
-                    <div style={sx("display:flex;gap:8px")}>
-                      <button data-scale-ok className="hv-1" onClick={() => { setMode(''); setEnds([]); setFixing(false); keep(rooms, true); }} style={sx(fixing ? BTN : MAIN)}>המידות נכונות</button>
-                      <button data-scale-fix aria-expanded={fixing} className="hv-5" onClick={() => { setFixing(!fixing); setKnown(fixing ? null : sizes[0] || null); setMode(fixing || sizes.length ? '' : 'measure'); setEnds([]); setReal(''); }} style={sx(BTN + (fixing ? ';border-color:#4C6EF5' : ''))}>המידות לא נכונות</button>
-                    </div>
-                    {fixing ? (
-                      <div data-scale-form style={sx("margin-top:10px;padding:12px;background:#FBFAF8;font-size:12.5px")}>
-                        <div style={sx("font-weight:600;margin-bottom:6px")}>איזו מידה ידועה לך?</div>
-                        {[...sizes, null].map((x) => (
-                          <label key={x ? x[0] : 'other'} style={sx("display:flex;gap:7px;align-items:center;padding:3px 0;cursor:pointer")}>
-                            <input type="radio" name="known" data-known={x ? x[0] : 'other'} checked={x ? !!known && known[0] === x[0] : !known} onChange={() => { setKnown(x); setEnds([]); setMode(x ? '' : 'measure'); }} />
-                            <span>{x ? x[0] + ' · זוהה ' + x[1] + ' ס״מ' : 'מרחק אחר, במדידה על התוכנית'}</span>
-                          </label>
-                        ))}
-                        {!known ? <div style={sx(SMALL + ";margin-top:4px")}>{measured ? <><span>נמדדו בס״מ:</span>{' '}<b data-measured>{Math.round(measured)}</b></> : 'לוחצים על שתי נקודות בתוכנית שהמרחק ביניהן ידוע'}</div> : null}
-                        {measured ? (
-                          <form onSubmit={(e) => { e.preventDefault(); if (realCm > 0) again(rescale(found.scale, measured, realCm)); }}>
-                            <div style={sx("display:flex;gap:8px;align-items:center;margin-top:8px")}>
-                              <label htmlFor="real-cm">המידה האמיתית בס״מ</label>
-                              <input id="real-cm" inputMode="decimal" dir="ltr" value={real} onChange={(e) => setReal(e.target.value)} style={sx(FIELD)} />
-                            </div>
-                            {rooms.some((r) => r.edited || r.status !== 'pending') ? <div style={sx("font-size:12px;color:#C2255C;margin-top:6px")}>זיהוי מחדש מוחק את התיקונים והאישורים שנעשו.</div> : null}
-                            <button data-again className="hv-1" disabled={!(realCm > 0)} style={sx(MAIN + ";margin-top:8px" + (realCm > 0 ? '' : OFF))}>תיקון וזיהוי מחדש</button>
-                          </form>
-                        ) : null}
-                      </div>
-                    ) : null}
+                    <div style={sx(SMALL + ";margin-bottom:8px")}>{found.pages ? 'בתוכנית הזאת אין מספיק מידות כתובות שאפשר לקרוא, ולכן קנה המידה לא אומת. צריך ממך פרט אחד שרשום בה.' : 'לא היה אפשר לאמת לבד את יחידות המידה של הקובץ. צריך ממך מידה אחת שרשומה בתוכנית.'}</div>
+                    <button data-scale-ok className="hv-5" onClick={() => { if (said && said !== usual) { again(rescale(found.scale, paper, said), true); return; } setMode(''); setEnds([]); setFixing(false); keep(rooms, true); }} style={sx(MAIN)}>{said ? 'בתוכנית רשום 1:' + said : usual ? 'קנה המידה הוא 1:' + usual : 'המידות נכונות'}</button>
                   </>
                 )}
+                {fixing || !scaleOk ? (
+                  <div data-scale-form style={sx("margin-top:10px;padding:12px;background:#FBFAF8;font-size:12.5px")}>
+                    <div style={sx("font-weight:600;margin-bottom:6px")}>{scaleOk ? 'מה רשום בתוכנית?' : 'משהו אחר רשום בתוכנית?'}</div>
+                    {[...sizes, null].map((x) => (
+                      <label key={x ? x[0] + x[1] : 'other'} style={sx("display:flex;gap:7px;align-items:center;padding:3px 0;cursor:pointer")}>
+                        <input type="radio" name="known" data-known={x ? x[2] : 'other'} checked={x ? !!known && known[0] === x[0] && known[1] === x[1] : !known && mode === 'measure'} onChange={() => { setKnown(x); setEnds([]); setReal(''); setMode(x ? '' : 'measure'); }} />
+                        <span>{!x ? 'מרחק אחר, שמסמנים על התוכנית' : x[2] === '1:' ? x[0] : x[0] + ' · זוהה ' + x[1] + ' ס״מ'}</span>
+                      </label>
+                    ))}
+                    {!known && mode === 'measure' ? <div data-how style={sx(SMALL + ";margin-top:4px")}>{measured ? <><span>המרחק שסומן, בס״מ:</span>{' '}<b data-measured>{Math.round(measured)}</b></> : 'לוחצים עם העכבר על שתי נקודות בתוכנית, למשל על שני הקצוות של קו מידה. אפשר להתקרב עם הגלגלת.'}</div> : null}
+                    {measured ? (
+                      <form onSubmit={(e) => { e.preventDefault(); if (realCm > 0) again(rescale(found.scale, measured, realCm), true); }}>
+                        <div style={sx("display:flex;gap:8px;align-items:center;margin-top:8px")}>
+                          <label htmlFor="real-cm">{known && known[2] === '1:' ? 'קנה המידה  1:' : 'המידה שרשומה, בס״מ'}</label>
+                          <input id="real-cm" inputMode="decimal" dir="ltr" value={real} onChange={(e) => setReal(e.target.value)} style={sx(FIELD)} />
+                        </div>
+                        {rooms.some((r) => r.edited || r.status !== 'pending') ? <div style={sx("font-size:12px;color:#C2255C;margin-top:6px")}>זיהוי מחדש מוחק את התיקונים והאישורים שנעשו.</div> : null}
+                        <button data-again className="hv-1" disabled={!(realCm > 0)} style={sx(MAIN + ";margin-top:8px" + (realCm > 0 ? '' : OFF))}>תיקון וזיהוי מחדש</button>
+                      </form>
+                    ) : null}
+                  </div>
+                ) : null}
               </section>
 
               <section style={sx("padding:16px;border-bottom:1px solid #EDEBE4")}>

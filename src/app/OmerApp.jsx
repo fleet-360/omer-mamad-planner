@@ -551,7 +551,7 @@ export default class OmerApp extends React.Component {
     const row = {key, name, meta:size+' · מעלה…', status:'uploading', pct:0, id:null};
     this.setState(s => ({uploadError:'', uploads:instead ? s.uploads.flatMap(u => u.key === instead ? [u, row] : [u]) : [...s.uploads, row]}));
     api.uploads.drawing(file, pct => patch({pct, meta:size+' · מעלה… '+pct+'%'}))
-      .then(r => patch({meta:[size, '1:50', r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id, finding:Date.now()}) ||
+      .then(r => patch({meta:[size, r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id, finding:Date.now()}) ||
         (this.state.uploads.some(u => u.key === key) ? (this.findRooms(r.id, patch), instead && this.removeDrawing(instead, true)) : api.uploads.remove(r.id))) // taken off the list while it was still uploading
       .catch(e => this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key), uploadError:name+' · '+(e.message || 'ההעלאה נכשלה')})));
   }

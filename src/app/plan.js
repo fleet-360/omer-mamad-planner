@@ -133,6 +133,25 @@ export function problems(room) {
   return { stop, warn };
 }
 
+const PAPER = [20, 25, 50, 75, 100, 200];
+/** 1:N of a sheet as an architect says it, when it is one of the usual scales (a little off is the reading), else 0. */
+export const paperScale = (n) => PAPER.find((p) => Math.abs(n / p - 1) < 0.01) || 0;
+/**
+ * Is the scale of the drawing known without asking? found = what the server detected. -> by what, or '' when a person has to say
+ * 'dims'  PDF: the dimensions written on the plan agree with its lines. Few of them, at an odd scale, are not enough.
+ * 'said'  PDF without such dimensions: the scale the sheet names, and the doors come out at an ordinary width.
+ * 'doors' DWG / DXF: drawn at true size in the units the file names; a wrong unit is 2.54 or ten times off, and the doors show it.
+ */
+export function scaleKnown(found) {
+  const doors = found.rooms.filter((r) => r.found).flatMap((r) => Object.values(r.walls)).flatMap((w) => w.openings).filter((o) => o.type === 'door').map((o) => o.to - o.from);
+  const plausible = doors.length > 0 && doors.every((d) => d >= 60 && d <= 120), k = found.known;
+  if (!found.pages) return plausible ? 'doors' : '';
+  if (k && !k.dims && k.said && k.said === paperScale(k.paper * found.scale) && plausible) return 'said';
+  if (found.scale !== 1) return ''; // already corrected once
+  if (!k) return /לא זוהה/.test(found.note) ? '' : 'dims'; // detected before this was kept: only the note tells
+  return k.dims >= 40 || (k.dims && paperScale(k.paper)) ? 'dims' : '';
+}
+
 const COMMON = [0.01, 0.1, 0.254, 0.4, 0.5, 1, 2, 2.5, 2.54, 10, 100];
 /** The new scale of the drawing, when what measures `measured` cm is really `real` cm. Close to a common one: that one. */
 export function rescale(scale, measured, real) {

@@ -1,6 +1,6 @@
 // node src/app/plan.check.js
 import assert from 'node:assert/strict';
-import { fromDetected, drawn, moveWall, moveCorner, addCorner, setOpening, addOpening, openings, onWall, outline, problems, rescale, isOutside } from './plan.js';
+import { fromDetected, drawn, moveWall, moveCorner, addCorner, setOpening, addOpening, openings, onWall, outline, problems, rescale, scaleKnown, paperScale, isOutside } from './plan.js';
 import { cleanPlan } from '../../server/services/plan.js';
 
 const W = (o = {}) => ({ thick: 20, ext: [], openings: [], holes: [], behind: [], ...o });
@@ -66,6 +66,14 @@ assert.equal(drawn({ x: 0, y: 0 }, { x: 50, y: 400 }, 'm1'), null);
 assert.deepEqual(problems(drawn({ x: 400, y: 380 }, { x: 0, y: 0 }, 'm1')).stop, ['חסרה דלת']);
 // scale
 assert.deepEqual([rescale(1, 160, 80), rescale(1, 161, 80), rescale(0.5, 100, 118)], [0.5, 0.5, 0.59]);
+
+// the scale is asked for only when the drawing itself does not settle it
+const drawn1 = (door, o) => ({ scale: 1, note: '', rooms: [{ found: true, walls: { N: { openings: [{ type: 'door', from: 10, to: 10 + door }] } } }, { found: false }], ...o });
+const pdf = (door, dims, paper, said, o) => scaleKnown(drawn1(door, { pages: 1, known: { dims, paper, said }, ...o }));
+assert.deepEqual([pdf(80, 9, 50.1, null), pdf(80, 86, 100.2, 50), pdf(80, 57, 54.9, 50), pdf(80, 10, 51.6, 50)], ['dims', 'dims', 'dims', '']);
+assert.deepEqual([pdf(80, 0, 50, 50), pdf(40, 0, 50, 50), pdf(80, 0, 50, 100), pdf(80, 0, 50, null), pdf(80, 90, 50, 50, { scale: 2 }), pdf(80, 0, 50, 100, { scale: 2 })], ['said', '', '', '', '', 'said']);
+assert.deepEqual([scaleKnown(drawn1(80, { pages: null })), scaleKnown(drawn1(200, { pages: null })), scaleKnown(drawn1(80, { pages: 1 })), scaleKnown(drawn1(80, { pages: 1, note: 'קנה המידה לא זוהה' }))], ['doors', '', 'dims', '']);
+assert.deepEqual([50.2, 100.2, 54.9, 0].map(paperScale), [50, 100, 0, 0]);
 // what the server keeps
 const send = (over) => cleanPlan({ scale: 1, scaleOk: true, done: true, rooms: [{ ...room, status: 'ok' }], ...over }, 1);
 assert.equal(send().done, true);

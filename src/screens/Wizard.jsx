@@ -402,7 +402,7 @@ export default function Wizard({ v }) {
                     {" "}
                     <div style={sx("font-size:15px;font-weight:500;margin-bottom:6px")}>גרור לכאן שרטוטים אדריכליים או בחר קבצים</div>
                     {" "}
-                    <div style={sx("font-size:12.5px;color:#8C8A82")}>DWG · DXF · PDF וקטורי (לא סריקה) · אפשר כמה קבצים יחד · עד 80MB לקובץ · ב-PDF מאשרים את קנה המידה במדידה</div>
+                    <div style={sx("font-size:12.5px;color:#8C8A82")}>DWG · DXF · PDF וקטורי (לא סריקה) · אפשר כמה קבצים יחד · עד 80MB לקובץ · קנה המידה נקרא מהתוכנית</div>
                     {" "}
                   </div>
                   {v.hasUploadError ? <div style={sx("font-size:11.5px;color:#C2255C;margin-top:8px")}>{tx(v.uploadError)}</div> : null}

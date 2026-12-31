@@ -608,6 +608,13 @@ def test_plan_picture_matches_the_rooms():
     assert see(r["x"] + 150, r["y"] - 15) == (0, 0, 0) and see(r["x"] - 10, r["y"] + 260) == (255, 255, 255)
 
 
+def test_the_scale_a_sheet_names():
+    from pdf2dwg import written_scale
+    said = lambda *w: written_scale([(0, 0, 1, 1, x) for x in w])  # noqa: E731
+    assert [said("1:50"), said("05:1"), said("1", ":", "100"), said("001:1", "1:100")] == [50, 50, 100, 100]
+    assert [said("1:50", "1:25"), said("1:1250"), said("21:50"), said()] == [None] * 4
+
+
 def test_plan_texts_stand_where_the_page_shows_them():
     """A Hebrew text starts at its left letter and reads in display order, however the PDF stored it."""
     from pathlib import Path
