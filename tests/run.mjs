@@ -19,6 +19,6 @@ await Promise.all([
   go('scale and engine', py, ['-m', 'pytest', '-q', 'tests/python', ...engine]),
   go('security', process.execPath, ['tests/security.mjs']),
 ]);
-if (!quick) await go('browser', process.execPath, ['tests/walk.mjs'], full ? { FRESH: '1', ...(fs.existsSync('tests/plans') ? { TEST_PLANS: 'tests/plans' } : {}) } : {});
+if (!quick) await go('browser', process.execPath, ['tests/walk.mjs'], full ? { FRESH: String(t0), ...(fs.existsSync('tests/plans') ? { TEST_PLANS: 'tests/plans' } : {}) } : {});
 console.log(failed.length ? `\nFAILED: ${failed.join(', ')} · ${Math.round((Date.now() - t0) / 1000)}s` : `\nEverything passed · ${Math.round((Date.now() - t0) / 1000)}s`);
 process.exit(failed.length ? 1 : 0);

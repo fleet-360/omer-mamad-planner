@@ -1,5 +1,5 @@
 // The server for the browser tests: the real one, except that what Python answers about a drawing is kept and used again.
-// Finding the rooms takes about a minute a drawing. The answer is thrown away when the drawing, the question or any Python file changes; FRESH=1 always asks again.
+// Finding the rooms takes about a minute a drawing. The answer is thrown away when the drawing, the question or any Python file changes; FRESH=<time in ms> asks again for answers older than that: once a drawing, however many parts need it.
 import child from 'node:child_process';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
@@ -20,7 +20,7 @@ child.spawn = (cmd, args, opt) => {
   p.stdin = new Writable({ write(b, _e, next) { asked.push(b); next(); }, final(next) {
     next();
     const q = JSON.parse(Buffer.concat(asked)), kept = path.join(KEEP, sha(code, fs.readFileSync(path.join(opt.env.UPLOAD_DIR, q.path)), JSON.stringify({ ...q, path: path.extname(q.path) })));
-    if (!process.env.FRESH && fs.existsSync(kept)) { setTimeout(() => answer(fs.readFileSync(kept), ''), +process.env.SLOW || 0); return; } // SLOW: ms to wait, to see what happens meanwhile
+    if (fs.existsSync(kept) && fs.statSync(kept).mtimeMs > +(process.env.FRESH || 0)) { setTimeout(() => answer(fs.readFileSync(kept), ''), +process.env.SLOW || 0); return; } // SLOW: ms to wait, to see what happens meanwhile
     const py = real(cmd, args, opt), out = [], err = [];
     py.stdout.on('data', (b) => out.push(b)); py.stderr.on('data', (b) => err.push(b)); py.on('error', (e) => p.emit('error', e));
     py.on('close', (status) => { const all = Buffer.concat(out); if (!status && all.length && !all.subarray(0, 9).toString().includes('"error"')) fs.writeFileSync(kept, all); answer(all, Buffer.concat(err)); });

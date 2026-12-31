@@ -27,7 +27,7 @@ const upTo = async (what, get) => { for (let i = 0; i < 300; i++) { const v = aw
 export async function site(name, { from, env = {} } = {}) {
   const dir = path.join(run, name), port = await freePort(), url = `http://localhost:${port}`;
   if (from) fs.cpSync(from.dir, dir, { recursive: true }); else fs.mkdirSync(dir);
-  const k = start(process.execPath, ['tests/site.mjs'], { API_PORT: port, DATA_DIR: path.join(dir, 'data'), UPLOAD_DIR: path.join(dir, 'up'), DATABASE_URL: '', POSTGRES_URL: '', BLOB_READ_WRITE_TOKEN: '', EMAIL_PROVIDER: 'console', LOGIN_SCREEN: 'false', CLOCK, APP_URL: url, ...env }, name + '.log');
+  const k = start(process.execPath, ['tests/site.mjs'], { API_PORT: port, DATA_DIR: path.join(dir, 'data'), UPLOAD_DIR: path.join(dir, 'up'), DATABASE_URL: '', POSTGRES_URL: '', BLOB_READ_WRITE_TOKEN: '', EMAIL_PROVIDER: 'console', LOGIN_SCREEN: 'false', NOTIFY_EMAIL: '', ODA_CONVERTER: '', CLOCK, APP_URL: url, ...env }, name + '.log');
   await upTo('the site', async () => (await fetch(url + '/api/health')).ok);
   return { url, dir, stop: () => stop(k) };
 }

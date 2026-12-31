@@ -82,7 +82,7 @@ const PARTS = {
     await start(u); await fill(u); await send(u, plan); await sleep(1500); await u.look('while rooms are looked for');
     await u.step((await stepsOf(u)).length - 1); await u.press(u.button('שלח')); await sleep(600);
     u.check('sending early says what is waited for', await u.js(`return ${has('[data-wait-rooms]')}||location.hash==='#/rooms'`)); await u.look('waiting for rooms');
-    await u.until(`location.hash==='#/rooms'&&${count('[data-row]')}>0`, 'the move to the rooms', 30000); u.check('when they are found the rooms open', true);
+    await u.until(`location.hash==='#/rooms'&&${count('[data-row]')}>0`, 'the move to the rooms', 240000); u.check('when they are found the rooms open', true);
   } },
   names: { at: 'approved', sample: true, async go(u) { // names are text wherever they are shown, and long ones break nothing
     const evil = '<img src=x onerror="window.__ran=1">', long = 'מגדל המגורים החדש ברחוב הארוך ביותר בעיר, בניין שלישי מתוך שבעה';
