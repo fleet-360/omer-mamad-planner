@@ -133,6 +133,7 @@ export default function Rooms({ v }) {
   const zoomAt = (p, f) => { const w = Math.min(found.image.w * 6, Math.max(100, box.w * f)), k = w / box.w; setView({ w, x: p.x - (p.x - box.x) * k, y: p.y - (p.y - box.y) * k }); };
   const middle = () => ({ x: box.x + box.w / 2, y: box.y + (box.w * HH) / W / 2 });
   const focus = (r) => { setSel(r.id); setSpot(null); setView(fit({ x: r.x, y: r.y, w: r.w, h: r.d }, 180)); };
+  const small = (r) => fit({ x: r.x, y: r.y, w: r.w, h: r.d }, 180).w < box.w * 0.7; // seen from far: coming closer helps
 
   function down(e, what) {
     if (e.button !== 0) return;
@@ -172,7 +173,10 @@ export default function Rooms({ v }) {
       const room = drawn(d.from, at(e), 'm' + nr);
       if (!room) { setError('החדר קטן מדי. גוררים מפינה פנימית אחת לפינה שמולה.'); return; }
       setMode(''); keep([...rooms, room]); setSel(room.id); setSizing(room.id);
-    } else if ((d.kind === 'pan' || d.kind === 'pick') && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) setSel(d.kind === 'pick' ? d.id : null);
+    } else if ((d.kind === 'pan' || d.kind === 'pick') && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) {
+      const r = d.kind === 'pick' && rooms.find((x) => x.id === d.id);
+      if (!r) setSel(null); else if (r.id !== sel || small(r)) focus(r); // chosen already and seen well: the view stays
+    }
   }
 
   if (!id) {
@@ -394,7 +398,7 @@ export default function Rooms({ v }) {
                   {room.status === 'no' ? null : (
                     <>
                       <div data-size style={sx("margin:12px 0" + (resizing ? ";padding:10px 12px;border:1px solid #4C6EF5" : ''))}>
-                        <button data-resize aria-pressed={resizing} className={resizing ? 'hv-1' : 'hv-5'} onClick={() => { setMode(''); setEnds([]); setSpot(null); setSizing(resizing ? null : room.id); }} style={sx(resizing ? MAIN : BTN)}>{resizing ? 'סיום שינוי הגודל' : 'שינוי גודל הממ״ד'}</button>
+                        <button data-resize aria-pressed={resizing} className={resizing ? 'hv-1' : 'hv-5'} onClick={() => { setMode(''); setEnds([]); setSpot(null); setSizing(resizing ? null : room.id); if (!resizing && small(room)) focus(room); }} style={sx(resizing ? MAIN : BTN)}>{resizing ? 'סיום שינוי הגודל' : 'שינוי גודל הממ״ד'}</button>
                         {resizing ? (
                           <>
                             <div style={sx("font-size:12.5px;line-height:1.5;margin-top:8px")}>גוררים קיר או פינה בשרטוט, או כותבים מידה בס״מ:</div>
