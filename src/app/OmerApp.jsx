@@ -83,7 +83,7 @@ export default class OmerApp extends React.Component {
     f:{}, touched:{}, wizTried:'', wizFix:false, ecN:1,
     q:Q0,
     approvedFile:false, projectId:'', sent:[], back:'', waitRooms:'', savedAt:'', // projectId = the form on hand is of a project already sent (sent = all of those); back = the screen its details were opened from; waitRooms = sent while the rooms are still looked for: 'wait', then 'none' if there are none
-    wizMode:'full', wizStep:1,
+    wizMode:'full', wizStep:1, wizSeen:[], // wizSeen = the steps already gone past: what they lack stays marked wherever the architect goes back to
     placed:[], blocked:{}, ceil:{}, has:{}, pipe:{}, reviewAt:null, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null, sel:null, selMsg:'', moveHelp:!stored('omer-move-help'),
     acks:JSON.parse(stored('omer-acks') || '{}'), fixMsg:{},
     fixes:(() => { try { return JSON.parse(localStorage.getItem('omer-fixes') || '[]'); } catch(e) { return []; } })(), // warnings the architect checked and approved, by row; why a fix found no place
@@ -175,7 +175,7 @@ export default class OmerApp extends React.Component {
     this._drawings = drawings.map(x => x.id).join();
     const uploads = drawings.map(x => ({key:this.upKey(), name:x.name || (this.state.plans.find(q => q.id === x.id) || {}).name || 'שרטוט', meta:'', status:'ok', pct:100, id:x.id}));
     this.setState(s => ({...now, f:{...Object.fromEntries(Object.entries(s.f).filter(([k]) => !(k in formOnly({[k]:1})))), ...now.f}, uploads, uploadError:'', projectId:id,
-      wizStep:id ? 1 : d && d.wizStep || 1, wizFix:!!id, touched:{}, wizTried:'', sendError:'', back:'', waitRooms:'', savedAt:d && d.savedAt || ''}));
+      wizStep:id ? 1 : d && d.wizStep || 1, wizSeen:d && d.wizSeen || [], wizFix:!!id, touched:{}, wizTried:'', sendError:'', back:'', waitRooms:'', savedAt:d && d.savedAt || ''}));
     store('omer-project', id || null);
     uploads.forEach(u => this.restoreUpload(u));
   }
@@ -214,7 +214,7 @@ export default class OmerApp extends React.Component {
     const S = this.state, d = new Date(), form = {f:formOnly(S.f), q:S.q, ecN:S.ecN, wizMode:S.wizMode, approvedFile:S.approvedFile};
     const same = !!S.projectId && formText(form) === this._base; // looked at, or corrected and put back
     const savedAt = same ? '' : String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-    keep(draftKey(S.projectId), same ? null : {...form, wizStep:S.wizStep, drawings:S.uploads.filter(u => u.id).map(({id, name}) => ({id, name})), savedAt});
+    keep(draftKey(S.projectId), same ? null : {...form, wizStep:S.wizStep, wizSeen:S.wizSeen, drawings:S.uploads.filter(u => u.id).map(({id, name}) => ({id, name})), savedAt});
     this.setState({savedAt});
     S.uploads.forEach(u => this.keepProject(u.id));
   }
@@ -262,7 +262,9 @@ export default class OmerApp extends React.Component {
   setF(k,v){ this.setState(s => ({f:{...s.f, [k]:v}}), () => k in formOnly({[k]:1}) && this.saveDraft()); }
   touch(k){ this.setState(s => ({touched:{...s.touched, [k]:true}})); }
   pickQ(k,v){ this.setState(s => ({q:{...s.q, [k]:v, ...(k === 'hvac' ? {hvacSet:true} : {})}}), () => this.saveDraft()); }
-  setStep(n){ this.setState({wizStep:n, sendError:'', waitRooms:''}, () => this.saveDraft()); }
+  setStep(n){ this.setState(s => ({wizStep:n, wizSeen:this.seenAt(s, n), sendError:'', waitRooms:''}), () => this.saveDraft()); }
+  /** The steps gone past once step n opens: by name, because the answers add steps and take them away. */
+  seenAt(s, n){ return [...new Set([...s.wizSeen, ...(this._secs || []).slice(0, Math.max(s.wizStep, n - 1))])]; }
   removeContact(i){
     this.setState(s => {
       const f = {...s.f}, T = ['Name','Phone','Email'];
@@ -543,11 +545,15 @@ export default class OmerApp extends React.Component {
   }
   /** The rooms are looked for after the upload; the drawing stays uploaded also when none is found. */
   findRooms(id, patch){
+    patch({finding:Date.now(), problem:'', retry:null});
     api.uploads.detect(id).then(r => {
       const rooms = r.rooms.filter(x => x.found), check = rooms.filter(x => x.check.length).length, scale = r.rooms.some(x => x.try_scale);
       const text = rooms.length === 1 ? 'זוהה ממ״ד אחד' : rooms.length ? 'זוהו '+rooms.length+' ממ״דים' : scale ? 'לא זוהה ממ״ד · קנה המידה כנראה שגוי' : 'לא זוהה ממ״ד';
       patch({finding:0, detected:r, found:text+(check ? ' · לבדיקה: '+check : '')});
-    }).catch(e => patch({finding:0, problem:e.message || 'הזיהוי לא הצליח'}));
+    }).catch(e => { // cut off on the way: the drawing itself is up, so looking again is enough
+      const cut = !e.status || e.status >= 500;
+      patch({finding:0, problem:cut ? 'הזיהוי נקטע לפני שהסתיים. השרטוט נשמר, ואין צורך להעלות אותו שוב' : e.message, retry:cut || e.status === 429 ? () => this.findRooms(id, patch) : null});
+    });
   }
   openRooms(id){
     store('omer-rooms', id);
@@ -1367,6 +1373,7 @@ export default class OmerApp extends React.Component {
       : b.isGroup ? blockFields(b.blocks).map(x => x.key.endsWith('spr') && list.filter(g => g.isGroup).length > 1 ? {...x, label:x.label + ' ב' + b.title} : x) : []); // which floor type lacks it
     const buildSecs = flow.buildSteps(S.q);
     const SECS = S.wizMode === 'quick' ? ['intro','char', ...buildSecs, 'upload','summary'] : ['intro','proj','exec','sup','pros','char', ...buildSecs, 'hvac','upload','summary'];
+    this._secs = SECS;
     const SEC_NAMES = {intro:'כניסה למערכת', proj:'פרטי פרויקט', exec:'קבלן ביצוע', sup:'חברת פיקוח', pros:'יועצים', char:'אפיון פרויקט', hvac:'מיזוג', upload:'העלאת השרטוט', summary:'סיכום ושליחה'};
     const secName = k => SEC_NAMES[k] || flow.stepTitle(k);
     const wStep = Math.min(S.wizStep, SECS.length), cur = SECS[wStep-1];
@@ -1382,9 +1389,11 @@ export default class OmerApp extends React.Component {
     // what each step still lacks, or has wrong: the step list and the summary say so, and nothing is sent until it is done
     const gaps = Object.fromEntries(SECS.map(k => [k, stepFields(k).filter(x => x.err)])), gapStep = SECS.find(k => gaps[k].length);
     const gapWord = k => !gaps[k].length ? '' : gaps[k].some(x => !x.value) ? 'חסר' : 'לתיקון';
+    // a step where nothing has to be filled is done only when something was: an empty one keeps its number
+    const filled = k => k === 'upload' ? S.uploads.length > 0 && !S.uploads.some(u => u.problem) : !['proj','exec','sup','pros'].includes(k) || !stepFields(k).length || stepFields(k).some(x => x.value);
     // straight to a step's first missing field; from the summary, "continue" then leads to the next gap or back to the summary
     const goGap = k => {
-      this.setState(s => ({wizStep:SECS.indexOf(k) + 1, wizTried:k, touched:{...s.touched, ...Object.fromEntries(gaps[k].map(x => [x.key, true]))}}), () => {
+      this.setState(s => ({wizStep:SECS.indexOf(k) + 1, wizSeen:this.seenAt(s, SECS.indexOf(k) + 1), wizTried:k, touched:{...s.touched, ...Object.fromEntries(gaps[k].map(x => [x.key, true]))}}), () => {
         this.saveDraft();
         const e = document.getElementById('f-' + gaps[k][0].key);
         if(e){ e.focus({preventScroll:true}); e.scrollIntoView({block:'center', behavior:'smooth'}); }
@@ -1996,10 +2005,11 @@ export default class OmerApp extends React.Component {
 
       // wizard
       wizSteps:SECS.map((k, idx) => {
-        const n = idx + 1, passed = S.wizStep > n || S.wizFix && k !== 'summary', gap = passed ? gapWord(k) : '';
-        return {num:gap ? '!' : passed || (S.projectId && n === SECS.length) ? '✓' : String(n), label:secName(k), gap,
+        const n = idx + 1, here = wStep === n, passed = k !== 'summary' && (S.wizStep > n || S.wizFix || S.wizSeen.includes(k)), gap = passed ? gapWord(k) : '', done = passed && !gap && filled(k);
+        return {num:here ? String(n) : gap ? '!' : done || (S.projectId && n === SECS.length) ? '✓' : String(n), label:secName(k), gap,
           style:'display:flex;align-items:center;gap:10px;padding:10px;border:0;background:'+(wStep === n ? '#F7F8FF' : 'transparent')+';cursor:pointer;font-size:12.5px;font-family:inherit;text-align:right;color:'+(wStep === n ? '#26398F' : '#4A4943'),
-          numStyle:dot(gap ? '#C2255C' : passed && wStep !== n ? '#2F6F4E' : wStep === n ? acc : '#DEDCD5', 22, 10),
+          // only what is missing stands out; a step that is done steps back
+          numStyle:here ? dot(acc, 22, 10) : gap ? dot('#C2255C', 22, 10) : done || (S.projectId && n === SECS.length) ? dot('#E8F1EC', 22, 10)+';color:#2F6F4E' : dot('#fff', 22, 10)+';color:#6B6A63;border:1px solid #DEDCD5',
           go:() => this.setStep(n)};
       }),
       setFull:() => this.setState({wizMode:'full', wizStep:1, wizFix:false}, () => this.saveDraft()),

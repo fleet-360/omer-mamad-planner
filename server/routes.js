@@ -337,6 +337,7 @@ const ownUpload = async (req) => {
   return row && row.userId === req.user.sub ? row : null; // a drawing without an owner (from before the sign-in was required) is nobody's
 };
 const DETECT_MS = 300_000;
+const BORN = process.env.VERCEL ? 0 : Date.now(); // one server: what an earlier run of it was looking for ended with that run
 router.post('/uploads/:id/detect', requireUser, wrap(async (req, res) => {
   const row = await ownUpload(req);
   if (!row) return bad(res, 'not found', 404);
@@ -345,7 +346,7 @@ router.post('/uploads/:id/detect', requireUser, wrap(async (req, res) => {
   // a PDF: the page the architect chose (from 0); otherwise the one already found
   const page = Number.isInteger(req.body?.page) && req.body.page >= 0 && req.body.page < 1000 ? req.body.page : row.detected?.page ?? undefined;
   if (row.detected?.scale === scale && (page === undefined || row.detected.page === page)) return res.json({ status: 'done', ...row.detected });
-  if (Date.now() - (row.detectingSince || 0) < DETECT_MS) return res.status(202).json({ status: 'running' });
+  if (row.detectingSince > BORN && Date.now() - row.detectingSince < DETECT_MS) return res.status(202).json({ status: 'running' });
   if (await tooMany(res, perHour(req, 'detect', 60))) return undefined;
   await db.update('uploads', row.id, { detectingSince: Date.now() });
   try {

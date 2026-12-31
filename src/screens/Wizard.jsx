@@ -101,7 +101,7 @@ function Replace({ u }) {
 export default function Wizard({ v }) {
   return (
     <>
-      <div style={sx("flex:1;display:grid;grid-template-columns:264px minmax(0,1fr);min-height:calc(100vh - 52px)")}>
+      <div data-wizard style={sx("flex:1;display:grid;grid-template-columns:264px minmax(0,1fr);min-height:calc(100vh - 52px)")}>
         <div style={sx("background:#fff;border-left:1px solid #DEDCD5;padding:26px 20px")}>
           {" "}
           <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:16px")}>{v.wizSent ? 'פרטי הפרויקט' : 'פתיחת פרויקט'}</div>
@@ -116,7 +116,7 @@ export default function Wizard({ v }) {
           <div style={sx("display:flex;flex-direction:column;gap:2px")}>
             {(v.wizSteps || []).map((w, i0) => (
               <Fragment key={i0}>
-                <button onClick={w.go} style={sx(w.style)}>
+                <button data-step onClick={w.go} style={sx(w.style)}>
                   {" "}
                   <span style={sx(w.numStyle)}>{tx(w.num)}</span>
                   {" "}
@@ -419,6 +419,7 @@ export default function Wizard({ v }) {
                         {u.problem ? <div role="alert" data-upload-problem style={sx("font-size:12.5px;line-height:1.5;color:#C2255C;margin-top:4px")}>{tx(u.problem)}</div> : null}
                       </div>
                       {u.finding ? <Finding since={u.finding} hint={v.waitRooms ? '' : 'אפשר להמשיך לשלב הבא בינתיים'} /> : <div role="status" style={sx(u.statusStyle)}>{tx(u.statusText)}</div>}
+                      {u.retry ? <button data-detect-retry className="hv-1" onClick={u.retry} style={sx("height:32px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>נסה שוב</button> : null}
                       {u.openCanvas ? <button className="hv-1" onClick={u.openCanvas} style={sx("height:32px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>הצבת הרכיבים</button> : null}
                       {u.openRooms ? <button className="hv-1" onClick={u.openRooms} style={sx("height:32px;padding:0 14px;" + (u.openCanvas ? "background:#fff;border:1px solid #DEDCD5" : "background:#4C6EF5;color:#fff;border:0") + ";cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>בדיקת הממ״דים</button> : null}
                       {u.replace ? <Replace u={u} /> : null}

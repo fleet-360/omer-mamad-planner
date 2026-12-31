@@ -6,6 +6,8 @@ a:hover{color:#3552C9;text-decoration:underline}
 input,select,textarea,button{font-family:inherit;font-size:inherit;color:inherit}
 input:focus,select:focus{outline:2px solid #4C6EF5;outline-offset:-1px}
 ::placeholder{color:#A8A69C}
+/* the questionnaire: short and long steps alike, so the step list does not move when the scrollbar comes and goes */
+html:has([data-wizard]){scrollbar-gutter:stable;background:#13262B} /* the side bar's colour goes on to the edge */
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* the drawing screen: what is marked on the plan comes in after the plan itself */
