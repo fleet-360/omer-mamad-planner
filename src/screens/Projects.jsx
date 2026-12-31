@@ -36,7 +36,7 @@ const Empty = ({ v }) => (
 );
 
 export default function Projects({ v }) {
-  const empty = !v.draft && !v.myPlans.length;
+  const empty = !v.draft && !v.myPlans.length && !v.waiting.length;
   return (
     <div style={sx("flex:1;padding:32px 28px 60px;display:flex;justify-content:center")}>
       <div style={sx("width:100%;max-width:1120px")}>
@@ -73,6 +73,16 @@ export default function Projects({ v }) {
                       <td style={sx(TD)} />
                     </tr>
                   ) : null}
+                  {v.waiting.map(p => (
+                    <tr key={p.id} data-waiting className="hv-4" onClick={p.open} style={sx("cursor:pointer")}>
+                      <td style={sx(TD)}><button style={sx(NAME)}>עוד לא אושר שרטוט</button></td>
+                      <td style={sx(TD)}>{p.name || '—'}</td>
+                      <td style={sx(TD)}>{p.addr || '—'}</td>
+                      <td style={sx(TD + ";text-align:end")}>—</td>
+                      <td style={sx(TD)}>השאלון נשלח</td>
+                      <td style={sx(TD)} />
+                    </tr>
+                  ))}
                   {v.myPlans.map(p => {
                     const color = v.statuses.find(s => s.k === p.statusKey).color;
                     return (

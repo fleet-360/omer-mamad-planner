@@ -89,9 +89,9 @@ export function Sidebar({ v }) {
 }
 
 export function Header({ v }) {
-  const s = v.screen;
-  const crumbs = s === 'wizard' ? ['פרויקטים', 'פרויקט חדש']
-    : s === 'rooms' ? ['פרויקטים', 'פרויקט חדש', 'אישור ממ״דים']
+  const s = v.screen, form = v.wizSent ? v.wizProject || 'פרטי הפרויקט' : 'פרויקט חדש';
+  const crumbs = s === 'wizard' ? ['פרויקטים', form]
+    : s === 'rooms' ? ['פרויקטים', form, 'אישור ממ״דים']
     : v.flow ? ['פרויקטים', v.project.name].filter(Boolean)
     : IN_PROJECT.includes(s) ? ['פרויקטים', v.project.name, LABEL[s]]
     : [LABEL[s] || ''];

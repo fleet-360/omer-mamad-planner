@@ -97,6 +97,8 @@ export const api = {
   },
   projects: {
     submit: (body) => request('/projects', { method: 'POST', body }),
+    list: () => request('/projects'),
+    update: (id, body) => request('/projects/' + id, { method: 'PUT', body }),
   },
   uploads: {
     drawing: uploadDrawing,

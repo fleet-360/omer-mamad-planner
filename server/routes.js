@@ -431,18 +431,32 @@ router.get('/uploads/:id/plan.png', requireUser, wrap(async (req, res) => {
 }));
 
 // ------------------------------------------------------------------ projects (wizard)
-router.post('/projects', requireUser, wrap(async (req, res) => {
-  const b = req.body || {};
+/** The parts of a project the browser may set, those given only. */
+const projectOf = (b) => ({
+  ...('mode' in b ? { mode: b.mode } : {}), ...('contacts' in b ? { contacts: b.contacts } : {}), ...('approvedFile' in b ? { approvedFile: !!b.approvedFile } : {}),
   // the sign-up form lives in the same form state on the client: a password or a card number is never kept with a project
-  const f = Object.fromEntries(Object.entries(b.fields || {}).filter(([k]) => !/^(su[A-Z]|card)/.test(k)));
-  const project = await db.insert('projects', {
-    userId: req.user.sub, mode: b.mode, fields: f, answers: b.answers || {}, contacts: b.contacts,
-    approvedFile: !!b.approvedFile, drawingId: b.drawingId || null, drawingIds: Array.isArray(b.drawingIds) ? b.drawingIds.slice(0, 50) : [], drawingName: b.drawingName || null, status: 'submitted',
-  });
+  ...(b.fields ? { fields: Object.fromEntries(Object.entries(b.fields).filter(([k]) => !/^(su[A-Z]|card)/.test(k))) } : {}), ...(b.answers ? { answers: b.answers } : {}),
+  ...(Array.isArray(b.drawingIds) ? { drawingIds: b.drawingIds.slice(0, 50), drawingId: b.drawingIds[0] || null, drawingName: b.drawingName || null } : {}),
+});
+router.post('/projects', requireUser, wrap(async (req, res) => {
+  const b = req.body || {}, given = projectOf({ fields: {}, answers: {}, drawingIds: [], ...b }), f = given.fields;
+  const project = await db.insert('projects', { userId: req.user.sub, ...given, status: 'submitted' });
   const mail = { projectName: f.projName, address: f.projAddr, drawingName: b.drawingName, projectId: project.id };
   await sendEmail('projectSubmitted', req.user.email, mail);
   await notifyOffice('officeNewProject', mail);
   res.json({ id: project.id, status: project.status });
+}));
+/** The customer's own projects, the newest first: their details open again for correction. */
+router.get('/projects', requireUser, wrap(async (req, res) => {
+  const mine = (await db.list('projects', { userId: req.user.sub })).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 50);
+  res.json({ projects: mine.map((p) => ({ id: p.id, mode: p.mode, fields: p.fields || {}, answers: p.answers || {}, contacts: p.contacts, approvedFile: p.approvedFile, drawingIds: p.drawingIds || [] })) });
+}));
+/** Details corrected, or drawings added and replaced, after it was sent: only what is given changes, and no mail goes out. */
+router.put('/projects/:id', requireUser, wrap(async (req, res) => {
+  const row = await db.find('projects', { id: String(req.params.id) });
+  if (!row || row.userId !== req.user.sub) return bad(res, 'not found', 404);
+  await db.update('projects', row.id, projectOf(req.body || {}));
+  res.json({ id: row.id });
 }));
 
 // ------------------------------------------------------------------ review notes

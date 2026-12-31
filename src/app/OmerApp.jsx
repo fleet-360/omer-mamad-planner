@@ -55,6 +55,21 @@ const OPEN = ['login','signup']; // the only screens without signing in
 /** The questionnaire alone: the sign-up form shares the form state, and a password or a card number is never kept or sent with it. */
 const formOnly = f => Object.fromEntries(Object.entries(f).filter(([k]) => !/^(su[A-Z]|card)/.test(k)));
 
+/** What the customer wrote, to tell whether anything changed. */
+const formText = ({f, q, ecN, approvedFile}) => JSON.stringify([Object.entries(formOnly(f)).filter(([, v]) => v).sort(), Object.entries({...q, ptype:flow.ptype(q), builds:flow.builds(q)}).sort(), ecN || 1, !!approvedFile]);
+const foundText = (detected, n) => {
+  const hits = detected.rooms.filter(r => r.found).length;
+  return n === 1 ? 'אושר ממ״ד אחד' : n ? 'אושרו '+n+' ממ״דים' : hits === 0 ? 'לא זוהה ממ״ד' : hits === 1 ? 'זוהה ממ״ד אחד' : 'זוהו '+hits+' ממ״דים';
+};
+/** The answers a new questionnaire starts with. */
+const Q0 = {exec:'יש', sup:'אין', ptype:'חדש', builds:['מגורים'], approved:'לא', hvac:'מיני מרכזי + עילי בממ״ד', unit:'קירית', lowIn:'לא', lowOut:'לא'};
+const kept = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch(e) { return null; } };
+const keep = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch(e) { /* private mode */ } };
+/** A questionnaire not sent yet, or the corrections not saved yet of a project that was sent. */
+const draftKey = id => id ? 'omer-edit-'+id : 'omer-draft-v1';
+/** Who the customer is: the part of the form that is the same in every project, kept for the next one. */
+const contactOf = f => Object.fromEntries(Object.entries(f).filter(([k, v]) => v && /^(u|arch)[A-Z]/.test(k)));
+
 /** The source of the ממ״ק / ממ״מ rows on the standards page: a regulation for each, one guide. */
 const SHARED = 'תקנות ההתגוננות האזרחית: ממ״ק 187, ממ״מ 253א–ב, 254 · אוגדן פיקוד העורף 9/2024 · סעיף 6.1.2 וטבלה 4';
 export default class OmerApp extends React.Component {
@@ -64,8 +79,8 @@ export default class OmerApp extends React.Component {
     screen:'login', vBrand:'a', vDraw:'a', vAuto:'a',
     suStep:1, suBuild:['מגורים'], suPType:'חדש', suField:'אדריכל', classOpen:false, pay:'card', plan:2, paid:false,
     f:{}, touched:{}, wizTried:'', wizFix:false, ecN:1,
-    q:{exec:'יש', sup:'אין', ptype:'חדש', builds:['מגורים'], approved:'לא', hvac:'מיני מרכזי + עילי בממ״ד', unit:'קירית', lowIn:'לא', lowOut:'לא'},
-    approvedFile:false, submitted:false, savedAt:'',
+    q:Q0,
+    approvedFile:false, projectId:'', sent:[], back:'', savedAt:'', // projectId = the form on hand is of a project already sent (sent = all of those); back = the screen its details were opened from
     wizMode:'full', wizStep:1,
     placed:[], blocked:{}, ceil:{}, has:{}, pipe:{}, reviewAt:null, nextId:1, zoom:1, pan:{x:0,y:0}, hover:null, hoverPos:null, tip:null, sel:null, selMsg:'', moveHelp:!stored('omer-move-help'),
     acks:JSON.parse(stored('omer-acks') || '{}'), fixMsg:{},
@@ -140,20 +155,66 @@ export default class OmerApp extends React.Component {
     if(stored('omer-plan')) this.openPlan(stored('omer-plan'));
     if(reviewKey) api.notes.list(reviewKey).then(r => this.setState({notes:Object.fromEntries(r.notes.map(n => [n.id, n.text || '']))})).catch(e => this.setState({notesError:e.message}));
     api.billing.invoices().then(r => r && this.setState({billing:r, invoices:r.invoices})).catch(() => {});
-    try {
-      const d = JSON.parse(localStorage.getItem('omer-draft-v1') || 'null');
-      if(d) this.setState(s => ({f:{...s.f, ...d.f}, q:{...s.q, ...d.q}, ecN:d.ecN || 1, wizStep:d.wizStep || 1, wizMode:d.wizMode || 'full', approvedFile:!!d.approvedFile, savedAt:d.savedAt || ''}));
-    } catch(e) {}
+    const open = stored('omer-project'); // reloaded while the details of a project were on hand
+    this.putForm(kept(draftKey('')));
+    api.projects.list().then(r => this.setState({sent:r.projects}, () => {
+      const p = this.state.screen === 'wizard' && r.projects.find(x => x.id === open);
+      if(p) this.putForm(p); else this.formFor(this.state.screen);
+    })).catch(() => {});
+  }
+  /** Another questionnaire on hand: a project that was sent (with the corrections not saved yet), a draft, or null = a new one. */
+  putForm(p){
+    if(this._sd) this.writeDraft(); // of the one that is left
+    const id = p && p.id || '', d = id ? kept(draftKey(id)) : p, sent = id ? {f:p.fields, q:p.answers, ecN:p.contacts, wizMode:p.mode, approvedFile:p.approvedFile} : {};
+    const form = x => ({f:x.f || {}, q:{...Q0, ...x.q}, ecN:x.ecN || 1, wizMode:x.wizMode || 'full', approvedFile:!!x.approvedFile});
+    this._base = id ? formText(form(sent)) : '';
+    const now = form(d || (id ? sent : {f:kept('omer-contact')}));
+    const drawings = id ? p.drawingIds.map(x => ({id:x})) : d && d.drawings || [];
+    this._drawings = drawings.map(x => x.id).join();
+    const uploads = drawings.map(x => ({key:this.upKey(), name:x.name || (this.state.plans.find(q => q.id === x.id) || {}).name || 'שרטוט', meta:'', status:'ok', pct:100, id:x.id}));
+    this.setState(s => ({...now, f:{...Object.fromEntries(Object.entries(s.f).filter(([k]) => !(k in formOnly({[k]:1})))), ...now.f}, uploads, uploadError:'', projectId:id,
+      wizStep:id ? 1 : d && d.wizStep || 1, wizFix:!!id, touched:{}, wizTried:'', sendError:'', back:'', savedAt:d && d.savedAt || ''}));
+    store('omer-project', id || null);
+    uploads.forEach(u => this.restoreUpload(u));
+  }
+  /** What the server knows of a drawing whose file was uploaded in an earlier visit. */
+  restoreUpload({id, key}){
+    const patch = p => this.setState(s => ({uploads:s.uploads.map(u => u.key === key ? {...u, ...p} : u)}));
+    api.uploads.get(id).then(r => {
+      const n = r.plan && r.plan.done ? r.plan.rooms.filter(x => x.status === 'ok').length : 0;
+      patch({name:r.name, meta:r.name.split('.').pop().toUpperCase(), planned:n > 0, ...(r.detected ? {detected:r.detected, found:foundText(r.detected, n)} : {finding:Date.now()})});
+      if(!r.detected) this.findRooms(id, patch);
+    }).catch(e => { if(e.status === 404) this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key)})); }); // deleted meanwhile
+  }
+  /** The questionnaire that goes with the drawing on this screen: its answers are what the drawing is checked by. */
+  formFor(screen, id = screen === 'rooms' ? this.state.roomsId : ['canvas', 'export'].includes(screen) ? this.state.scene.id : null){
+    if(!id || this.state.uploads.some(u => u.id === id)) return;
+    const p = this.state.sent.find(x => x.drawingIds.includes(id)), d = kept(draftKey(''));
+    if(p) this.putForm(p); else if(d && (d.drawings || []).some(x => x.id === id)) this.putForm(d);
+  }
+  /** The details of the project on the screen, to correct them or to replace the drawing. */
+  openDetails(){
+    const {screen, scene, roomsId, plans, projectId, uploads} = this.state, id = screen === 'rooms' ? roomsId : scene.id;
+    if(!this.formIsOf(id)) { // from a visit that kept no list of drawings: it joins the draft, unless that is of another drawing
+      const d = projectId ? kept(draftKey('')) || {} : {f:formOnly(this.state.f), q:this.state.q, ecN:this.state.ecN, wizMode:this.state.wizMode, drawings:uploads.filter(u => u.id)};
+      if((d.drawings || []).length) { this.toast('הפרטים של השרטוט הזה לא נשמרו. השאלון שבטיוטה שייך לשרטוט אחר'); return; }
+      this.putForm({f:kept('omer-contact'), ...d, wizStep:1, drawings:[{id, name:(plans.find(p => p.id === id) || {}).name}]});
+      this.saveDraft();
+    }
+    this.setState(s => ({back:screen, sendError:'', ...(s.projectId ? {wizStep:1, wizFix:true} : {})}), () => this.go('wizard'));
   }
   saveDraft(){
     clearTimeout(this._sd);
-    this._sd = setTimeout(() => {
-      const S = this.state, d = new Date();
-      const savedAt = String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-      try { localStorage.setItem('omer-draft-v1', JSON.stringify({f:formOnly(S.f), q:S.q, ecN:S.ecN, wizStep:S.wizStep, wizMode:S.wizMode, approvedFile:S.approvedFile, savedAt})); } catch(e) {}
-      this.setState({savedAt});
-      S.uploads.forEach(u => this.keepProject(u.id));
-    }, 250);
+    this._sd = setTimeout(() => this.writeDraft(), 250);
+  }
+  writeDraft(){
+    clearTimeout(this._sd); this._sd = 0;
+    const S = this.state, d = new Date(), form = {f:formOnly(S.f), q:S.q, ecN:S.ecN, wizMode:S.wizMode, approvedFile:S.approvedFile};
+    const same = !!S.projectId && formText(form) === this._base; // looked at, or corrected and put back
+    const savedAt = same ? '' : String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+    keep(draftKey(S.projectId), same ? null : {...form, wizStep:S.wizStep, drawings:S.uploads.filter(u => u.id).map(({id, name}) => ({id, name})), savedAt});
+    this.setState({savedAt});
+    S.uploads.forEach(u => this.keepProject(u.id));
   }
   /** Whether the form on hand is about this plan: the sample, or a drawing uploaded with it. Any other plan keeps its own details. */
   formIsOf(id){ return !id || this.state.uploads.some(u => u.id === id); }
@@ -199,7 +260,7 @@ export default class OmerApp extends React.Component {
   setF(k,v){ this.setState(s => ({f:{...s.f, [k]:v}}), () => k in formOnly({[k]:1}) && this.saveDraft()); }
   touch(k){ this.setState(s => ({touched:{...s.touched, [k]:true}})); }
   pickQ(k,v){ this.setState(s => ({q:{...s.q, [k]:v, ...(k === 'hvac' ? {hvacSet:true} : {})}}), () => this.saveDraft()); }
-  setStep(n){ this.setState({wizStep:n, submitted:false, sendError:''}, () => this.saveDraft()); }
+  setStep(n){ this.setState({wizStep:n, sendError:''}, () => this.saveDraft()); }
   removeContact(i){
     this.setState(s => {
       const f = {...s.f}, T = ['Name','Phone','Email'];
@@ -215,10 +276,22 @@ export default class OmerApp extends React.Component {
       if(el) { el.scrollIntoView({block:'nearest'}); this._shownKey = this.state.issueKey; }
     }
     // what stands on an uploaded plan is saved a moment after every change
+    this.drawingsChanged(was.uploads);
     const S = this.state, same = ['placed','apt','blocked','autoPhase','inner','ceil','has','pipe'].every(k => S[k] === was[k]);
     if(same || !S.scene.id || !S.scene.keys.length || (S.scene !== was.scene && S.inner === was.inner && S.ceil === was.ceil && S.has === was.has && S.pipe === was.pipe) || S.autoPhase === 'running' || (S.drag && S.drag.kind === 'marker')) return;
     clearTimeout(this._ps);
     this._ps = setTimeout(() => this.savePlacement(), 700);
+  }
+  /** A drawing was added to the project on hand, replaced or removed: a project already sent is told at once, a draft keeps it. */
+  drawingsChanged(before){
+    const {uploads, projectId} = this.state;
+    if(uploads === before) return;
+    const ids = uploads.map(u => u.id).filter(Boolean);
+    if(ids.join() === (this._drawings || '')) return;
+    this._drawings = ids.join();
+    if(!projectId) { this.saveDraft(); return; }
+    this.setState(s => ({sent:s.sent.map(p => p.id === projectId ? {...p, drawingIds:ids} : p)}));
+    api.projects.update(projectId, {drawingIds:ids, drawingName:uploads.map(u => u.name).join(', ')}).catch(() => {}); // goes again with the next change saved
   }
   savePlacement(){
     clearTimeout(this._ps); this._ps = 0;
@@ -269,13 +342,14 @@ export default class OmerApp extends React.Component {
   }
 
   set(k,v){ this.setState({[k]:v}); }
-  go(screen){
+  go(screen, plan){
     // the checks live beside the drawing now: the old review screen opens them there
     if(screen === 'review') { this.setState({side:'checks', resultHidden:false}); screen = 'canvas'; }
     // without signing in only the sign-in screens open; the one asked for opens after it
     if(!OPEN.includes(screen) && !session.token()) { this._next = screen; screen = 'login'; }
     if(this._fresh && !OPEN.includes(screen)) { location.hash = '#/'+screen; location.reload(); return; } // another customer worked in this page before
     this.setState({screen, hover:null, order:null}); // the order is counted again each time it is opened
+    this.formFor(screen, plan);
     // each screen is a step of its own, so that the browser's back button returns to the one before it
     if(location.hash !== '#/'+screen) history[location.hash ? 'pushState' : 'replaceState'](null, '', '#/'+screen);
   }
@@ -397,27 +471,40 @@ export default class OmerApp extends React.Component {
     else this.setState({screen:'signup', suStep:3, paid:false, payError:'התשלום בוטל או נכשל — אפשר לנסות שוב'});
   }
 
-  /** After a questionnaire was sent, a new project starts clean; only who the customer is stays. One not sent yet is gone on with. */
+  /** A new project starts clean, with who the customer is already filled in. A questionnaire begun and not sent yet is gone on with. */
   newProject(){
-    if(this.state.submitted) this.setState(s => ({f:Object.fromEntries(Object.entries(s.f).filter(([k]) => /^(u|arch)[A-Z]/.test(k))), q:{}, ecN:1, uploads:[], touched:{}, wizTried:'', wizFix:false, wizStep:1, submitted:false, approvedFile:false, savedAt:''}));
-    this.go('wizard');
+    if(this.state.projectId) this.putForm(kept(draftKey('')));
+    this.setState({back:''}, () => this.go('wizard'));
   }
   /** Where the work goes on after the questionnaire: rooms still to be approved, then the placing, else a drawing to upload. */
   afterForm(uploadStep){
-    const ups = this.state.uploads, rooms = ups.find(u => u.id && !u.planned && u.detected && u.detected.rooms.some(r => r.found)), ready = ups.find(u => u.planned);
+    const ups = this.state.uploads, rooms = ups.find(u => u.id && !u.planned && u.detected && u.detected.rooms.some(r => r.found)), ready = ups.find(u => u.planned && u.id === this.state.scene.id) || ups.find(u => u.planned);
     const to = rooms ? ['לבדיקת הממ״דים', () => this.openRooms(rooms.id)] : ready ? ['להצבת הרכיבים', () => this.openCanvas(ready.id)] : ['להעלאת השרטוט', () => {}];
     return {label:'להמשיך '+to[0], go:() => this.setState({wizStep:uploadStep}, to[1])}; // back in the questionnaire, the drawings are what is left to do
   }
+  toast(text){
+    clearTimeout(this._toast);
+    this.setState({toast:text});
+    this._toast = setTimeout(() => this.setState({toast:''}), 6000);
+  }
+  /** The questionnaire goes to the server: a new project, or the corrections of the one that was already sent. */
   async submitProject(uploadStep){
-    const S = this.state;
+    const S = this.state, ids = S.uploads.map(u => u.id).filter(Boolean), was = S.projectId;
+    const body = {mode:S.wizMode, fields:formOnly(S.f), answers:{...S.q, ptype:flow.ptype(S.q), builds:flow.builds(S.q)}, contacts:S.ecN, approvedFile:S.approvedFile, drawingIds:ids, drawingName:S.uploads.map(u => u.name).join(', ')};
     this.setState({busy:true, sendError:''});
     try {
-      await api.projects.submit({mode:S.wizMode, fields:formOnly(S.f), answers:{...S.q, ptype:flow.ptype(S.q), builds:flow.builds(S.q)}, contacts:S.ecN, approvedFile:S.approvedFile, drawingId:(S.uploads.find(u => u.id) || {}).id || null, drawingIds:S.uploads.map(u => u.id).filter(Boolean), drawingName:S.uploads.map(u => u.name).join(', ')});
-      clearTimeout(this._sd); // a draft about to be saved would come back after it was sent
-      clearTimeout(this._toast);
-      this.setState({submitted:true, busy:false, toast:'השאלון נשלח'}, () => this.afterForm(uploadStep).go());
-      this._toast = setTimeout(() => this.setState({toast:''}), 6000);
-      try { localStorage.removeItem('omer-draft-v1'); } catch(e) {}
+      const id = was ? (await api.projects.update(was, body), was) : (await api.projects.submit(body)).id;
+      clearTimeout(this._sd); this._sd = 0; // a draft about to be saved would come back after it was sent
+      keep(draftKey(was), null);
+      keep('omer-contact', contactOf(S.f));
+      store('omer-project', id);
+      this._base = formText(S);
+      this.toast(was ? 'השינויים נשמרו' : 'השאלון נשלח');
+      this.setState(s => ({projectId:id, sent:[{id, ...body}, ...s.sent.filter(p => p.id !== id)], wizFix:true, savedAt:'', busy:false}), () => {
+        const {back} = this.state;
+        S.uploads.forEach(u => this.keepProject(u.id));
+        if(back) this.setState({back:''}, () => this.go(back)); else this.afterForm(uploadStep).go();
+      });
     } catch(e) {
       this.saveDraft();
       this.setState({busy:false, sendError:e.status ? e.message : 'אין חיבור לשרת'});
@@ -428,16 +515,19 @@ export default class OmerApp extends React.Component {
   onDrawingFiles(files){
     [...(files || [])].forEach(file => this.onDrawingFile(file));
   }
-  onDrawingFile(file){
+  upKey(){ return 'u'+(this._upSeq = (this._upSeq || 0) + 1); }
+  /** instead = the drawing on the list this one takes the place of; the old one goes only once the new one is up. */
+  onDrawingFile(file, instead){
     if(!file) return;
     const err = validateDrawing(file);
     if(err){ this.setState({uploadError:file.name+' · '+err}); return; }
-    const key = 'u'+(this._upSeq = (this._upSeq || 0) + 1), name = file.name, size = fmtSize(file.size);
+    const key = this.upKey(), name = file.name, size = fmtSize(file.size);
     const patch = p => this.setState(s => ({uploads:s.uploads.map(u => u.key === key ? {...u, ...p} : u)}));
-    this.setState(s => ({uploadError:'', uploads:[...s.uploads, {key, name, meta:size+' · מעלה…', status:'uploading', pct:0, id:null}]}));
+    const row = {key, name, meta:size+' · מעלה…', status:'uploading', pct:0, id:null};
+    this.setState(s => ({uploadError:'', uploads:instead ? s.uploads.flatMap(u => u.key === instead ? [u, row] : [u]) : [...s.uploads, row]}));
     api.uploads.drawing(file, pct => patch({pct, meta:size+' · מעלה… '+pct+'%'}))
       .then(r => patch({meta:[size, '1:50', r.version].filter(Boolean).join(' · '), status:'ok', pct:100, id:r.id, finding:Date.now()}) ||
-        (this.state.uploads.some(u => u.key === key) ? this.findRooms(r.id, patch) : api.uploads.remove(r.id))) // taken off the list while it was still uploading
+        (this.state.uploads.some(u => u.key === key) ? (this.findRooms(r.id, patch), instead && this.removeDrawing(instead, true)) : api.uploads.remove(r.id))) // taken off the list while it was still uploading
       .catch(e => this.setState(s => ({uploads:s.uploads.filter(u => u.key !== key), uploadError:name+' · '+(e.message || 'ההעלאה נכשלה')})));
   }
   /** The rooms are looked for after the upload; the drawing stays uploaded also when none is found. */
@@ -462,9 +552,8 @@ export default class OmerApp extends React.Component {
     return (i >= 0 && sp[i]) || same || 'mamad';
   }
   roomsFound(id, detected, plan){
-    const n = plan && plan.done ? plan.rooms.filter(r => r.status === 'ok').length : 0, hits = detected.rooms.filter(r => r.found).length;
-    const found = n === 1 ? 'אושר ממ״ד אחד' : n ? 'אושרו '+n+' ממ״דים' : hits === 0 ? 'לא זוהה ממ״ד' : hits === 1 ? 'זוהה ממ״ד אחד' : 'זוהו '+hits+' ממ״דים';
-    this.setState(s => ({uploads:s.uploads.map(u => u.id === id ? {...u, detected, found, planned:n > 0} : u)}));
+    const n = plan && plan.done ? plan.rooms.filter(r => r.status === 'ok').length : 0;
+    this.setState(s => ({uploads:s.uploads.map(u => u.id === id ? {...u, detected, found:foundText(detected, n), planned:n > 0} : u)}));
     this.planReady(id, n > 0);
   }
   /** The rooms of a drawing were approved, or are being changed again: what was placed on the old ones no longer holds. */
@@ -495,6 +584,7 @@ export default class OmerApp extends React.Component {
     if(S.scene.keys.length && S.autoPhase !== 'running' && !(S.scene.id && !S.plans.some(p => p.id === S.scene.id)))
       this._work[S.scene.id] = {scene:S.scene, placed:S.placed, blocked:S.blocked, ceil:S.ceil, has:S.has, pipe:S.pipe, apt:S.apt, autoPhase:S.autoPhase, palFold:S.palFold, layer:S.layer, resultHidden:S.resultHidden};
     store('omer-plan', id);
+    this.formFor(S.screen, S.screen === 'canvas' || S.screen === 'export' ? id : null);
     this.keepProject(id);
     const show = (scene, work, note = '') => turn === this._turn && this.setState({
       scene, sceneNote:note, saved:'', placed:[], blocked:{}, inner:{}, ceil:{}, has:{}, pipe:{}, reviewAt:null, roomEdit:'', autoPhase:'idle', autoStep:0, palFold:false, layer:'all', resultHidden:false, hover:null, drag:null, dropMiss:null, omerMsg:null, onlyApt:null, exportDone:false, exportError:'', askProject:false,
@@ -515,7 +605,7 @@ export default class OmerApp extends React.Component {
       show(withOwn(withInner(fromPlan(id, row.name, row.detected.image, row.plan, img), kept && kept.inner), kept ? kept.ceil : {}, kept ? kept.has : {}, kept && kept.pipe || {}), kept && {ceil:kept.ceil || {}, has:kept.has || {}, pipe:kept.pipe || {}, placed:kept.placed.map((p,i) => ({id:'s'+i, step:STEP_OF[p.t], ...p})), apt:kept.apt, blocked:kept.blocked, inner:kept.inner || {}, autoPhase:kept.result ? 'result' : 'idle'});
     } catch(e) { show(blank(id), null, 'התוכנית לא נטענה'); }
   }
-  openCanvas(id){ this.setState({screen:'canvas'}, () => { this.go('canvas'); this.openPlan(id); }); }
+  openCanvas(id){ this.setState({screen:'canvas'}, () => { this.go('canvas', id); this.openPlan(id); }); }
   /** Zoom to these rooms, in the part of the screen the summary panel leaves free. */
   focusRooms(keys){
     const el = this._sheet && this._sheet.current, S = this.state;
@@ -610,8 +700,13 @@ export default class OmerApp extends React.Component {
     });
   }
   /** Off the questionnaire. A drawing whose rooms were not approved is on no other list, so its file goes too. */
-  removeDrawing(key){
+  removeDrawing(key, planToo){
     const u = this.state.uploads.find(x => x.key === key);
+    if(planToo && u && [this.state.scene.id, this.state.roomsId].includes(u.id)) this.setState({back:'', roomsId:null}); // nothing of it to go back to
+    if(planToo && u && this.state.plans.some(p => p.id === u.id)) { // replaced: what was placed on the old drawing goes with it
+      this.removePlan(u.id).catch(e => this.setState({uploadError:u.name+' · '+e.message}));
+      return;
+    }
     this.setState(s => ({uploads:s.uploads.filter(x => x.key !== key)}));
     if(u && u.id && !this.state.plans.some(p => p.id === u.id)) api.uploads.remove(u.id).catch(e => this.setState({uploadError:u.name+' · '+e.message}));
   }
@@ -1279,7 +1374,7 @@ export default class OmerApp extends React.Component {
     const gapWord = k => !gaps[k].length ? '' : gaps[k].some(x => !x.value) ? 'חסר' : 'לתיקון';
     // straight to a step's first missing field; from the summary, "continue" then leads to the next gap or back to the summary
     const goGap = k => {
-      this.setState(s => ({wizStep:SECS.indexOf(k) + 1, submitted:false, wizTried:k, touched:{...s.touched, ...Object.fromEntries(gaps[k].map(x => [x.key, true]))}}), () => {
+      this.setState(s => ({wizStep:SECS.indexOf(k) + 1, wizTried:k, touched:{...s.touched, ...Object.fromEntries(gaps[k].map(x => [x.key, true]))}}), () => {
         this.saveDraft();
         const e = document.getElementById('f-' + gaps[k][0].key);
         if(e){ e.focus({preventScroll:true}); e.scrollIntoView({block:'center', behavior:'smooth'}); }
@@ -1800,10 +1895,17 @@ export default class OmerApp extends React.Component {
       // System shell (sidebar, header, projects list)
       screen:S.screen, go:k => this.go(k),
       // the customer's own work: a questionnaire begun, and every drawing whose rooms were approved. A new account has none
-      draft:!S.submitted && (S.uploads.some(u => !S.plans.some(p => p.id === u.id)) || Object.values(formOnly(S.f)).some(Boolean)) ? {name:S.f.projName || '', addr:S.f.projAddr || '', drawings:S.uploads.map(u => u.name).join(', '), open:() => this.go('wizard')} : null,
+      draft:(() => {
+        const d = S.projectId ? kept(draftKey('')) : {f:S.f, drawings:S.uploads}, f = d && formOnly(d.f || {}), own = f && contactOf(f);
+        if(!d || !(d.drawings || []).some(u => !S.plans.some(p => p.id === u.id)) && !Object.keys(f).some(k => f[k] && !(k in own))) return null;
+        return {name:f.projName || '', addr:f.projAddr || '', drawings:(d.drawings || []).map(u => u.name).join(', '), open:() => this.newProject()};
+      })(),
+      // sent, and no drawing of theirs was approved yet: on no other list
+      waiting:S.sent.filter(p => !p.drawingIds.some(id => S.plans.some(x => x.id === id))).map(p => ({id:p.id, name:p.fields.projName || '', addr:p.fields.projAddr || '',
+        open:() => { if(S.projectId !== p.id) this.putForm(p); this.setState({back:'', wizStep:uploadStep}, () => this.go('wizard')); }})),
       myPlans:S.plans.map(p => {
-        const here = p.id === SC.id, k = S.status[p.id] || (here && allApproved ? 'ok' : 'draft');
-        return {...p, project:p.project || (S.uploads.some(u => u.id === p.id) && S.f.projName) || '', addr:p.addr || (S.uploads.some(u => u.id === p.id) && S.f.projAddr) || '', statusKey:k, open:() => this.openCanvas(p.id), remove:() => this.removePlan(p.id), setStatus:k2 => setStatusOf(p.id, k2)};
+        const of = (S.sent.find(x => x.drawingIds.includes(p.id)) || {}).fields || {}, here = p.id === SC.id, k = S.status[p.id] || (here && allApproved ? 'ok' : 'draft');
+        return {...p, project:of.projName || p.project || (S.uploads.some(u => u.id === p.id) && S.f.projName) || '', addr:of.projAddr || p.addr || (S.uploads.some(u => u.id === p.id) && S.f.projAddr) || '', statusKey:k, open:() => this.openCanvas(p.id), remove:() => this.removePlan(p.id), setStatus:k2 => setStatusOf(p.id, k2)};
       }),
       toggleOrder:() => this.openOrder(),
       order:S.order ? (() => {
@@ -1887,30 +1989,38 @@ export default class OmerApp extends React.Component {
       // wizard
       wizSteps:SECS.map((k, idx) => {
         const n = idx + 1, passed = S.wizStep > n || S.wizFix && k !== 'summary', gap = passed ? gapWord(k) : '';
-        return {num:gap ? '!' : passed || (S.submitted && n === SECS.length) ? '✓' : String(n), label:secName(k), gap,
+        return {num:gap ? '!' : passed || (S.projectId && n === SECS.length) ? '✓' : String(n), label:secName(k), gap,
           style:'display:flex;align-items:center;gap:10px;padding:10px;border:0;background:'+(wStep === n ? '#F7F8FF' : 'transparent')+';cursor:pointer;font-size:12.5px;font-family:inherit;text-align:right;color:'+(wStep === n ? '#26398F' : '#4A4943'),
           numStyle:dot(gap ? '#C2255C' : passed && wStep !== n ? '#2F6F4E' : wStep === n ? acc : '#DEDCD5', 22, 10),
           go:() => this.setStep(n)};
       }),
-      setFull:() => this.setState({wizMode:'full', wizStep:1, wizFix:false, submitted:false}, () => this.saveDraft()),
-      setQuick:() => this.setState({wizMode:'quick', wizStep:1, wizFix:false, submitted:false}, () => this.saveDraft()),
+      setFull:() => this.setState({wizMode:'full', wizStep:1, wizFix:false}, () => this.saveDraft()),
+      setQuick:() => this.setState({wizMode:'quick', wizStep:1, wizFix:false}, () => this.saveDraft()),
       fullStyle:'flex:1;height:34px;border:0;cursor:pointer;font-size:12px;font-family:inherit;'+(S.wizMode === 'full' ? 'background:'+acc+';color:#fff' : 'background:#fff;color:#6B6A63'),
       quickStyle:'flex:1;height:34px;border:0;cursor:pointer;font-size:12px;font-family:inherit;'+(S.wizMode === 'quick' ? 'background:'+acc+';color:#fff' : 'background:#fff;color:#6B6A63'),
       wizNum:String(wStep), wizTotal:String(SECS.length), wizTitle:secName(cur),
-      progressStyle:'height:100%;background:'+acc+';transition:width .25s;width:'+(S.submitted ? 100 : Math.round((wStep - 1) / SECS.length * 100))+'%',
-      draftLabel:S.savedAt ? 'טיוטה נשמרה · '+S.savedAt : '',
-      toast:S.toast, sendFail:cur === 'summary' && S.sendError ? {why:S.sendError, retry:() => S.busy || this.submitProject(uploadStep), next:this.afterForm(uploadStep)} : null,
+      progressStyle:'height:100%;background:'+acc+';transition:width .25s;width:'+(S.projectId ? 100 : Math.round((wStep - 1) / SECS.length * 100))+'%',
+      draftLabel:!S.savedAt ? '' : S.projectId ? 'יש שינויים שעוד לא נשמרו' : 'טיוטה נשמרה · '+S.savedAt,
+      toast:S.toast, sendFail:S.sendError ? {why:(S.projectId ? 'השינויים לא נשמרו' : 'השאלון לא נשלח')+' · '+S.sendError, kept:S.projectId ? 'השינויים שמורים בדפדפן. אפשר להמשיך לעבוד ולשמור אחר כך' : 'הפרטים שמורים כטיוטה. אפשר להמשיך לעבוד ולשלוח אחר כך', retry:() => S.busy || this.submitProject(uploadStep), next:this.afterForm(uploadStep)} : null,
+      // the details of a project that was already sent, or opened from its drawing
+      wizBack:S.back ? {label:{rooms:'חזרה לזיהוי הממ״דים', export:'חזרה לנספח'}[S.back] || 'חזרה לתכנון', go:() => { const to = S.back; this.setState({back:''}, () => this.go(to)); }} : null,
+      wizSwap:(S.back || S.projectId) && cur !== 'upload' ? {label:S.uploads.length ? 'החלפת שרטוט' : 'העלאת שרטוט', go:() => this.setStep(uploadStep)} : null,
+      wizSent:!!S.projectId, wizProject:S.f.projName || '',
+      wizSave:S.projectId ? {label:S.busy ? 'שומר…' : 'שמירת השינויים', go:() => { if(S.busy) return; if(gapStep) goGap(gapStep); else this.submitProject(uploadStep); }} : null,
+      contactKept:(() => { const c = !S.projectId && kept('omer-contact'); return c && Object.keys(c).length && JSON.stringify(Object.entries(contactOf(S.f)).sort()) === JSON.stringify(Object.entries(c).sort())
+        ? () => { keep('omer-contact', null); this.setState(s => ({f:Object.fromEntries(Object.entries(s.f).filter(([k]) => !/^(u|arch)[A-Z]/.test(k)))}), () => this.saveDraft()); } : null; })(),
       review:!!reviewKey, stepNote, notesError:S.notesError, exportNotes:() => this.exportNotes(),
       notesCount:Object.values(S.notes).filter(x => String(x).trim()).length,
       wzProj:cur === 'proj', wzExec:cur === 'exec', wzSup:cur === 'sup', wzChar:cur === 'char', wzBlocks:!!curBlocks, secBlocks:curBlocks || [], wzUpload:cur === 'upload',
       uploadNeed:'נדרש שרטוט לכל טיפוס קומה / בית: '+plansNeeded+' שרטוטים',
-      wzSummary:cur === 'summary', showWizNav:!S.submitted,
+      wzIntro:cur === 'intro', wzSummary:cur === 'summary',
       wizMissing:(() => { const bad = S.wizTried === cur ? gaps[cur] : [], names = bad.map(x => x.label.replace(/ \(.*\)$/, '')).join(', ');
         return !bad.length ? '' : (bad.length === 1 ? 'כדי להמשיך יש להשלים או לתקן שדה אחד: ' : 'כדי להמשיך יש להשלים או לתקן '+bad.length+' שדות: ')+names; })(),
-      wizNextLabel:cur === 'summary' ? (S.busy ? 'שולח…' : 'שלח') : S.wizFix && cur !== 'char' && !SECS.some(k => k !== cur && gaps[k].length) ? 'חזרה לסיכום' : 'המשך',
+      wizNextLabel:S.projectId ? (cur === 'summary' ? '' : 'המשך') : cur === 'summary' ? (S.busy ? 'שולח…' : 'שלח') : S.wizFix && cur !== 'char' && !SECS.some(k => k !== cur && gaps[k].length) ? 'חזרה לסיכום' : 'המשך',
       wizNext:() => {
         if(S.busy) return;
         if(gaps[cur].length){ goGap(cur); return; }
+        if(S.projectId){ this.setStep(wStep + 1); return; }
         if(cur === 'summary' && !gapStep){ this.submitProject(uploadStep); return; }
         if(cur === 'summary') this.setState({wizFix:true});
         if(cur === 'summary' || S.wizFix && cur !== 'char'){ // "אפיון" may add steps: from there on, one by one
@@ -1936,6 +2046,7 @@ export default class OmerApp extends React.Component {
       onDrawingDrop:e => { e.preventDefault(); this.onDrawingFiles(e.dataTransfer.files); },
       roomsId:S.roomsId, roomsFound:(...a) => this.roomsFound(...a), kindFor:id => this.kindFor(id),
       uploads:S.uploads.map(u => ({...u, openRooms:u.id && u.detected ? () => this.openRooms(u.id) : null, openCanvas:u.planned ? () => this.openCanvas(u.id) : null, statusText:u.status === 'uploading' ? 'מעלה…' : u.problem ? '' : u.found || 'נקרא בהצלחה',
+        replace:u.id ? file => this.onDrawingFile(file, u.key) : null,
         statusStyle:'font-size:12px;font-weight:500;color:'+(u.status === 'uploading' ? acc : !u.found || (u.detected && u.detected.rooms.some(x => x.found)) ? '#2F6F4E' : '#C2255C'), remove:() => this.removeDrawing(u.key)})),
       uploadCount:S.uploads.length+' מתוך '+plansNeeded+' שרטוטים',
       hasUploadError:!!S.uploadError, uploadError:S.uploadError,
@@ -2060,7 +2171,7 @@ export default class OmerApp extends React.Component {
       flow:['rooms', 'canvas', 'export'].includes(S.screen) ? (() => {
         const scr = S.screen, ready = !!KEYS.length && !notReady && !exportWhy && S.placed.length > 0;
         const steps = [
-          {n:1, label:'פרטים והעלאה', state:'done', go:null},
+          {n:1, label:'פרטים והעלאה', state:'done', go:() => this.openDetails()},
           {n:2, label:'זיהוי ממ״דים', state:scr === 'rooms' ? 'now' : 'done', go:scr !== 'rooms' && SC.id ? () => this.openRooms(SC.id) : null},
           {n:3, label:'תכנון ובדיקה', state:scr === 'canvas' ? 'now' : scr === 'export' ? 'done' : 'next', go:scr !== 'canvas' && KEYS.length ? () => this.go('canvas') : null},
           {n:4, label:'נספח להגשה', state:scr === 'export' ? 'now' : 'next', go:scr === 'canvas' && ready ? () => this.go('export') : null},

@@ -1,10 +1,11 @@
 // פתיחת פרויקט
 // Generated from the approved design (omer-mamad-planner) and kept 1:1 with it.
 // Values and handlers come from `v` (see src/app/OmerApp.jsx -> renderVals).
-import { Fragment } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { sx, tx } from '../ui/dom.jsx';
 import { Field } from '../ui/Field.jsx';
 import Finding from '../ui/Finding.jsx';
+import { PREV } from '../ui/arrows.jsx';
 
 // Review mode: the 💬 button beside a question, and its note (auto-saved 2 s after typing stops).
 function NoteButton({ n }) {
@@ -77,18 +78,40 @@ function Blocks({ list }) {
   ));
 }
 
+const SIDE = "height:36px;padding:0 14px;display:flex;align-items:center;gap:7px;background:#fff;border:1px solid #DEDCD5;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap";
+
+/** Another file in the place of this drawing. What was placed on the old one is lost, so that is said before a file is chosen. */
+function Replace({ u }) {
+  const [ask, setAsk] = useState(false), input = useRef(null);
+  return (
+    <>
+      <input ref={input} data-replace-file type="file" accept=".dwg,.dxf,.pdf" hidden onChange={(e) => { const file = e.target.files[0]; e.target.value = ''; setAsk(false); if (file) u.replace(file); }} />
+      <button data-replace className="hv-5" onClick={() => (u.planned ? setAsk(!ask) : input.current.click())} style={sx("height:32px;padding:0 14px;background:#fff;border:1px solid #DEDCD5;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>החלפת שרטוט</button>
+      {ask ? (
+        <div role="alert" data-replace-ask style={sx("order:1;flex-basis:100%;border:1px solid #F0C08A;background:#FFFBF5;padding:12px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap")}>
+          <div style={sx("flex:1;min-width:240px;font-size:12.5px;line-height:1.5")}><b>ההצבה על השרטוט הזה לא תעבור לשרטוט החדש, כי הקירות שונים.</b> השרטוט הקודם וההצבה עליו יימחקו כשהשרטוט החדש יעלה. פרטי הפרויקט נשארים.</div>
+          <button className="hv-5" onClick={() => setAsk(false)} style={sx("height:32px;padding:0 14px;background:#fff;border:1px solid #DEDCD5;font-size:12.5px;cursor:pointer")}>ביטול</button>
+          <button data-replace-pick className="hv-1" onClick={() => input.current.click()} style={sx("height:32px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;font-size:12.5px;font-weight:500;cursor:pointer")}>בחירת שרטוט חדש</button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export default function Wizard({ v }) {
   return (
     <>
       <div style={sx("flex:1;display:grid;grid-template-columns:264px minmax(0,1fr);min-height:calc(100vh - 52px)")}>
         <div style={sx("background:#fff;border-left:1px solid #DEDCD5;padding:26px 20px")}>
           {" "}
-          <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:16px")}>פתיחת פרויקט</div>
+          <div style={sx("font-size:11px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82;margin-bottom:16px")}>{v.wizSent ? 'פרטי הפרויקט' : 'פתיחת פרויקט'}</div>
           {" "}
-          <div style={sx("display:flex;border:1px solid #DEDCD5;margin-bottom:22px")}>
-            <button onClick={v.setFull} style={sx(v.fullStyle)}>מלא</button>
-            <button onClick={v.setQuick} style={sx(v.quickStyle)}>מקוצר · ניסיון</button>
-          </div>
+          {v.wizSent ? null : (
+            <div style={sx("display:flex;border:1px solid #DEDCD5;margin-bottom:22px")}>
+              <button onClick={v.setFull} style={sx(v.fullStyle)}>מלא</button>
+              <button onClick={v.setQuick} style={sx(v.quickStyle)}>מקוצר · ניסיון</button>
+            </div>
+          )}
           {" "}
           <div style={sx("display:flex;flex-direction:column;gap:2px")}>
             {(v.wizSteps || []).map((w, i0) => (
@@ -108,6 +131,12 @@ export default function Wizard({ v }) {
         <div style={sx("padding:28px 34px 60px;overflow:auto")}>
           {" "}
           <div style={sx("max-width:820px")}>
+            {v.wizBack || v.wizSwap ? (
+              <div data-details-bar style={sx("display:flex;justify-content:space-between;gap:12px;margin-bottom:22px")}>
+                {v.wizBack ? <button data-details-back className="hv-5" onClick={v.wizBack.go} style={sx(SIDE)}>{PREV}{v.wizBack.label}</button> : <span />}
+                {v.wizSwap ? <button data-details-swap className="hv-5" onClick={v.wizSwap.go} style={sx(SIDE)}>{v.wizSwap.label}</button> : null}
+              </div>
+            ) : null}
             {" "}
             <div style={sx("display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px")}>
               <div style={sx("font-size:11.5px;font-family:'IBM Plex Mono',monospace;letter-spacing:.1em;color:#8C8A82")}>
@@ -270,6 +299,12 @@ export default function Wizard({ v }) {
               </>
             ) : null}
             {" "}
+            {v.wzIntro && v.contactKept ? (
+              <div data-contact-kept style={sx("display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;color:#4A4943")}>
+                הפרטים מולאו מהפעם הקודמת{" · "}
+                <button onClick={v.contactKept} style={sx("border:0;background:none;padding:0;color:#4C6EF5;font-size:13px;cursor:pointer;font-family:inherit;text-decoration:underline")}>ניקוי</button>
+              </div>
+            ) : null}
             {v.wzBlocks ? (
               <div style={sx("background:#fff;border:1px solid #DEDCD5;padding:26px;display:flex;flex-direction:column;gap:22px" + (v.wzSup ? ";margin-top:16px" : ""))}>
                 <Blocks list={v.secBlocks} />
@@ -368,18 +403,19 @@ export default function Wizard({ v }) {
                   {" "}
                   {v.uploads.length ? <div style={sx("margin-top:18px;font-size:12px;color:#8C8A82")}>{tx(v.uploadCount)}</div> : null}
                   {v.uploads.map(u => (
-                    <div key={u.key} style={sx("margin-top:10px;border:1px solid #DEDCD5;display:flex;align-items:center;gap:14px;padding:14px 16px")}>
+                    <div key={u.key} style={sx("margin-top:10px;border:1px solid #DEDCD5;display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:14px 16px")}>
                       <div style={sx("width:34px;height:42px;border:1px solid #1A1A17;flex:none;display:flex;align-items:flex-end;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:9px;padding-bottom:4px")}>
                         {(u.name.split('.').pop() || 'DWG').toUpperCase()}
                       </div>
                       <div style={sx("flex:1;min-width:0")}>
-                        <div style={sx("font-size:13.5px;font-weight:500")}>{tx(u.name)}</div>
+                        <div style={sx("font-size:13.5px;font-weight:500")}><bdi>{u.name}</bdi></div>
                         <div style={sx("font-size:11.5px;color:#8C8A82;font-family:'IBM Plex Mono',monospace")}>{tx(u.meta)}</div>
                         {u.problem ? <div role="alert" data-upload-problem style={sx("font-size:12.5px;line-height:1.5;color:#C2255C;margin-top:4px")}>{tx(u.problem)}</div> : null}
                       </div>
                       {u.finding ? <Finding since={u.finding} hint="אפשר להמשיך לשלב הבא בינתיים" /> : <div role="status" style={sx(u.statusStyle)}>{tx(u.statusText)}</div>}
                       {u.openCanvas ? <button className="hv-1" onClick={u.openCanvas} style={sx("height:32px;padding:0 14px;background:#4C6EF5;color:#fff;border:0;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>הצבת הרכיבים</button> : null}
                       {u.openRooms ? <button className="hv-1" onClick={u.openRooms} style={sx("height:32px;padding:0 14px;" + (u.openCanvas ? "background:#fff;border:1px solid #DEDCD5" : "background:#4C6EF5;color:#fff;border:0") + ";cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;flex:none")}>בדיקת הממ״דים</button> : null}
+                      {u.replace ? <Replace u={u} /> : null}
                       <button className="hv-5" onClick={u.remove} title="הסרה" style={sx("width:28px;height:28px;background:#fff;border:1px solid #DEDCD5;cursor:pointer;font-size:14px;color:#8C8A82;flex:none")}>✕</button>
                     </div>
                   ))}
@@ -389,31 +425,30 @@ export default function Wizard({ v }) {
               </>
             ) : null}
             {" "}
-            {v.showWizNav ? (
-              <>
-                {" "}
-                <div style={sx("display:flex;justify-content:space-between;align-items:center;margin-top:24px")}>
-                  <button className="hv-5" onClick={v.wizPrev} style={sx("height:42px;padding:0 20px;background:#fff;border:1px solid #DEDCD5;font-size:13.5px;cursor:pointer")}>
-                    חזרה
-                  </button>
-                  <button className="hv-1" onClick={v.wizNext} style={sx("height:42px;padding:0 26px;background:#4C6EF5;color:#fff;border:0;font-size:13.5px;font-weight:500;cursor:pointer")}>
+            <div style={sx("display:flex;justify-content:space-between;align-items:center;margin-top:24px")}>
+              <button className="hv-5" onClick={v.wizPrev} style={sx("height:42px;padding:0 20px;background:#fff;border:1px solid #DEDCD5;font-size:13.5px;cursor:pointer")}>
+                חזרה
+              </button>
+              <div style={sx("display:flex;gap:10px")}>
+                {v.wizNextLabel ? (
+                  <button className={v.wizSave ? 'hv-5' : 'hv-1'} onClick={v.wizNext} style={sx("height:42px;padding:0 26px;font-size:13.5px;font-weight:500;cursor:pointer;" + (v.wizSave ? "background:#fff;border:1px solid #DEDCD5" : "background:#4C6EF5;color:#fff;border:0"))}>
                     {tx(v.wizNextLabel)}
                   </button>
-                </div>
-                {v.sendFail ? (
-                  <div role="alert" data-send-fail style={sx("margin-top:16px;border:1px solid #C2255C;background:#FFF5F8;padding:14px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap")}>
-                    <div style={sx("flex:1;min-width:240px")}>
-                      <div style={sx("font-size:14px;font-weight:600;color:#C2255C")}>השאלון לא נשלח{" · "}{tx(v.sendFail.why)}</div>
-                      <div style={sx("font-size:12.5px;color:#4A4943;margin-top:2px")}>הפרטים שמורים כטיוטה. אפשר להמשיך לעבוד ולשלוח אחר כך</div>
-                    </div>
-                    <button className="hv-5" onClick={v.sendFail.next.go} style={sx("height:38px;padding:0 16px;background:#fff;border:1px solid #DEDCD5;font-size:13px;cursor:pointer")}>{tx(v.sendFail.next.label)}</button>
-                    <button className="hv-1" onClick={v.sendFail.retry} style={sx("height:38px;padding:0 16px;background:#4C6EF5;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>לנסות שוב</button>
-                  </div>
                 ) : null}
-                {v.wizMissing ? <div role="alert" data-missing style={sx("margin-top:10px;text-align:end;font-size:13px;font-weight:500;color:#C2255C")}>{tx(v.wizMissing)}</div> : null}
-                {" "}
-              </>
+                {v.wizSave ? <button data-save-details className="hv-1" onClick={v.wizSave.go} style={sx("height:42px;padding:0 26px;background:#4C6EF5;color:#fff;border:0;font-size:13.5px;font-weight:500;cursor:pointer")}>{v.wizSave.label}</button> : null}
+              </div>
+            </div>
+            {v.sendFail ? (
+              <div role="alert" data-send-fail style={sx("margin-top:16px;border:1px solid #C2255C;background:#FFF5F8;padding:14px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap")}>
+                <div style={sx("flex:1;min-width:240px")}>
+                  <div style={sx("font-size:14px;font-weight:600;color:#C2255C")}>{tx(v.sendFail.why)}</div>
+                  <div style={sx("font-size:12.5px;color:#4A4943;margin-top:2px")}>{v.sendFail.kept}</div>
+                </div>
+                <button className="hv-5" onClick={v.sendFail.next.go} style={sx("height:38px;padding:0 16px;background:#fff;border:1px solid #DEDCD5;font-size:13px;cursor:pointer")}>{tx(v.sendFail.next.label)}</button>
+                <button className="hv-1" onClick={v.sendFail.retry} style={sx("height:38px;padding:0 16px;background:#4C6EF5;color:#fff;border:0;font-size:13px;font-weight:500;cursor:pointer")}>לנסות שוב</button>
+              </div>
             ) : null}
+            {v.wizMissing ? <div role="alert" data-missing style={sx("margin-top:10px;text-align:end;font-size:13px;font-weight:500;color:#C2255C")}>{tx(v.wizMissing)}</div> : null}
             {" "}
           </div>
           {" "}
